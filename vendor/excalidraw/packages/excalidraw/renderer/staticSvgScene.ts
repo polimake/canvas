@@ -546,6 +546,11 @@ const renderElementToSvg = (
             Math.min(element.width, element.height),
             element,
           );
+          // Polimake: el trozo visible de una foto recortada no empieza en 0,0.
+          if (element.crop) {
+            clipRect.setAttribute("x", `${normalizedCropX}`);
+            clipRect.setAttribute("y", `${normalizedCropY}`);
+          }
           clipRect.setAttribute("width", `${element.width}`);
           clipRect.setAttribute("height", `${element.height}`);
           clipRect.setAttribute("rx", `${radius}`);
@@ -553,7 +558,9 @@ const renderElementToSvg = (
           clipPath.appendChild(clipRect);
           addToRoot(clipPath, element);
 
-          g.setAttributeNS(SVG_NS, "clip-path", `url(#${clipPath.id})`);
+          // Polimake: sin espacio de nombres. Con el del SVG se guardaba como
+          // `ns1:clip-path` y en el fichero la foto salía con esquinas rectas.
+          g.setAttribute("clip-path", `url(#${clipPath.id})`);
         }
 
         const clipG = maybeWrapNodesInFrameClipPath(
