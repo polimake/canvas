@@ -48,7 +48,7 @@ import {
   originalContainerCache,
   updateOriginalContainerCache,
 } from "./containerCache";
-import { getTextWidth } from "./textMeasurements";
+import { getLetterSpacing, getTextWidth } from "./textMeasurements";
 import { normalizeText } from "./textMeasurements";
 
 const getTransform = (
@@ -244,6 +244,7 @@ export const textWysiwyg = ({
       height *= 1.05;
 
       const font = getFontString(updatedTextElement);
+      const letterSpacing = getLetterSpacing(updatedTextElement);
 
       // Make sure text editor height doesn't go beyond viewport
       const editorMaxHeight =
@@ -252,6 +253,8 @@ export const textWysiwyg = ({
         font,
         // must be defined *after* font ¯\_(ツ)_/¯
         lineHeight: updatedTextElement.lineHeight,
+        // en em, para que siga al tamaño de letra
+        letterSpacing: letterSpacing ? `${letterSpacing}em` : "",
         width: `${width}px`,
         height: `${height}px`,
         left: `${viewportX}px`,
@@ -345,12 +348,14 @@ export const textWysiwyg = ({
           container,
           app.scene.getNonDeletedElementsMap(),
         );
+        const letterSpacing = getLetterSpacing(boundTextElement ?? element);
         const wrappedText = wrapText(
           `${editable.value}${data}`,
           font,
           getBoundTextMaxWidth(container, boundTextElement),
+          letterSpacing,
         );
-        const width = getTextWidth(wrappedText, font);
+        const width = getTextWidth(wrappedText, font, letterSpacing);
         editable.style.width = `${width}px`;
       }
     };

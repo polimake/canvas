@@ -28,7 +28,7 @@ import {
   updateOriginalContainerCache,
 } from "./containerCache";
 import type { ExtractSetType } from "../utility-types";
-import { measureText } from "./textMeasurements";
+import { getLetterSpacing, measureText } from "./textMeasurements";
 
 export const redrawTextBoundingBox = (
   textElement: ExcalidrawTextElement,
@@ -56,6 +56,7 @@ export const redrawTextBoundingBox = (
       textElement.originalText,
       getFontString(textElement),
       maxWidth,
+      getLetterSpacing(textElement),
     );
   }
 
@@ -63,6 +64,7 @@ export const redrawTextBoundingBox = (
     boundTextUpdates.text,
     getFontString(textElement),
     textElement.lineHeight,
+    getLetterSpacing(textElement),
   );
 
   // Note: only update width for unwrapped text and bound texts (which always have autoResize set to true)
@@ -183,12 +185,14 @@ export const handleBindTextResize = (
           textElement.originalText,
           getFontString(textElement),
           maxWidth,
+          getLetterSpacing(textElement),
         );
       }
       const metrics = measureText(
         text,
         getFontString(textElement),
         textElement.lineHeight,
+        getLetterSpacing(textElement),
       );
       nextHeight = metrics.height;
       nextWidth = metrics.width;

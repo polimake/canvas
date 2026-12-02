@@ -419,7 +419,10 @@ function fillSlots(
       const fontSize = typeof el.fontSize === 'number' ? el.fontSize : 24;
       const lineHeight = typeof el.lineHeight === 'number' ? el.lineHeight : 1.2;
       const width = typeof el.width === 'number' ? el.width : 400;
-      const wrapped = measureWrappedText(text, { width, fontSize, lineHeight });
+      // El aire entre letras del texto (em) ensancha cada glifo.
+      const espaciado = (el.customData as { espaciado?: unknown } | undefined)?.espaciado;
+      const factor = 0.52 + (typeof espaciado === 'number' && Number.isFinite(espaciado) ? espaciado : 0);
+      const wrapped = measureWrappedText(text, { width, fontSize, lineHeight, factor });
       el.text = wrapped.text;
       el.originalText = text;
       el.height = wrapped.height;

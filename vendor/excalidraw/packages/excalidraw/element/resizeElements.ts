@@ -61,6 +61,7 @@ import {
   type LocalPoint,
 } from "@excalidraw/math";
 import {
+  getLetterSpacing,
   getMinTextElementWidth,
   measureText,
   getApproxMinLineWidth,
@@ -425,6 +426,7 @@ const resizeSingleTextElement = (
         fontFamily: element.fontFamily,
       }),
       element.lineHeight,
+      getLetterSpacing(element),
     );
 
     let scaleX = atStartBoundsWidth / boundsCurrentWidth;
@@ -443,11 +445,13 @@ const resizeSingleTextElement = (
       element.originalText,
       getFontString(element),
       Math.abs(newWidth),
+      getLetterSpacing(element),
     );
     const metrics = measureText(
       text,
       getFontString(element),
       element.lineHeight,
+      getLetterSpacing(element),
     );
 
     const eleNewHeight = metrics.height;
@@ -855,6 +859,7 @@ export const resizeSingleElement = (
       const minWidth = getApproxMinLineWidth(
         getFontString(boundTextElement),
         boundTextElement.lineHeight,
+        getLetterSpacing(boundTextElement),
       );
       const minHeight = getApproxMinLineHeight(
         boundTextElement.fontSize,
