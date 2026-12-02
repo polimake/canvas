@@ -1,0 +1,71 @@
+# `dist/` viaja con el código (ver .gitignore): quien usa el lienzo como submódulo no lo
+# compila. Este workflow lo rehace solo en cada push a `dev` o `main` que toque lo que entra
+# en la build, y lo sube a la misma rama si ha cambiado. Así nadie tiene que acordarse de
+# compilar antes de subir el submódulo en Studio.
+#
+# El commit del bot no vuelve a lanzar workflows (los pushes con GITHUB_TOKEN no lo hacen).
+name: dist
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - "src/**"
+      - "vendor/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - "tsconfig.build.json"
+      - "scripts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Dos pushes seguidos a la misma rama: el segundo espera al primero, no lo pisa.
+concurrency:
+  group: dist-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # La versión de pnpm sale de `packageManager` en package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Si algo falla, no se sube un dist roto: el commit se queda como está.
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm verify:build
+
+      - name: Subir dist si ha cambiado
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git add -A dist
+          if git diff --cached --quiet; then
+            echo "dist ya estaba al día"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "dist rehecho (${GITHUB_SHA::7})"
+          # Si la rama se movió mientras compilaba, se pone encima y se reintenta.
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:$BRANCH"; then exit 0; fi
+            git pull --rebase origin "$BRANCH"
+          done
+          exit 1

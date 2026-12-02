@@ -127,8 +127,10 @@ pnpm verify:build
 
 Dentro de Studio, usa `pnpm --filter @pm/canvas <comando>`. La distribución vive
 en `dist/`, incluye JavaScript, declaraciones y CSS, y está versionada porque
-otros consumidores usan el repositorio como submódulo. Regenera `dist/` después
-de cambiar fuentes o entradas públicas.
+otros consumidores usan el repositorio como submódulo. En `dev` y `main` no hace
+falta regenerarlo a mano: el workflow `dist` (`.github/workflows/dist.yml`) lo
+compila y lo sube en cada push que toque fuentes, `vendor/` o la configuración de
+la build. En otras ramas, regenera `dist/` tú si la vas a usar como submódulo.
 
 El paquete conserva `private: true`; se distribuye por GitHub Releases, sin npm.
 El parche de esquinas
