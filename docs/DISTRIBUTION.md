@@ -1,5 +1,13 @@
 # Distribuir Canvas a varios consumidores
 
+> **Estado (02-12-2026).** El workflow `distribute.yml` que se describe abajo se quitó el
+> 18-11 («se compila y publica en local»). Desde entonces el lienzo se consume como
+> submódulo, con `dist/` en git, y Excalidraw va dentro de `vendor/`. Por eso el `.tgz` de
+> `release:package` ya no se instala fuera del repositorio: depende de
+> `file:./vendor/excalidraw-dist`. Lo que sí se comprueba en cada push a `dev` y `main` está
+> en el README (§Comprobaciones en GitHub). Lo de abajo se queda como referencia por si se
+> vuelve a publicar en Releases.
+
 El repositorio publica un paquete instalable en GitHub Releases. Mantiene el
 nombre `@pm/canvas`, todas sus entradas y sus peer dependencies. No necesita
 credenciales de npm ni que los consumidores compilen Canvas.
