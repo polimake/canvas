@@ -617,6 +617,12 @@
   background: var(--island-bg-color);
   box-shadow: var(--shadow-island);
 }
+/* El anfitrión puede montar algo sobre el borde de abajo del lienzo (Studio: el arco de su
+   hoja «Detalles», 20 px): lo que va pegado abajo sube eso. La barra del teléfono de
+   Excalidraw ya lo hace con `--sab`, que el anfitrión fija. */
+[data-canvas2] :is(.layer-ui__wrapper__footer, [data-canvas2-pages], .canvas2-mode-tools) {
+  margin-bottom: var(--canvas2-host-inset-bottom, 0px);
+}
 [data-canvas2-narrow] [data-canvas2-pages] {
   bottom: 8px;
   /* Entre el menú (izquierda) y deshacer/rehacer (derecha). */
@@ -670,3 +676,16 @@
 
 /* Ver y Comentar (solo lectura): el menú de arriba a la izquierda se queda, con
    lo que no cambia el diseño (espacio de trabajo, exportar, tema, buscar). */
+
+/* Con el dedo, los botones de página (26 px a la vista) se tocan en 44, sin cambiar el
+   dibujo: una zona invisible centrada. `position` lleva !important porque el botón
+   trae `all: unset` en línea (PageActions.tsx). */
+@media (pointer: coarse) {
+  [data-canvas2] .canvas2-page-action { position: relative !important; }
+  /* Lo mismo para deshacer/rehacer y «Más herramientas» de Excalidraw (32 px a la vista). */
+  [data-canvas2] :is(.undo-redo-buttons button, .App-toolbar__extra-tools-trigger) { position: relative; }
+  [data-canvas2] :is(.canvas2-page-action, .undo-redo-buttons button, .App-toolbar__extra-tools-trigger)::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+}
