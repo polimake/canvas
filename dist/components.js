@@ -177,6 +177,7 @@ function mimeFromUrl(url) {
   return "image/jpeg";
 }
 function fillSlots(clones, files, values) {
+  var _a;
   if (!Object.keys(values).length) return { unknown: [] };
   const slots = listSlots(clones);
   const byName = new Map(slots.map((s) => [s.name, s]));
@@ -194,7 +195,9 @@ function fillSlots(clones, files, values) {
       const fontSize = typeof el.fontSize === "number" ? el.fontSize : 24;
       const lineHeight = typeof el.lineHeight === "number" ? el.lineHeight : 1.2;
       const width = typeof el.width === "number" ? el.width : 400;
-      const wrapped = measureWrappedText(text, { width, fontSize, lineHeight });
+      const espaciado = (_a = el.customData) == null ? void 0 : _a.espaciado;
+      const factor = 0.52 + (typeof espaciado === "number" && Number.isFinite(espaciado) ? espaciado : 0);
+      const wrapped = measureWrappedText(text, { width, fontSize, lineHeight, factor });
       el.text = wrapped.text;
       el.originalText = text;
       el.height = wrapped.height;

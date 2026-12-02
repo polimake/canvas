@@ -19,6 +19,9 @@ export default defineConfig({
   test: {
     execArgv: nodeMajor >= 25 ? ['--no-experimental-webstorage'] : [],
     environment: 'node',
+    // Casi todos simulan Excalidraw; el que lo carga de verdad (espaciadoYRadio) necesita
+    // que pase por Vite: importa JSON y ficheros sin extensión, y Node solo no puede.
+    server: { deps: { inline: [/@excalidraw[\\/+]/] } },
     // `.tsx` además de `.ts`: los tests de hooks y componentes son JSX.
     include: ['__tests__/**/*.test.ts', '__tests__/**/*.test.tsx'],
   },
