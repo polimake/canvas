@@ -34,7 +34,7 @@ import { arrayToMap, getFontString } from "../utils";
 import { register } from "./register";
 import { syncMovedIndices } from "../fractionalIndex";
 import { CaptureUpdateAction } from "../store";
-import { measureText } from "../element/textMeasurements";
+import { getLetterSpacing, measureText } from "../element/textMeasurements";
 
 export const actionUnbindText = register({
   name: "unbindText",
@@ -55,6 +55,7 @@ export const actionUnbindText = register({
           boundTextElement.originalText,
           getFontString(boundTextElement),
           boundTextElement.lineHeight,
+          getLetterSpacing(boundTextElement),
         );
         const originalContainerHeight = getOriginalContainerHeightFromCache(
           element.id,

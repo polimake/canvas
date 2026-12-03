@@ -10,4 +10,4 @@ export declare const parseTokens: (line: string) => string[];
 /**
  * Wraps the original text into the lines based on the given width.
  */
-export declare const wrapText: (text: string, font: FontString, maxWidth: number) => string;
+export declare const wrapText: (text: string, font: FontString, maxWidth: number, letterSpacing?: number) => string;

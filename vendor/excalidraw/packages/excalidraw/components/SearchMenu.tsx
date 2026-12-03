@@ -19,7 +19,7 @@ import { useStable } from "../hooks/useStable";
 
 import "./SearchMenu.scss";
 import { round } from "@excalidraw/math";
-import { measureText } from "../element/textMeasurements";
+import { getLetterSpacing, measureText } from "../element/textMeasurements";
 
 const searchQueryAtom = atom<string>("");
 export const searchItemInFocusAtom = atom<number | null>(null);
@@ -607,6 +607,7 @@ const getMatchedLines = (
         textToStart,
         getFontString(textElement),
         textElement.lineHeight,
+        getLetterSpacing(textElement),
       );
 
       // measureText returns a non-zero width for the empty string
@@ -620,6 +621,7 @@ const getMatchedLines = (
           lineIndexRange.line,
           getFontString(textElement),
           textElement.lineHeight,
+          getLetterSpacing(textElement),
         );
 
         const spaceToStart =
@@ -633,6 +635,7 @@ const getMatchedLines = (
         matchedWord,
         getFontString(textElement),
         textElement.lineHeight,
+        getLetterSpacing(textElement),
       );
 
       const offsetX = offset.width;

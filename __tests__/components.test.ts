@@ -217,6 +217,20 @@ describe('instantiateComponent', () => {
     expect(image.x).toBe(2000 + (1080 - 400) / 2);
   });
 
+  it('un slot con aire entre letras parte antes (customData.espaciado)', () => {
+    const lineas = (espaciado?: number) => {
+      const cfg = componentConfig();
+      const titular = cfg.elements[2] as any;
+      titular.customData = { ...titular.customData, ...(espaciado !== undefined ? { espaciado } : {}) };
+      const instance = instantiateComponent(extractComponentFragment(cfg)!, { slots: { titular: 'Nuevo titular de la pieza' } });
+      const el = (instance.elements as any[]).find((e) => e.type === 'text');
+      expect(el.customData.espaciado).toBe(espaciado);
+      return el.text.split('\n').length;
+    };
+    expect(lineas()).toBe(1);
+    expect(lineas(0.4)).toBe(2);
+  });
+
   it('reporta los slots desconocidos en vez de inventarlos', () => {
     const fragment = extractComponentFragment(componentConfig())!;
     const instance = instantiateComponent(fragment, { slots: { inexistente: 'x' } });

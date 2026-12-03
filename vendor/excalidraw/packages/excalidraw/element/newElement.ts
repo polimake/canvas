@@ -47,7 +47,11 @@ import {
 import type { MarkOptional, Merge, Mutable } from "../utility-types";
 import { getLineHeight } from "../fonts";
 import type { Radians } from "@excalidraw/math";
-import { normalizeText, measureText } from "./textMeasurements";
+import {
+  normalizeText,
+  measureText,
+  getLetterSpacing,
+} from "./textMeasurements";
 
 export type ElementConstructorOpts = MarkOptional<
   Omit<ExcalidrawGenericElement, "id" | "type" | "isDeleted" | "updated">,
@@ -256,6 +260,7 @@ export const newTextElement = (
     text,
     getFontString({ fontFamily, fontSize }),
     lineHeight,
+    getLetterSpacing(opts),
   );
   const textAlign = opts.textAlign || DEFAULT_TEXT_ALIGN;
   const verticalAlign = opts.verticalAlign || DEFAULT_VERTICAL_ALIGN;
@@ -303,6 +308,7 @@ const getAdjustedDimensions = (
     nextText,
     getFontString(element),
     element.lineHeight,
+    getLetterSpacing(element),
   );
 
   // wrapped text
@@ -323,6 +329,7 @@ const getAdjustedDimensions = (
       element.text,
       getFontString(element),
       element.lineHeight,
+      getLetterSpacing(element),
     );
     const offsets = getTextElementPositionOffsets(element, {
       width: nextWidth - prevMetrics.width,
@@ -432,6 +439,7 @@ export const refreshTextDimensions = (
       container
         ? getBoundTextMaxWidth(container, textElement)
         : textElement.width,
+      getLetterSpacing(textElement),
     );
   }
   const dimensions = getAdjustedDimensions(textElement, elementsMap, text);

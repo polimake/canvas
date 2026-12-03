@@ -63,7 +63,10 @@ import { getVerticalOffset } from "../fonts";
 import { isRightAngleRads } from "@excalidraw/math";
 import { getCornerRadius } from "../shapes";
 import { getUncroppedImageElement } from "../element/cropElement";
-import { getLineHeightInPx } from "../element/textMeasurements";
+import {
+  getLetterSpacing,
+  getLineHeightInPx,
+} from "../element/textMeasurements";
 
 // using a stronger invert (100% vs our regular 93%) and saturate
 // as a temp hack to make images in dark theme look closer to original
@@ -380,6 +383,43 @@ const drawImagePlaceholder = (
   );
 };
 
+/**
+ * El aire entre letras donde el canvas no tiene `letterSpacing` (Safari
+ * antiguo): cada letra en su sitio de la línea entera (con su kerning) más el
+ * aire de las de delante. El ancho incluye el de detrás de la última, como el
+ * nativo, para que el centro y la derecha caigan igual.
+ */
+const fillTextLetterByLetter = (
+  context: CanvasRenderingContext2D,
+  line: string,
+  x: number,
+  y: number,
+  textAlign: ExcalidrawTextElement["textAlign"],
+  letterSpacing: number,
+) => {
+  const letters =
+    "Segmenter" in Intl
+      ? Array.from(new Intl.Segmenter().segment(line), (s) => s.segment)
+      : Array.from(line);
+  const width =
+    context.measureText(line).width + letters.length * letterSpacing;
+  const start =
+    textAlign === "center"
+      ? x - width / 2
+      : textAlign === "right"
+      ? x - width
+      : x;
+
+  context.textAlign = "left";
+  let before = "";
+  letters.forEach((letter, i) => {
+    const advance = context.measureText(before + letter).width;
+    const own = context.measureText(letter).width;
+    context.fillText(letter, start + advance - own + i * letterSpacing, y);
+    before += letter;
+  });
+};
+
 const drawElementOnCanvas = (
   element: NonDeletedExcalidrawElement,
   rc: RoughCanvas,
@@ -504,12 +544,28 @@ const drawElementOnCanvas = (
           lineHeightPx,
         );
 
+        const letterSpacing = getLetterSpacing(element) * element.fontSize;
+        const hasNativeLetterSpacing = "letterSpacing" in context;
+        if (letterSpacing && hasNativeLetterSpacing) {
+          context.letterSpacing = `${letterSpacing}px`;
+        }
+
         for (let index = 0; index < lines.length; index++) {
-          context.fillText(
-            lines[index],
-            horizontalOffset,
-            index * lineHeightPx + verticalOffset,
-          );
+          const y = index * lineHeightPx + verticalOffset;
+          // Letra a letra, un texto de derecha a izquierda perdería el orden y
+          // las uniones: ahí, sin la propiedad, se pinta sin aire.
+          if (letterSpacing && !hasNativeLetterSpacing && !rtl) {
+            fillTextLetterByLetter(
+              context,
+              lines[index],
+              horizontalOffset,
+              y,
+              element.textAlign,
+              letterSpacing,
+            );
+          } else {
+            context.fillText(lines[index], horizontalOffset, y);
+          }
         }
         context.restore();
         if (shouldTemporarilyAttach) {
