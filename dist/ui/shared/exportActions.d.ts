@@ -24,12 +24,22 @@ export interface ExportContext {
     fallbackName: string;
     /** Los nombres de las páginas sin nombre (labels.pages). */
     pageNames?: Parameters<typeof listPages>[1];
-    /** Nombre de la presentación (PowerPoint): título del documento y del fichero. */
+    /** Nombre del diseño: el de los ficheros y el título del PowerPoint. */
     title?: string;
     /** Idioma de los textos en PowerPoint (`es-ES`). */
     lang?: string;
 }
 /** `fallback` es el nombre de serie, para cuando la página no da uno. */
 export declare function safeFilename(name: string | undefined, fallback: string): string;
-export declare function runCanvasExport(api: ExcalidrawImperativeAPI, kind: ExportKind, ctx: ExportContext): Promise<void>;
+/**
+ * El nombre (sin extensión) del fichero de una página. Con el nombre del diseño
+ * delante: antes todos salían como «Página 1» y en la carpeta de descargas no
+ * había forma de saber de cuál era cada uno. Un diseño de una página lleva solo
+ * el suyo, salvo que la página tenga un nombre puesto a mano.
+ */
+export declare function exportBaseName(page: {
+    name: string;
+} | null | undefined, pageCount: number, ctx: Pick<ExportContext, 'title' | 'fallbackName'>): string;
+/** Exporta y devuelve los nombres de los ficheros que ha dado al navegador. */
+export declare function runCanvasExport(api: ExcalidrawImperativeAPI, kind: ExportKind, ctx: ExportContext): Promise<string[]>;
 //# sourceMappingURL=exportActions.d.ts.map

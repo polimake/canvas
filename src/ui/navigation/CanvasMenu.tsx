@@ -60,6 +60,10 @@ export interface CanvasMenuProps {
    * grupo: el tema lo manda el host por `theme` y Excalidraw no lo cambia.
    */
   themeChoice?: CanvasThemeChoice;
+  /** Nombre del diseño: el de los ficheros que se exportan. */
+  title?: string;
+  /** Lo exportado, con sus nombres, para que el host diga que está y dónde. */
+  onExported?: (files: string[]) => void;
   /** Textos, inyectados por el host (ver labels.ts). */
   labels?: PartialLabels;
   /** Idioma de los textos al exportar a PowerPoint (`es-ES`). */
@@ -84,6 +88,8 @@ export function CanvasMenu({
   fontFaces,
   onSaveComponent,
   themeChoice,
+  title,
+  onExported,
   labels: labelsProp,
   lang,
 }: CanvasMenuProps) {
@@ -147,14 +153,16 @@ export function CanvasMenu({
     try {
       // El mismo camino que Archivo › Descargar del espacio Presentación
       // (exportActions.ts): hidratación de imágenes, recortes y fuentes.
-      await runCanvasExport(api, kind, {
+      const files = await runCanvasExport(api, kind, {
         activePageId,
         hydrateFiles,
         fontFaces,
         fallbackName: L.menu.exportName,
         pageNames: pageNames.current,
+        title,
         lang,
       });
+      onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
       setExportError(true);

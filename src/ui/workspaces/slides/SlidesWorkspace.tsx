@@ -56,6 +56,8 @@ export interface SlidesImport {
 }
 
 export interface SlidesWorkspaceProps {
+  /** Lo exportado, con sus nombres (ver `CanvasMenu`). */
+  onExported?: (files: string[]) => void;
   api: ExcalidrawImperativeAPI;
   /** El envoltorio `[data-canvas2]`: dentro está Excalidraw. */
   rootRef: RefObject<HTMLDivElement | null>;
@@ -287,11 +289,12 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     busy.current = true;
     say(labels.menu.exporting);
     try {
-      await runCanvasExport(api, kind, {
+      const files = await runCanvasExport(api, kind, {
         activePageId, hydrateFiles, fontFaces, fallbackName: labels.menu.exportName, pageNames: labels.pages,
         title: host?.title, lang,
       });
       say(null);
+      props.onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
       say(labels.menu.exportFailed, 4000);

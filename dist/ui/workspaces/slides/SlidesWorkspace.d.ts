@@ -35,6 +35,8 @@ export interface SlidesImport {
     } | null>;
 }
 export interface SlidesWorkspaceProps {
+    /** Lo exportado, con sus nombres (ver `CanvasMenu`). */
+    onExported?: (files: string[]) => void;
     api: ExcalidrawImperativeAPI;
     /** El envoltorio `[data-canvas2]`: dentro está Excalidraw. */
     rootRef: RefObject<HTMLDivElement | null>;

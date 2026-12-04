@@ -1,5 +1,6 @@
 import type { ExcalidrawImperativeAPI } from '../../core/excal';
 import { listPages, type PageInfo } from '../../core/pages';
+import { isDefaultPageName } from '../../core/pageNames';
 import { exportScenePng, exportSceneSvg, exportScenePdf, downloadBlob } from '../../core/export';
 import { elementosParaExportar } from '../../core/recortes';
 import type { FilesMap } from '../hooks/pageThumbnails';
@@ -29,7 +30,7 @@ export interface ExportContext {
   fallbackName: string;
   /** Los nombres de las páginas sin nombre (labels.pages). */
   pageNames?: Parameters<typeof listPages>[1];
-  /** Nombre de la presentación (PowerPoint): título del documento y del fichero. */
+  /** Nombre del diseño: el de los ficheros y el título del PowerPoint. */
   title?: string;
   /** Idioma de los textos en PowerPoint (`es-ES`). */
   lang?: string;
@@ -90,14 +91,38 @@ export function safeFilename(name: string | undefined, fallback: string): string
   return (name || fallback).replace(/[\\/:*?"<>|]+/g, '-').trim() || fallback;
 }
 
+/**
+ * El nombre (sin extensión) del fichero de una página. Con el nombre del diseño
+ * delante: antes todos salían como «Página 1» y en la carpeta de descargas no
+ * había forma de saber de cuál era cada uno. Un diseño de una página lleva solo
+ * el suyo, salvo que la página tenga un nombre puesto a mano.
+ */
+export function exportBaseName(
+  page: { name: string } | null | undefined,
+  pageCount: number,
+  ctx: Pick<ExportContext, 'title' | 'fallbackName'>,
+): string {
+  const title = ctx.title?.trim();
+  const pageName = page?.name?.trim();
+  if (!title) return safeFilename(pageName, ctx.fallbackName);
+  if (!pageName || (pageCount < 2 && isDefaultPageName(pageName))) return safeFilename(title, ctx.fallbackName);
+  return safeFilename(`${title} - ${pageName}`, ctx.fallbackName);
+}
+
+/** Exporta y devuelve los nombres de los ficheros que ha dado al navegador. */
 export async function runCanvasExport(
   api: ExcalidrawImperativeAPI,
   kind: ExportKind,
   ctx: ExportContext,
-): Promise<void> {
+): Promise<string[]> {
+  const saved: string[] = [];
+  const save = (blob: Blob, name: string) => {
+    downloadBlob(blob, name);
+    saved.push(name);
+  };
   const pages: PageInfo[] = listPages(api, ctx.pageNames);
   const activePage = pages.find((p) => p.id === ctx.activePageId) ?? null;
-  const base = safeFilename(activePage?.name, ctx.fallbackName);
+  const base = exportBaseName(activePage, pages.length, ctx);
   // Los bytes de las imágenes remotas, traídos por el host. Sin esto el canvas
   // está contaminado y cualquier rasterizado muere. El SVG necesita los bytes en
   // base64: van DENTRO del fichero, y un `blob:` moriría con la pestaña. El
@@ -111,12 +136,12 @@ export async function runCanvasExport(
   const elements = files ? await elementosParaExportar(api.getSceneElements(), files as never) : undefined;
   const pageId = ctx.activePageId ?? undefined;
   if (kind === 'png') {
-    downloadBlob(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
+    save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
   } else if (kind === 'png-all') {
     for (const page of pages) {
-      downloadBlob(
+      save(
         await exportScenePng(api, { pageId: page.id, files, elements }),
-        `${safeFilename(page.name, ctx.fallbackName)}.png`,
+        `${exportBaseName(page, pages.length, ctx)}.png`,
       );
     }
   } else if (kind === 'svg') {
@@ -131,7 +156,7 @@ export async function runCanvasExport(
       fontFetcher: (url) => fetch(url).then((r) => r.blob()),
     });
     const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
-    downloadBlob(blob, `${base}.svg`);
+    save(blob, `${base}.svg`);
   } else if (office) {
     // Escena → documento → PowerPoint: las mismas piezas que importar, al revés.
     const sceneFiles = await officeFiles((files ?? api.getFiles()) as unknown as Record<string, SceneFile>);
@@ -140,11 +165,12 @@ export async function runCanvasExport(
     const out = documentToPptx(doc, { template: kind === 'potx', title, lang: ctx.lang });
     if (out.warnings.length) console.info('[canvas2] PowerPoint: avisos', out.warnings);
     // `slice()`: un ArrayBuffer propio para el Blob (el de fflate puede ser compartido).
-    downloadBlob(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
+    save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
   } else {
-    downloadBlob(
+    save(
       await exportScenePdf(api, { files, elements }),
-      `${safeFilename(pages[0]?.name, ctx.fallbackName)}.pdf`,
+      `${safeFilename(ctx.title?.trim() || pages[0]?.name, ctx.fallbackName)}.pdf`,
     );
   }
+  return saved;
 }
