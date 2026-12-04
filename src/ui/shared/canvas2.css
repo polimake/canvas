@@ -341,9 +341,11 @@
   visibility: hidden;
 }
 [data-canvas2] .canvas2-page-action { transition: background 120ms, color 120ms; }
-/* Sobre la mesa, que va en claro en los dos temas (ver PageActions). */
+/* Sobre la mesa, que sigue el tema del editor (ver PageActions). */
 [data-canvas2] .canvas2-page-action:not(:disabled):hover { background: rgba(17,17,17,0.06); color: #111111; }
 [data-canvas2] .canvas2-page-action:focus-visible { outline: 2px solid #111111; outline-offset: 1px; }
+[data-canvas2-theme="dark"] .canvas2-page-action:not(:disabled):hover { background: rgba(247,244,237,0.1); color: #f7f4ed; }
+[data-canvas2-theme="dark"] .canvas2-page-action:focus-visible { outline-color: #f7f4ed; }
 
 /* Advanced keeps document colors intact: in the dark theme the canvas is not
    inverted, only the editor chrome around it changes. */

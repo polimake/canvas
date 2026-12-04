@@ -1979,7 +1979,8 @@ function pagesSignature(pages) {
 }
 const THUMB_W = 38;
 const THUMB_SHADOW = {
-  light: "0 1px 3px rgba(17,17,17,0.14), 0 0 1px rgba(17,17,17,0.10)"
+  light: "0 1px 3px rgba(17,17,17,0.14), 0 0 1px rgba(17,17,17,0.10)",
+  dark: "0 1px 3px rgba(0,0,0,0.5), 0 0 1px rgba(0,0,0,0.4)"
 };
 function PageNavigator({
   api,
@@ -1994,7 +1995,7 @@ function PageNavigator({
   hydrateThumbnailFiles,
   pageSize
 }) {
-  const c = palette.light;
+  const c = palette[theme];
   const L = mergeLabels(labelsProp);
   const pageNames = useRef(L.pages);
   pageNames.current = L.pages;
@@ -2312,7 +2313,7 @@ function PageNavigator({
                               background: c.hover,
                               overflow: "hidden",
                               flexShrink: 0,
-                              boxShadow: THUMB_SHADOW.light
+                              boxShadow: THUMB_SHADOW[theme]
                             },
                             children: [
                               thumb ? (
@@ -2512,7 +2513,7 @@ function PageNavigator({
                       borderRadius: 2,
                       background: c.hover,
                       overflow: "hidden",
-                      boxShadow: THUMB_SHADOW.light
+                      boxShadow: THUMB_SHADOW[theme]
                     },
                     children: thumb ? /* @__PURE__ */ jsx(
                       "img",
@@ -3485,22 +3486,35 @@ async function officeFiles(source) {
 function safeFilename(name, fallback) {
   return (name || fallback).replace(/[\\/:*?"<>|]+/g, "-").trim() || fallback;
 }
+function exportBaseName(page, pageCount, ctx) {
+  var _a, _b;
+  const title = (_a = ctx.title) == null ? void 0 : _a.trim();
+  const pageName = (_b = page == null ? void 0 : page.name) == null ? void 0 : _b.trim();
+  if (!title) return safeFilename(pageName, ctx.fallbackName);
+  if (!pageName || pageCount < 2 && isDefaultPageName(pageName)) return safeFilename(title, ctx.fallbackName);
+  return safeFilename(`${title} - ${pageName}`, ctx.fallbackName);
+}
 async function runCanvasExport(api, kind, ctx) {
-  var _a, _b, _c;
+  var _a, _b, _c, _d;
+  const saved = [];
+  const save = (blob, name) => {
+    downloadBlob(blob, name);
+    saved.push(name);
+  };
   const pages = listPages(api, ctx.pageNames);
   const activePage = pages.find((p) => p.id === ctx.activePageId) ?? null;
-  const base = safeFilename(activePage == null ? void 0 : activePage.name, ctx.fallbackName);
+  const base = exportBaseName(activePage, pages.length, ctx);
   const office = kind === "pptx" || kind === "potx";
   const files = ctx.hydrateFiles ? await ctx.hydrateFiles(kind === "svg" || office ? { output: "dataurl" } : void 0) : void 0;
   const elements = files ? await elementosParaExportar(api.getSceneElements(), files) : void 0;
   const pageId = ctx.activePageId ?? void 0;
   if (kind === "png") {
-    downloadBlob(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
+    save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
   } else if (kind === "png-all") {
     for (const page of pages) {
-      downloadBlob(
+      save(
         await exportScenePng(api, { pageId: page.id, files, elements }),
-        `${safeFilename(page.name, ctx.fallbackName)}.png`
+        `${exportBaseName(page, pages.length, ctx)}.png`
       );
     }
   } else if (kind === "svg") {
@@ -3515,20 +3529,21 @@ async function runCanvasExport(api, kind, ctx) {
       fontFetcher: (url2) => fetch(url2).then((r) => r.blob())
     });
     const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
-    downloadBlob(blob, `${base}.svg`);
+    save(blob, `${base}.svg`);
   } else if (office) {
     const sceneFiles = await officeFiles(files ?? api.getFiles());
     const doc = sceneToDocument(elements ?? api.getSceneElements(), sceneFiles, { fontName: fontFamilyName });
     const title = ((_a = ctx.title) == null ? void 0 : _a.trim()) || ((_b = pages[0]) == null ? void 0 : _b.name) || ctx.fallbackName;
     const out = documentToPptx(doc, { template: kind === "potx", title, lang: ctx.lang });
     if (out.warnings.length) console.info("[canvas2] PowerPoint: avisos", out.warnings);
-    downloadBlob(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
+    save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
   } else {
-    downloadBlob(
+    save(
       await exportScenePdf(api, { files, elements }),
-      `${safeFilename((_c = pages[0]) == null ? void 0 : _c.name, ctx.fallbackName)}.pdf`
+      `${safeFilename(((_c = ctx.title) == null ? void 0 : _c.trim()) || ((_d = pages[0]) == null ? void 0 : _d.name), ctx.fallbackName)}.pdf`
     );
   }
+  return saved;
 }
 const CANVAS_WORKSPACES = ["excalidraw", "design", "advanced", "slides"];
 function CanvasMenu({
@@ -3542,6 +3557,8 @@ function CanvasMenu({
   fontFaces,
   onSaveComponent,
   themeChoice,
+  title,
+  onExported,
   labels: labelsProp,
   lang
 }) {
@@ -3593,14 +3610,16 @@ function CanvasMenu({
     setExporting(true);
     setExportError(false);
     try {
-      await runCanvasExport(api, kind, {
+      const files = await runCanvasExport(api, kind, {
         activePageId,
         hydrateFiles,
         fontFaces,
         fallbackName: L.menu.exportName,
         pageNames: pageNames.current,
+        title,
         lang
       });
+      onExported == null ? void 0 : onExported(files);
     } catch (err) {
       console.error("[canvas2] export failed", err);
       setExportError(true);
@@ -3685,7 +3704,7 @@ function PageActions({
   labels: labelsProp
 }) {
   const L = mergeLabels(labelsProp);
-  const c = palette.light;
+  const c = palette[theme];
   const [placed, setPlaced] = useState([]);
   const [armedDelete, setArmedDelete] = useState(false);
   const [renaming, setRenaming] = useState(null);
@@ -7608,11 +7627,12 @@ function SlidesWorkspace(props) {
     });
   };
   const doExport = async (kind) => {
+    var _a;
     if (busy.current) return;
     busy.current = true;
     say(labels.menu.exporting);
     try {
-      await runCanvasExport(api, kind, {
+      const files = await runCanvasExport(api, kind, {
         activePageId,
         hydrateFiles,
         fontFaces,
@@ -7622,6 +7642,7 @@ function SlidesWorkspace(props) {
         lang
       });
       say(null);
+      (_a = props.onExported) == null ? void 0 : _a.call(props, files);
     } catch (err) {
       console.error("[canvas2] export failed", err);
       say(labels.menu.exportFailed, 4e3);
@@ -8936,6 +8957,21 @@ const MEDIA_DROP_TYPE = "application/x-canvas2-media";
 function isOverCanvas(target) {
   return target instanceof Element && Boolean(target.closest(".excalidraw"));
 }
+function firstPageWidth(scene) {
+  var _a;
+  const page = (_a = scene == null ? void 0 : scene.elements) == null ? void 0 : _a.find((e) => e.type === "frame" && !e.isDeleted);
+  return (page == null ? void 0 : page.width) ?? null;
+}
+function textDefaults(pageWidth) {
+  return {
+    // 2 = la recta de Excalidraw, la misma que pone el panel Texto: la de serie
+    // es la dibujada a mano. La de la marca, si hay, va después y gana.
+    currentItemFontFamily: 2,
+    // Los 20 px de serie no se leen en una página de 1080. El cuerpo del
+    // «Subtítulo» del panel Texto, a la escala de la página.
+    currentItemFontSize: Math.max(16, Math.round(40 * pageWidth / 1080))
+  };
+}
 function brandDefaults(brand) {
   if (!brand) return {};
   const defaults = {};
@@ -9002,6 +9038,8 @@ function Canvas2Editor({
   pageThumbnailFiles,
   brandKit,
   hydrateFiles,
+  hydrateThumbnails,
+  onExported,
   dockedSidebarBreakpoint = 820,
   library,
   componentsPanel,
@@ -9142,6 +9180,7 @@ ${css}` : css;
         // la letra del Studio, doble clic para renombrar): el de Excalidraw iba
         // en Helvetica gris y con los botones encima.
         frameRendering: { enabled: true, clip: true, name: !viewMode && !pages, outline: false },
+        ...pages ? textDefaults(firstPageWidth(base) ?? (pageSize == null ? void 0 : pageSize.width) ?? 1080) : {},
         ...brandDefaults(brand),
         ...(base == null ? void 0 : base.appState) ?? {},
         // La mesa: papel cálido (el escenario del Studio), no el gris acero de antes.
@@ -9216,6 +9255,46 @@ ${css}` : css;
     if (slidesActiveRef.current) return;
     goToPage(live, openingPageId);
   }, [openingPageId]);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!api || !pages || !root || typeof ResizeObserver === "undefined") return;
+    let width = root.clientWidth;
+    let fitted = null;
+    let timer = null;
+    const fits = (viewWidth) => {
+      const page = api.getSceneElements().find((e) => e.id === activePageIdRef.current);
+      if (!page) return false;
+      const { scrollX, zoom } = api.getAppState();
+      const left = (page.x + scrollX) * zoom.value;
+      return left >= 0 && left + page.width * zoom.value <= viewWidth;
+    };
+    const observer = new ResizeObserver(() => {
+      const next = root.clientWidth;
+      const delta = next - width;
+      if (!delta || !next || !width || slidesActiveRef.current) {
+        if (next) width = next;
+        return;
+      }
+      fitted ?? (fitted = fits(width));
+      width = next;
+      const { scrollX, zoom } = api.getAppState();
+      api.updateScene({
+        appState: { scrollX: scrollX + delta / 2 / zoom.value },
+        captureUpdate: CaptureUpdateAction.NEVER
+      });
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const was = fitted;
+        fitted = null;
+        if (was && !fits(root.clientWidth) && activePageIdRef.current) goToPage(api, activePageIdRef.current);
+      }, 150);
+    });
+    observer.observe(root);
+    return () => {
+      observer.disconnect();
+      if (timer) clearTimeout(timer);
+    };
+  }, [api, pages]);
   useEffect(() => {
     if (api) installCanvaGestures(api);
   }, [api]);
@@ -9521,7 +9600,9 @@ ${css}` : css;
                     onSaveComponent,
                     themeChoice,
                     labels: L,
-                    lang: langCode
+                    lang: langCode,
+                    title: slidesHost == null ? void 0 : slidesHost.title,
+                    onExported
                   }
                 )
               }
@@ -9573,7 +9654,7 @@ ${css}` : css;
                 pageSize,
                 thumbnails: pageThumbnails,
                 thumbnailFiles: pageThumbnailFiles,
-                hydrateThumbnailFiles: hydrateFiles,
+                hydrateThumbnailFiles: hydrateThumbnails ?? hydrateFiles,
                 labels: L
               }
             ),
@@ -9631,6 +9712,7 @@ ${css}` : css;
                 mesa: mesaDelTema(theme),
                 onSaveComponent,
                 host: slidesHost,
+                onExported,
                 lang: langCode,
                 openPanel,
                 onOpenPanelChange: setOpenPanel
@@ -9882,4 +9964,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-CbjCME-G.js.map
+//# sourceMappingURL=LibraryPanel-BbElQXqW.js.map

@@ -54,6 +54,10 @@ export interface CanvasMenuProps {
      * grupo: el tema lo manda el host por `theme` y Excalidraw no lo cambia.
      */
     themeChoice?: CanvasThemeChoice;
+    /** Nombre del diseño: el de los ficheros que se exportan. */
+    title?: string;
+    /** Lo exportado, con sus nombres, para que el host diga que está y dónde. */
+    onExported?: (files: string[]) => void;
     /** Textos, inyectados por el host (ver labels.ts). */
     labels?: PartialLabels;
     /** Idioma de los textos al exportar a PowerPoint (`es-ES`). */
@@ -65,5 +69,5 @@ export interface CanvasThemeChoice {
     value: CanvasThemeChoiceValue;
     onChange: (value: CanvasThemeChoiceValue) => void;
 }
-export declare function CanvasMenu({ pages: pageMode, workspace, onWorkspaceChange, api, activePageId, viewMode, hydrateFiles, fontFaces, onSaveComponent, themeChoice, labels: labelsProp, lang, }: CanvasMenuProps): import("react").JSX.Element;
+export declare function CanvasMenu({ pages: pageMode, workspace, onWorkspaceChange, api, activePageId, viewMode, hydrateFiles, fontFaces, onSaveComponent, themeChoice, title, onExported, labels: labelsProp, lang, }: CanvasMenuProps): import("react").JSX.Element;
 //# sourceMappingURL=CanvasMenu.d.ts.map

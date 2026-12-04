@@ -86,12 +86,9 @@ export function PageNavigator({
   hydrateThumbnailFiles,
   pageSize,
 }: PageNavigatorProps) {
-  // La tira va SIN tarjeta, directamente sobre la mesa (25/11), y la mesa es
-  // clara en los dos temas (con páginas la escena se monta en claro): números,
-  // «Añadir» y miniaturas van en claro aunque el editor esté en oscuro, como el
-  // rótulo de la página. `theme` se acepta por compatibilidad y no cambia nada.
-  void theme;
-  const c = palette.light;
+  // La tira va SIN tarjeta, directamente sobre la mesa, que sigue el tema del
+  // editor (`mesaDelTema`): sus números y «Añadir», también.
+  const c = palette[theme];
   const L = mergeLabels(labelsProp);
   // El nombre de una página sin nombre se enseña en el chip: sale del host. Por
   // referencia, para que la suscripción de abajo no dependa de las etiquetas.
@@ -462,7 +459,7 @@ export function PageNavigator({
                 background: c.hover,
                 overflow: 'hidden',
                 flexShrink: 0,
-                boxShadow: THUMB_SHADOW.light,
+                boxShadow: THUMB_SHADOW[theme],
               }}
             >
               {thumb ? (
@@ -677,7 +674,7 @@ export function PageNavigator({
                   borderRadius: 2,
                   background: c.hover,
                   overflow: 'hidden',
-                  boxShadow: THUMB_SHADOW.light,
+                  boxShadow: THUMB_SHADOW[theme],
                 }}
               >
                 {thumb ? (

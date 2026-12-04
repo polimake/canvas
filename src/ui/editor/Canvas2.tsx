@@ -178,6 +178,13 @@ export interface Canvas2EditorProps {
    */
   hydrateFiles?: (opts?: { output?: 'blob' | 'dataurl' }) => Promise<FilesMap>;
   /**
+   * Lo mismo para las miniaturas de la tira, si el host puede darlas con menos
+   * peso que para exportar. Sin ella se usa `hydrateFiles`.
+   */
+  hydrateThumbnails?: () => Promise<FilesMap>;
+  /** Lo exportado desde el menú, con sus nombres, para decir que está y dónde. */
+  onExported?: (files: string[]) => void;
+  /**
    * Ancho mínimo del editor, en px, a partir del cual la barra lateral se puede
    * anclar (el "pin" de Biblioteca).
    *
@@ -374,6 +381,25 @@ function isOverCanvas(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest('.excalidraw'));
 }
 
+/** El ancho de la primera página de una escena guardada. */
+function firstPageWidth(scene: Canvas2Scene | null): number | null {
+  const page = (scene?.elements as readonly { type?: string; width?: number; isDeleted?: boolean }[] | undefined)
+    ?.find((e) => e.type === 'frame' && !e.isDeleted);
+  return page?.width ?? null;
+}
+
+/** La letra y el cuerpo con los que nace un texto escrito con la T. */
+function textDefaults(pageWidth: number) {
+  return {
+    // 2 = la recta de Excalidraw, la misma que pone el panel Texto: la de serie
+    // es la dibujada a mano. La de la marca, si hay, va después y gana.
+    currentItemFontFamily: 2,
+    // Los 20 px de serie no se leen en una página de 1080. El cuerpo del
+    // «Subtítulo» del panel Texto, a la escala de la página.
+    currentItemFontSize: Math.max(16, Math.round((40 * pageWidth) / 1080)),
+  };
+}
+
 function brandDefaults(brand?: Canvas2Brand) {
   if (!brand) return {};
   const defaults: Record<string, unknown> = {};
@@ -464,6 +490,8 @@ export function Canvas2Editor({
   pageThumbnailFiles,
   brandKit,
   hydrateFiles,
+  hydrateThumbnails,
+  onExported,
   dockedSidebarBreakpoint = 820,
   library,
   componentsPanel,
@@ -706,6 +734,7 @@ export function Canvas2Editor({
         // la letra del Studio, doble clic para renombrar): el de Excalidraw iba
         // en Helvetica gris y con los botones encima.
         frameRendering: { enabled: true, clip: true, name: !viewMode && !pages, outline: false },
+        ...(pages ? textDefaults(firstPageWidth(base) ?? pageSize?.width ?? 1080) : {}),
         ...brandDefaults(brand),
         ...(base?.appState ?? {}),
         // La mesa: papel cálido (el escenario del Studio), no el gris acero de antes.
@@ -839,6 +868,51 @@ export function Canvas2Editor({
     // `activePageId` entre las dependencias, cada vuelta a esa página repetiría
     // el salto.
   }, [openingPageId]);
+
+  // Al abrirse o cerrarse un panel del host al lado, el lienzo cambia de ancho y
+  // Excalidraw deja la escena donde estaba: el panel tapaba media página. Se
+  // mantiene el centro y, si la página activa cabía entera y ya no, se encuadra.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!api || !pages || !root || typeof ResizeObserver === 'undefined') return;
+    let width = root.clientWidth;
+    let fitted: boolean | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const fits = (viewWidth: number) => {
+      const page = api.getSceneElements().find((e) => e.id === activePageIdRef.current);
+      if (!page) return false;
+      const { scrollX, zoom } = api.getAppState();
+      const left = (page.x + scrollX) * zoom.value;
+      return left >= 0 && left + page.width * zoom.value <= viewWidth;
+    };
+    const observer = new ResizeObserver(() => {
+      const next = root.clientWidth;
+      const delta = next - width;
+      // A cero es que se ha escondido, no que se haya estrechado.
+      if (!delta || !next || !width || slidesActiveRef.current) {
+        if (next) width = next;
+        return;
+      }
+      fitted ??= fits(width);
+      width = next;
+      const { scrollX, zoom } = api.getAppState();
+      api.updateScene({
+        appState: { scrollX: scrollX + delta / 2 / zoom.value },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const was = fitted;
+        fitted = null;
+        if (was && !fits(root.clientWidth) && activePageIdRef.current) goToPage(api, activePageIdRef.current);
+      }, 150);
+    });
+    observer.observe(root);
+    return () => {
+      observer.disconnect();
+      if (timer) clearTimeout(timer);
+    };
+  }, [api, pages]);
 
   // Deshacer sin pasos de selección y Mayúsculas+flecha a 10 px, como Canva.
   // En un efecto y no en `excalidrawAPI`: ver installCanvaGestures.
@@ -1247,6 +1321,8 @@ export function Canvas2Editor({
             themeChoice={themeChoice}
             labels={L}
             lang={langCode}
+            title={slidesHost?.title}
+            onExported={onExported}
           />
       </Excalidraw>
       {/* Marco de «suelta aquí y sustituyo esta». Es lo ÚNICO que anuncia que
@@ -1301,7 +1377,7 @@ export function Canvas2Editor({
           pageSize={pageSize}
           thumbnails={pageThumbnails}
           thumbnailFiles={pageThumbnailFiles}
-          hydrateThumbnailFiles={hydrateFiles}
+          hydrateThumbnailFiles={hydrateThumbnails ?? hydrateFiles}
           labels={L}
         />
       )}
@@ -1358,6 +1434,7 @@ export function Canvas2Editor({
           mesa={mesaDelTema(theme)}
           onSaveComponent={onSaveComponent}
           host={slidesHost}
+          onExported={onExported}
           lang={langCode}
           openPanel={openPanel}
           onOpenPanelChange={setOpenPanel}
