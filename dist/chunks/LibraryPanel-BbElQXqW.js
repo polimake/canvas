@@ -1979,7 +1979,8 @@ function pagesSignature(pages) {
 }
 const THUMB_W = 38;
 const THUMB_SHADOW = {
-  light: "0 1px 3px rgba(17,17,17,0.14), 0 0 1px rgba(17,17,17,0.10)"
+  light: "0 1px 3px rgba(17,17,17,0.14), 0 0 1px rgba(17,17,17,0.10)",
+  dark: "0 1px 3px rgba(0,0,0,0.5), 0 0 1px rgba(0,0,0,0.4)"
 };
 function PageNavigator({
   api,
@@ -1994,7 +1995,7 @@ function PageNavigator({
   hydrateThumbnailFiles,
   pageSize
 }) {
-  const c = palette.light;
+  const c = palette[theme];
   const L = mergeLabels(labelsProp);
   const pageNames = useRef(L.pages);
   pageNames.current = L.pages;
@@ -2312,7 +2313,7 @@ function PageNavigator({
                               background: c.hover,
                               overflow: "hidden",
                               flexShrink: 0,
-                              boxShadow: THUMB_SHADOW.light
+                              boxShadow: THUMB_SHADOW[theme]
                             },
                             children: [
                               thumb ? (
@@ -2512,7 +2513,7 @@ function PageNavigator({
                       borderRadius: 2,
                       background: c.hover,
                       overflow: "hidden",
-                      boxShadow: THUMB_SHADOW.light
+                      boxShadow: THUMB_SHADOW[theme]
                     },
                     children: thumb ? /* @__PURE__ */ jsx(
                       "img",
@@ -3703,7 +3704,7 @@ function PageActions({
   labels: labelsProp
 }) {
   const L = mergeLabels(labelsProp);
-  const c = palette.light;
+  const c = palette[theme];
   const [placed, setPlaced] = useState([]);
   const [armedDelete, setArmedDelete] = useState(false);
   const [renaming, setRenaming] = useState(null);
@@ -9963,4 +9964,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-Ca75QZAW.js.map
+//# sourceMappingURL=LibraryPanel-BbElQXqW.js.map

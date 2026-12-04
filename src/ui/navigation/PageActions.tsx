@@ -74,12 +74,9 @@ export function PageActions({
   labels: labelsProp,
 }: PageActionsProps) {
   const L = mergeLabels(labelsProp);
-  // El rótulo y las acciones van sobre la MESA, no sobre el cromo: con páginas
-  // la escena se monta siempre en claro (`sceneTheme`), así que van en claro
-  // aunque el editor esté en oscuro. Con la paleta oscura, el nombre salía
-  // blanco sobre papel cálido y no se leía.
-  void theme;
-  const c = palette.light;
+  // El rótulo y las acciones van sobre la mesa, que sigue el tema del editor
+  // (`mesaDelTema`) aunque la escena se monte siempre en claro.
+  const c = palette[theme];
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [armedDelete, setArmedDelete] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; value: string; original: string } | null>(null);
