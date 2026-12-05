@@ -2,9 +2,9 @@ import { jsxs, jsx, Fragment as Fragment$1 } from "react/jsx-runtime";
 import { useState, useRef, useEffect, Fragment, useMemo, useCallback, useId, useLayoutEffect, useReducer } from "react";
 import "@excalidraw/excalidraw/index.css";
 import { CaptureUpdateAction, newElementWith, convertToExcalidrawElements, restore, serializeAsJSON, exportToCanvas, exportToBlob, exportToSvg, FONT_FAMILY, MainMenu, viewportCoordsToSceneCoords, useI18n, getVisibleSceneBounds, Excalidraw, getNonDeletedElements } from "@excalidraw/excalidraw";
-import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CMWe-xWo.js";
+import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CsrYYM5a.js";
 import { cloneSceneElements } from "../components.js";
-import { P as PAGE_GAP } from "./layout-BEpoNps2.js";
+import { P as PAGE_GAP } from "./layout-L5bQ5REv.js";
 import { fontFormatHint, buildFontFaceCss, fontFamilyAlias, fontFamilyCss, customFontFamilyId, normalizeFontSrc, dedupeFontFaces } from "../fonts.js";
 import { createPortal, flushSync } from "react-dom";
 const CAPTURE = {
@@ -2308,8 +2308,8 @@ function PageNavigator({
                               position: "relative",
                               width: THUMB_W,
                               height: thumbH,
-                              // El contenido casi recto: la miniatura es la pieza.
-                              borderRadius: 2,
+                              // La miniatura, recta como toda foto (Olis, 10/12): es la pieza.
+                              borderRadius: 0,
                               background: c.hover,
                               overflow: "hidden",
                               flexShrink: 0,
@@ -2408,7 +2408,7 @@ function PageNavigator({
                         style: {
                           width: THUMB_W,
                           height: Math.round(THUMB_W * (ghostRatio.height / Math.max(1, ghostRatio.width))),
-                          borderRadius: 2,
+                          borderRadius: 0,
                           // Relleno suave, sin filo: nada del cromo lleva borde.
                           background: c.hover,
                           display: "grid",
@@ -2510,7 +2510,7 @@ function PageNavigator({
                     style: {
                       width: THUMB_W,
                       height: Math.round(THUMB_W * (page.height / Math.max(1, page.width))),
-                      borderRadius: 2,
+                      borderRadius: 0,
                       background: c.hover,
                       overflow: "hidden",
                       boxShadow: THUMB_SHADOW[theme]
@@ -9964,4 +9964,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-BbElQXqW.js.map
+//# sourceMappingURL=LibraryPanel-N2gTB7md.js.map

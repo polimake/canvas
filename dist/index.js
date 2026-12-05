@@ -1,14 +1,14 @@
 "use client";
-import { h as pageElementsInOrder, i as buildPersistableFiles, j as mesaGuardada, k as packPagesInArray, r as renumberPagesInArray, n as commitElements, o as goToPage } from "./chunks/LibraryPanel-BbElQXqW.js";
-import { B, C, a, b, D, q, c, d, s, E, I, L, e, t, u, v, w, P, f, g, T, x, y, z, A, F, G, H, J, K, N, O, Q, a as a2, R, S, U, W, X, Y, Z, _, $, a0, a1, a2 as a22, a3, a4, a5, a6, a7, a8, a9, aa, ab, ac, ad, ae, af, ag, ah, ai, aj, ak, al, am, an, ao, ap, aq, l, ar, as, m, at, au, av, p, aw, ax, ay, az, aA, aB, aC, aD, aE, aF, aG, aH, aI, aJ, aK, aL, aM, aN, aO, aP, aQ, aR, aS } from "./chunks/LibraryPanel-BbElQXqW.js";
-import { P as P2 } from "./chunks/layout-BEpoNps2.js";
+import { h as pageElementsInOrder, i as buildPersistableFiles, j as mesaGuardada, k as packPagesInArray, r as renumberPagesInArray, n as commitElements, o as goToPage } from "./chunks/LibraryPanel-N2gTB7md.js";
+import { B, C, a, b, D, q, c, d, s, E, I, L, e, t, u, v, w, P, f, g, T, x, y, z, A, F, G, H, J, K, N, O, Q, a as a2, R, S, U, W, X, Y, Z, _, $, a0, a1, a2 as a22, a3, a4, a5, a6, a7, a8, a9, aa, ab, ac, ad, ae, af, ag, ah, ai, aj, ak, al, am, an, ao, ap, aq, l, ar, as, m, at, au, av, p, aw, ax, ay, az, aA, aB, aC, aD, aE, aF, aG, aH, aI, aJ, aK, aL, aM, aN, aO, aP, aQ, aR, aS } from "./chunks/LibraryPanel-N2gTB7md.js";
+import { P as P2 } from "./chunks/layout-L5bQ5REv.js";
 import "@excalidraw/excalidraw/index.css";
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
-import { D as D2, P as P3, c as c2, f as f2, g as g2, l as l2, a as a10, p as p2, b as b2, d as d2, e as e2, h, s as s2 } from "./chunks/legacy-BS2a1q37.js";
+import { D as D2, P as P3, c as c2, f as f2, g as g2, l as l2, a as a10, p as p2, b as b2, d as d2, e as e2, h, s as s2 } from "./chunks/legacy-DAAEWkHb.js";
 import { EXCALIDRAW_BUILTIN_FAMILIES, buildFontFaceCss, customFontFamilyId, dedupeFontFaces, fontFamilyAlias, normalizeFontName } from "./fonts.js";
 import { instantiateComponent } from "./components.js";
 import { appendComponentToEditorConfig, cloneSceneElements, deriveComponentMeta, extractComponentFragment, fitImageInBox, listSlots, measureWrappedText } from "./components.js";
-import { i } from "./chunks/documentToPptx-CMWe-xWo.js";
+import { i } from "./chunks/documentToPptx-CsrYYM5a.js";
 async function blobToDataUrl(blob, fallbackMime) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const CHUNK = 32768;
