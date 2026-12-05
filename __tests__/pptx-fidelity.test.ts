@@ -59,9 +59,12 @@ describe('PPTX fidelity', () => {
     expect(elements.filter(e => e.kind === 'rectangle' && e.fill === '#3a39f5')).toHaveLength(1);
   });
 
-  it('keeps the bold and italic of a paragraph in its family, and warns when they are mixed', () => {
-    const run = (t: string, attrs = '', font = '') => `<a:r><a:rPr${attrs}>${font ? `<a:latin typeface="${font}"/>` : ''}</a:rPr><a:t>${t}</a:t></a:r>`;
-    const body = (...paragraphs: string[]) => `<p:txBody><a:bodyPr/>${paragraphs.map(p => `<a:p>${p}</a:p>`).join('')}</p:txBody>`;
+  const run = (t: string, attrs = '', font = '') => `<a:r><a:rPr${attrs}>${font ? `<a:latin typeface="${font}"/>` : ''}</a:rPr><a:t>${t}</a:t></a:r>`;
+  const body = (...paragraphs: string[]) => `<p:txBody><a:bodyPr/>${paragraphs.map(p => `<a:p>${p}</a:p>`).join('')}</p:txBody>`;
+
+  const texts = (doc: ReturnType<typeof deck>) => doc.pages[0].elements.filter(e => e.kind === 'text');
+
+  it('keeps the bold and italic of a paragraph in its family', () => {
     const doc = deck(
       sp(xfrm(0, 0, 300, 40) + '<a:noFill/>', body(run('Todo en negrita', ' b="1"'))) +
       sp(xfrm(0, 50, 300, 40) + '<a:noFill/>', body(run('Una cursiva', ' i="1"', 'Newsreader'))) +
@@ -72,7 +75,51 @@ describe('PPTX fidelity', () => {
     expect(family('Todo en negrita')).toBe('Funnel Sans Bold');
     expect(family('Una cursiva')).toBe('Newsreader Italic');
     expect(family('Ya pesa')).toBe('Funnel Sans SemiBold');
-    expect(family('Nadie quiere navegar por su mar de archivos')).toBe('Funnel Sans');
+    expect(doc.warnings.map(w => w.code)).not.toContain('text-style');
+  });
+
+  it('keeps the bold and italic of a part of a sentence, each part where it falls', () => {
+    const doc = deck(sp(xfrm(100, 150, 600, 40) + '<a:noFill/>', body(run('Nadie quiere ') + run('nave', ' i="1"') + run('gar', ' i="1"') + run(' por su ') + run('mar', ' b="1"'))));
+    const parts = texts(doc);
+    expect(parts.map(e => [e.text, e.fontFamily])).toEqual([
+      ['Nadie quiere', 'Funnel Sans'], ['navegar', 'Funnel Sans Italic'], ['por su', 'Funnel Sans'], ['mar', 'Funnel Sans Bold'],
+    ]);
+    // On one line, one after the other with room for the space between them, and moving as one.
+    expect(new Set(parts.map(e => e.y)).size).toBe(1);
+    parts.slice(1).forEach((e, i) => expect(e.x).toBeGreaterThan(parts[i].x + parts[i].width));
+    expect(new Set(parts.map(e => e.groupIds?.[0])).size).toBe(1);
+    expect(new Set(parts.map(e => e.id)).size).toBe(4);
+    const scene = documentToScene(doc).elements.filter(e => (e as { type: string }).type === 'text') as unknown as { autoResize: boolean }[];
+    expect(scene.every(e => e.autoResize)).toBe(true);
+    expect(doc.warnings.map(w => w.code)).not.toContain('text-style');
+  });
+
+  it('wraps a paragraph of several styles in its box and keeps the whole lines together', () => {
+    const doc = deck(sp(xfrm(0, 0, 300, 300) + '<a:noFill/>', body(run('Un párrafo largo con una palabra ') + run('importante', ' b="1"') + run(' en medio y bastante texto detrás para que ocupe varias líneas de la caja'), run('Otro párrafo'))));
+    const parts = texts(doc), bold = parts.find(e => e.fontFamily === 'Funnel Sans Bold');
+    expect(bold?.text).toBe('importante');
+    expect(parts.map(e => e.text).join(' ').replace(/\s+/g, ' ')).toBe('Un párrafo largo con una palabra importante en medio y bastante texto detrás para que ocupe varias líneas de la caja Otro párrafo');
+    parts.forEach(e => expect(e.x + e.width).toBeLessThanOrEqual(310));
+    expect(parts.length).toBeLessThanOrEqual(6);
+    expect(Math.max(...parts.filter(e => e !== parts.at(-1)).map(e => e.y + e.height))).toBeLessThanOrEqual(parts.at(-1)!.y + 0.01);
+  });
+
+  it('centres a line of several styles and keeps the bullet, the color and the size of each part', () => {
+    const doc = deck(
+      sp(xfrm(0, 0, 400, 40) + '<a:noFill/>', `<p:txBody><a:bodyPr lIns="0" rIns="0"/><a:p><a:pPr algn="ctr"/>${run('Antes ')}${run('después', ' b="1"')}</a:p></p:txBody>`) +
+      sp(xfrm(0, 100, 400, 60) + '<a:noFill/>', `<p:txBody><a:bodyPr/><a:p><a:pPr><a:buChar char="•"/></a:pPr><a:r><a:rPr sz="3600"/><a:t>100</a:t></a:r><a:r><a:rPr sz="1800"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:rPr><a:t> clientes</a:t></a:r></a:p></p:txBody>`),
+    );
+    const [left, right, big, small] = texts(doc);
+    expect(left.x + right.x + right.width).toBeCloseTo(400, 1);
+    expect(big).toMatchObject({ text: '• 100', fontSize: 48 });
+    expect(small).toMatchObject({ text: 'clientes', fontSize: 24, color: '#ff0000' });
+    // On the same baseline: the small one starts lower.
+    expect(small.y).toBeGreaterThan(big.y);
+  });
+
+  it('keeps a turned paragraph whole and says its styles were simplified', () => {
+    const doc = deck(sp(xfrm(0, 0, 300, 40, ' rot="5400000"') + '<a:noFill/>', body(run('Todo girado y ') + run('negrita', ' b="1"'))));
+    expect(texts(doc).map(e => e.text)).toEqual(['Todo girado y negrita']);
     expect(doc.warnings.map(w => w.code)).toContain('text-style');
   });
 
