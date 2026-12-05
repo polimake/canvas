@@ -454,8 +454,8 @@ export function PageNavigator({
                 position: 'relative',
                 width: THUMB_W,
                 height: thumbH,
-                // El contenido casi recto: la miniatura es la pieza.
-                borderRadius: 2,
+                // La miniatura, recta como toda foto (Olis, 10/12): es la pieza.
+                borderRadius: 0,
                 background: c.hover,
                 overflow: 'hidden',
                 flexShrink: 0,
@@ -558,7 +558,7 @@ export function PageNavigator({
             style={{
               width: THUMB_W,
               height: Math.round(THUMB_W * (ghostRatio.height / Math.max(1, ghostRatio.width))),
-              borderRadius: 2,
+              borderRadius: 0,
               // Relleno suave, sin filo: nada del cromo lleva borde.
               background: c.hover,
               display: 'grid',
@@ -671,7 +671,7 @@ export function PageNavigator({
                 style={{
                   width: THUMB_W,
                   height: Math.round(THUMB_W * (page.height / Math.max(1, page.width))),
-                  borderRadius: 2,
+                  borderRadius: 0,
                   background: c.hover,
                   overflow: 'hidden',
                   boxShadow: THUMB_SHADOW[theme],
