@@ -22,6 +22,7 @@ import { PresentMode } from './PresentMode';
 import { PresentButton } from './PresentButton';
 import { SlidesIcon } from './icons';
 import { SlideMask } from './SlideMask';
+import { useRepaintImagesOnLoad } from './useRepaintImagesOnLoad';
 import {
   canDeleteSlide, deleteSlide, duplicateSlide, moveSlide, newSlide, resizeAllSlides,
   runCanvasKey, selectAllInSlide, selectionWithoutFrames, shortcutLabel, toggleSkip,
@@ -128,6 +129,8 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
   const L = labels.slides;
   const deck = useDeck(api, labels.pages);
   const thumbs = usePageThumbnails(api, { files: thumbnailFiles, width: 336, hydrate: hydrateFiles });
+  // Las fotos que acaban de cargar, pintadas otra vez (polimake/desktop#710).
+  useRepaintImagesOnLoad(api);
 
   // El panel abierto es el del editor (y del host, si lo lleva: Studio abre
   // Comentarios al pulsar una chincheta). «Transición» es solo de aquí.
