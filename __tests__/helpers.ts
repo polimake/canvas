@@ -19,9 +19,10 @@ export const excalMock = {
       ...s,
     })),
   // Mirror of Excalidraw's immutable patch: same-reference on no-op, version
-  // bump + fresh nonce on change (what the history store diffs by).
-  newElementWith: (el: any, updates: Record<string, unknown>) => {
-    let changed = false;
+  // bump + fresh nonce on change (what the history store diffs by). With
+  // `force`, it bumps even without changes, like Excalidraw's.
+  newElementWith: (el: any, updates: Record<string, unknown>, force = false) => {
+    let changed = force;
     for (const key of Object.keys(updates)) {
       if (el[key] !== updates[key]) {
         changed = true;
