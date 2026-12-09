@@ -7273,6 +7273,50 @@ function forwardWheel(root, e) {
   const View = ((_a = target.ownerDocument.defaultView) == null ? void 0 : _a.WheelEvent) ?? WheelEvent;
   target.dispatchEvent(new View("wheel", e));
 }
+const SECOND_PASS_MS = 400;
+function useRepaintImagesOnLoad(api) {
+  useEffect(() => {
+    const seen = /* @__PURE__ */ new Set();
+    const timers = /* @__PURE__ */ new Set();
+    let alive = true;
+    const repaint = (fileId) => {
+      if (!alive) return;
+      const elements = api.getSceneElements();
+      if (!elements.some((el) => el.type === "image" && el.fileId === fileId && !el.isDeleted)) return;
+      commitElements(
+        api,
+        // `force`: sin cambios, `newElementWith` devuelve el mismo elemento y no sube la versión.
+        elements.map((el) => el.type === "image" && el.fileId === fileId ? newElementWith(el, {}, true) : el),
+        "never"
+      );
+    };
+    const check = () => {
+      const files = api.getFiles();
+      for (const [fileId, file] of Object.entries(files)) {
+        if (seen.has(fileId) || !(file == null ? void 0 : file.dataURL)) continue;
+        seen.add(fileId);
+        const image = new Image();
+        image.src = file.dataURL;
+        image.decode().then(() => {
+          repaint(fileId);
+          const later = setTimeout(() => {
+            timers.delete(later);
+            repaint(fileId);
+          }, SECOND_PASS_MS);
+          timers.add(later);
+        }).catch(() => {
+        });
+      }
+    };
+    check();
+    const off = api.onChange(check);
+    return () => {
+      alive = false;
+      off();
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [api]);
+}
 const CONTROL_KEYS = /* @__PURE__ */ new Set([
   "Enter",
   " ",
@@ -7492,6 +7536,7 @@ function SlidesWorkspace(props) {
   const L = labels.slides;
   const deck = useDeck(api, labels.pages);
   const thumbs = usePageThumbnails(api, { files: thumbnailFiles, width: 336, hydrate: hydrateFiles });
+  useRepaintImagesOnLoad(api);
   const [transitionOpen, setTransitionOpen] = useState(false);
   const hostPanel = props.openPanel ?? null;
   useEffect(() => {
@@ -9964,4 +10009,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-BbElQXqW.js.map
+//# sourceMappingURL=LibraryPanel-k3gMrCun.js.map
