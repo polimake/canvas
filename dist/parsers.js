@@ -1,7 +1,8 @@
 import { readPsd } from "ag-psd";
-import { r as readBytes, D as DocumentImportError, e as estimateTextHeight } from "./chunks/model-Rq3yAvOe.js";
+import { r as readBytes, D as DocumentImportError, e as estimateTextHeight } from "./chunks/model-Jk--sAmK.js";
 import { unzipSync, strFromU8 } from "fflate";
 import { XMLValidator, XMLParser } from "fast-xml-parser";
+import { D as DEFAULT_PAGE_NAMES } from "./chunks/pageNames-DzdqiWIO.js";
 function parsePsd(input, limits = {}) {
   const bytes = readBytes(input, limits);
   if (bytes.length < 26 || new TextDecoder().decode(bytes.subarray(0, 4)) !== "8BPS" || bytes[4] !== 0 || bytes[5] !== 1 && bytes[5] !== 2) {
@@ -523,6 +524,7 @@ const masterKind = (type) => type === "title" || type === "ctrTitle" ? "title" :
 const shapesOf = (root, tag) => children(child(child(root && child(root, tag), "cSld"), "spTree"), "sp");
 function parsePptx(input, limits = {}) {
   var _a, _b;
+  const pageName = limits.pageName ?? DEFAULT_PAGE_NAMES.defaultName;
   const bytes = readBytes(input, limits);
   let files;
   let expanded = 0, entries = 0;
@@ -935,7 +937,7 @@ function parsePptx(input, limits = {}) {
     if (!rel || rel.external || !rel.type.endsWith("/slide")) throw new DocumentImportError("invalid-file", "Invalid slide relationship.");
     const slideRoot = read(rel.target), slide = child(slideRoot, "sld");
     if (!slide) throw new DocumentImportError("invalid-file", "Missing slide root.");
-    const page = { id: `slide-${pageIndex + 1}`, name: ((_a = child(slide, "cSld")) == null ? void 0 : _a.attrs.name) || `Slide ${pageIndex + 1}`, width, height, elements: [] };
+    const page = { id: `slide-${pageIndex + 1}`, name: ((_a = child(slide, "cSld")) == null ? void 0 : _a.attrs.name) || pageName(pageIndex + 1), width, height, elements: [] };
     if (slide.attrs.show === "0") page.hidden = true;
     doc.pages.push(page);
     page.extractedText = descendants(slide, "t").map(value).join("\n");

@@ -2,9 +2,10 @@ import { jsxs, jsx, Fragment as Fragment$1 } from "react/jsx-runtime";
 import { useState, useRef, useEffect, Fragment, useMemo, useCallback, useId, useLayoutEffect, useReducer } from "react";
 import "@excalidraw/excalidraw/index.css";
 import { CaptureUpdateAction, newElementWith, convertToExcalidrawElements, restore, serializeAsJSON, exportToCanvas, exportToBlob, exportToSvg, FONT_FAMILY, MainMenu, viewportCoordsToSceneCoords, useI18n, getVisibleSceneBounds, Excalidraw, getNonDeletedElements } from "@excalidraw/excalidraw";
-import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CMWe-xWo.js";
+import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CsrYYM5a.js";
 import { cloneSceneElements } from "../components.js";
-import { P as PAGE_GAP } from "./layout-BEpoNps2.js";
+import { P as PAGE_GAP } from "./layout-L5bQ5REv.js";
+import { r as resolvePageNames, a as renumberedPageName, d as displayPageName, i as isDefaultPageName } from "./pageNames-DzdqiWIO.js";
 import { fontFormatHint, buildFontFaceCss, fontFamilyAlias, fontFamilyCss, customFontFamilyId, normalizeFontSrc, dedupeFontFaces } from "../fonts.js";
 import { createPortal, flushSync } from "react-dom";
 const CAPTURE = {
@@ -298,32 +299,6 @@ function setPageBackgroundColor(api, pageId, color2, opts = {}) {
   const reordered = id ? reorderMembersInArray(appended, pageId, [id]) : appended;
   commitElements(api, reordered, capture);
   return id;
-}
-const DEFAULT_PAGE_NAMES = {
-  defaultName: (n) => `Página ${n}`,
-  untitled: "Página",
-  copyName: (name) => `${name} (copia)`
-};
-function resolvePageNames(names) {
-  return {
-    defaultName: (names == null ? void 0 : names.defaultName) ?? DEFAULT_PAGE_NAMES.defaultName,
-    untitled: (names == null ? void 0 : names.untitled) || DEFAULT_PAGE_NAMES.untitled,
-    copyName: (names == null ? void 0 : names.copyName) ?? DEFAULT_PAGE_NAMES.copyName
-  };
-}
-const DEFAULT_NAME_RE = /^(Página|Page) (\d+)$/;
-function isDefaultPageName(name) {
-  return DEFAULT_NAME_RE.test(name ?? "");
-}
-function displayPageName(name, names) {
-  const resolved = resolvePageNames(names);
-  const match = DEFAULT_NAME_RE.exec(name ?? "");
-  if (match) return resolved.defaultName(Number(match[2]));
-  return name || resolved.untitled;
-}
-function renumberedPageName(name, n) {
-  const match = DEFAULT_NAME_RE.exec(name ?? "");
-  return match ? `${match[1]} ${n}` : null;
 }
 const DEFAULT_PAGE_SIZE = { width: 1080, height: 1350 };
 const PAGE_SIZE_PRESETS = [
@@ -9899,7 +9874,7 @@ function LibraryPanel({
   );
 }
 export {
-  exportStoredScenePng as $,
+  exportStoredSceneSvg as $,
   adoptStrayFramesInArray as A,
   BrandGallery as B,
   Canvas2 as C,
@@ -9918,71 +9893,70 @@ export {
   PANEL_FONT as P,
   dataUrlToBlob as Q,
   deletePage as R,
-  displayPageName as S,
+  downloadBlob as S,
   TEXT_PRESETS as T,
-  downloadBlob as U,
+  duplicatePage as U,
   VideoFramePicker as V,
-  duplicatePage as W,
-  ensurePagePapers as X,
-  exportScenePdf as Y,
-  exportScenePng as Z,
-  exportSceneSvg as _,
+  ensurePagePapers as W,
+  exportScenePdf as X,
+  exportScenePng as Y,
+  exportSceneSvg as Z,
+  exportStoredScenePng as _,
   Canvas2Editor as a,
-  exportStoredSceneSvg as a0,
-  extendToPage as a1,
-  externalizeInlineImages as a2,
-  findInlineImageIds as a3,
-  fitAllPages as a4,
-  fitPagePapersInArray as a5,
-  focusLayer as a6,
-  fontFamilyId as a7,
-  getPageBackground as a8,
-  getPageNotes as a9,
-  relayoutPages as aA,
-  renamePage as aB,
-  reorderPageMembers as aC,
-  replaceImageFromUrl as aD,
-  resizePage as aE,
-  resolveBrandKit as aF,
-  resolveInsertPageId as aG,
-  restoreScene as aH,
-  sendMemberToBack as aI,
-  serializeScene as aJ,
-  setAsBackground as aK,
-  setPageBackgroundColor as aL,
-  setPageLocked as aM,
-  setPageNotes as aN,
-  setPageSkipped as aO,
-  setPageTransition as aP,
-  setVideoPoster as aQ,
-  storedScenePageCount as aR,
-  usePageThumbnails as aS,
-  getPageSize as aa,
-  getPageTransition as ab,
-  getSelectedVideo as ac,
-  getVideoMeta as ad,
-  hasUploadsInFlight as ae,
-  hideNativeDragImage as af,
-  imageAtScenePoint as ag,
-  insertImageFromBlob as ah,
-  insertImageFromUrl as ai,
-  insertImageWithPreview as aj,
-  insertPagesIntoScene as ak,
-  insertTextPreset as al,
-  insertVideo as am,
-  isInlineDataUrl as an,
-  isPageLocked as ao,
-  isPageSkipped as ap,
-  isVideoElement as aq,
-  listPages as ar,
-  looseElements as as,
-  movePage as at,
-  movePageTo as au,
-  paginateSceneInArray as av,
-  parseScene as aw,
-  patchElement as ax,
-  registerCustomFont as ay,
-  registerCustomFonts as az,
+  extendToPage as a0,
+  externalizeInlineImages as a1,
+  findInlineImageIds as a2,
+  fitAllPages as a3,
+  fitPagePapersInArray as a4,
+  focusLayer as a5,
+  fontFamilyId as a6,
+  getPageBackground as a7,
+  getPageNotes as a8,
+  getPageSize as a9,
+  renamePage as aA,
+  reorderPageMembers as aB,
+  replaceImageFromUrl as aC,
+  resizePage as aD,
+  resolveBrandKit as aE,
+  resolveInsertPageId as aF,
+  restoreScene as aG,
+  sendMemberToBack as aH,
+  serializeScene as aI,
+  setAsBackground as aJ,
+  setPageBackgroundColor as aK,
+  setPageLocked as aL,
+  setPageNotes as aM,
+  setPageSkipped as aN,
+  setPageTransition as aO,
+  setVideoPoster as aP,
+  storedScenePageCount as aQ,
+  usePageThumbnails as aR,
+  getPageTransition as aa,
+  getSelectedVideo as ab,
+  getVideoMeta as ac,
+  hasUploadsInFlight as ad,
+  hideNativeDragImage as ae,
+  imageAtScenePoint as af,
+  insertImageFromBlob as ag,
+  insertImageFromUrl as ah,
+  insertImageWithPreview as ai,
+  insertPagesIntoScene as aj,
+  insertTextPreset as ak,
+  insertVideo as al,
+  isInlineDataUrl as am,
+  isPageLocked as an,
+  isPageSkipped as ao,
+  isVideoElement as ap,
+  listPages as aq,
+  looseElements as ar,
+  movePage as as,
+  movePageTo as at,
+  paginateSceneInArray as au,
+  parseScene as av,
+  patchElement as aw,
+  registerCustomFont as ax,
+  registerCustomFonts as ay,
+  relayoutPages as az,
   CanvasMenu as b,
   DesignPanel as c,
   DragPreview as d,
@@ -10009,4 +9983,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-k3gMrCun.js.map
+//# sourceMappingURL=LibraryPanel-6I7bpAKt.js.map
