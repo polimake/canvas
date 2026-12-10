@@ -505,7 +505,7 @@ function slotTextWidth(el: Record<string, unknown>, page: FrameLike | null): { x
  * pegados (las dos líneas de un titular) bajan juntos, y un dato con 300 px de
  * aire hasta la fuente crece dentro de ese aire sin mover nada. De arriba abajo,
  * en cascada. Lo que encoge no sube nada, el marco no se toca, un texto dentro de
- * su caja va con ella y un grupo baja entero lo que baje el que más.
+ * su caja va con ella y lo que empuja a un grupo desde fuera lo baja entero.
  */
 function reflowBelow(clones: ComponentElement[], before: Map<string, { y: number; height: number }>): void {
   const num = (v: unknown) => (typeof v === 'number' ? v : 0);
@@ -513,10 +513,18 @@ function reflowBelow(clones: ComponentElement[], before: Map<string, { y: number
   const was = (e: { id: string }) => before.get(e.id) ?? { y: 0, height: 0 };
   const sorted = [...items].sort((a, b) => was(a).y - was(b).y);
   const shift = new Map<string, number>();
+  // El grupo de cada uno (el más de fuera) y lo que empujan al grupo desde fuera: eso baja
+  // a todos sus miembros. Dentro del grupo cada uno empuja al de debajo como cualquier otro
+  // (las dos líneas de un titular); si eso contara como «el grupo baja», el de arriba
+  // bajaría también y se volverían a pisar.
+  const grupoDe = (e: Record<string, unknown>) => (e.groupIds as string[] | undefined)?.at(-1);
+  const desdeFuera = new Map<string, number>();
   for (const e of sorted) {
     const top = was(e).y;
+    const g = grupoDe(e);
     const container = typeof e.containerId === 'string' ? shift.get(e.containerId) : undefined;
     let s = container ?? 0;
+    let fuera = 0;
     if (container === undefined) {
       const left = num(e.x);
       const right = left + num(e.width);
@@ -527,21 +535,22 @@ function reflowBelow(clones: ComponentElement[], before: Map<string, { y: number
         const aLeft = num(a.x);
         if (!(aLeft < right && aLeft + num(a.width) > left)) continue;
         const keep = Math.max(0, top - bottomBefore) / 2;
-        s = Math.max(s, num(a.y) + num(a.height) + keep - top);
+        const empuje = num(a.y) + num(a.height) + keep - top;
+        s = Math.max(s, empuje);
+        if (!g || grupoDe(a) !== g) fuera = Math.max(fuera, empuje);
       }
+    }
+    if (g) {
+      s = Math.max(s, desdeFuera.get(g) ?? 0);
+      desdeFuera.set(g, Math.max(desdeFuera.get(g) ?? 0, fuera));
     }
     shift.set(e.id, s);
     if (s > 0) e.y = top + s;
   }
-  // Un grupo se mueve entero: lo que baje el que más.
-  const byGroup = new Map<string, number>();
+  // Un miembro de arriba que se procesó antes de que empujaran al grupo desde fuera, también baja.
   for (const e of items) {
-    const g = (e.groupIds as string[] | undefined)?.at(-1);
-    if (g) byGroup.set(g, Math.max(byGroup.get(g) ?? 0, shift.get(e.id) ?? 0));
-  }
-  for (const e of items) {
-    const g = (e.groupIds as string[] | undefined)?.at(-1);
-    const s = g ? byGroup.get(g) ?? 0 : 0;
+    const g = grupoDe(e);
+    const s = g ? desdeFuera.get(g) ?? 0 : 0;
     if (s > (shift.get(e.id) ?? 0)) e.y = was(e).y + s;
   }
 }
