@@ -233,6 +233,30 @@ describe('instantiateComponent', () => {
     expect(lineas(0.4)).toBe(2);
   });
 
+  // studio#500: un título en relieve son copias apiladas; solo una es el hueco.
+  it('las copias de un título en relieve cambian con su hueco y su solape no cuenta como fallo', () => {
+    const cfg = {
+      elements: [
+        frame('pg', 0, 0, 1080, 1080),
+        member('sombra', 'pg', 196, 80, 600, 120, { type: 'text', text: 'Bubble', fontSize: 90, groupIds: ['g'] }),
+        member('tit', 'pg', 188, 77, 600, 120, { type: 'text', text: 'Bubble', fontSize: 90, groupIds: ['g'], customData: { c2: 'slot', name: 'titular' } }),
+        member('otro', 'pg', 188, 600, 600, 60, { type: 'text', text: 'Bubble', fontSize: 40 }),
+      ],
+      files: {},
+      appState: {},
+    };
+    const instance = instantiateComponent(extractComponentFragment(cfg)!, { slots: { titular: 'Comer' } });
+    const [, sombra, tit, otro] = instance.elements as any[];
+    expect(tit.originalText).toBe('Comer');
+    expect(sombra.originalText).toBe('Comer');
+    expect(sombra.x - tit.x).toBe(196 - 188);
+    // Fuera del grupo, el mismo texto no es una copia.
+    expect(otro.text).toBe('Bubble');
+    expect(tit.customData.pisaAdrede).toEqual([sombra.id]);
+    expect(sombra.customData.pisaAdrede).toEqual([tit.id]);
+    expect(otro.customData?.pisaAdrede).toBeUndefined();
+  });
+
   // studio#500: una historia rellenada con textos reales no puede quedar pisada.
   describe('un hueco que crece', () => {
     /** Una story con huecos escritos a mano (`{{…}}`): cajas ajustadas a su marcador. */

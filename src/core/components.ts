@@ -416,6 +416,7 @@ function fillSlots(
   const byName = new Map(slots.map((s) => [s.name, s]));
   const byId = new Map(clones.map((e) => [e.id, e]));
   const unknown: string[] = [];
+  marcarSolapesAdrede(clones);
 
   for (const [name, value] of Object.entries(values)) {
     const slot = byName.get(name);
@@ -427,6 +428,8 @@ function fillSlots(
 
     if (slot.type === 'text') {
       const text = typeof value === 'string' ? value : value.url;
+      const xAntes = el.x as number;
+      const copias = copiasDe(el, clones, slots);
       const fontSize = typeof el.fontSize === 'number' ? el.fontSize : 24;
       const lineHeight = typeof el.lineHeight === 'number' ? el.lineHeight : 1.2;
       // Dentro de una caja (un botón): el ancho de la caja menos su margen, y la caja
@@ -457,6 +460,16 @@ function fillSlots(
       el.height = deBase === null ? wrapped.height : Math.max(0, antes + (wrapped.height - deBase));
       el.autoResize = false;
       if (caja && (el.height as number) > antes) caja.height = (caja.height as number) + ((el.height as number) - antes);
+      // Un título en relieve son copias apiladas del mismo texto: cambian con su hueco.
+      for (const c of copias) {
+        c.text = el.text;
+        c.originalText = text;
+        c.x = (c.x as number) + ((el.x as number) - xAntes);
+        c.width = el.width;
+        c.height = el.height;
+        c.textAlign = el.textAlign;
+        c.autoResize = false;
+      }
     } else {
       const image = typeof value === 'string' ? { url: value } : value;
       if (!image.url) {
@@ -486,6 +499,38 @@ function fillSlots(
 
   reflowBelow(clones, before);
   return { unknown };
+}
+
+/**
+ * Las copias de un hueco de texto: textos que no son hueco, de su mismo grupo y con el
+ * mismo texto de ejemplo. Es como se hace un título en relieve o con sombra.
+ */
+function copiasDe(el: Record<string, unknown>, clones: ComponentElement[], slots: ComponentSlotInfo[]): Record<string, unknown>[] {
+  const grupos = (el.groupIds as string[] | undefined) ?? [];
+  const texto = el.text;
+  if (!grupos.length || typeof texto !== 'string' || !texto) return [];
+  const huecos = new Set(slots.map((s) => s.elementId));
+  return (clones as unknown as Record<string, unknown>[]).filter(
+    (c) => c !== el && c.type === 'text' && !huecos.has(c.id as string) && c.text === texto && ((c.groupIds as string[] | undefined) ?? []).some((g) => grupos.includes(g)),
+  );
+}
+
+/**
+ * Los textos que ya se pisan en la plantilla (un número grande sobre una banda, un relieve)
+ * lo hacen adrede: cada uno guarda con quién, para que el comprobador no lo cuente como fallo.
+ */
+function marcarSolapesAdrede(clones: ComponentElement[]): void {
+  const textos = (clones as unknown as Record<string, unknown>[]).filter((e) => e.type === 'text' && !e.isDeleted);
+  const caja = (e: Record<string, unknown>) => ({ x: e.x as number, y: e.y as number, w: (e.width as number) ?? 0, h: (e.height as number) ?? 0 });
+  for (const a of textos) {
+    const ca = caja(a);
+    const con = textos.filter((b) => {
+      if (b === a) return false;
+      const cb = caja(b);
+      return Math.min(ca.x + ca.w, cb.x + cb.w) - Math.max(ca.x, cb.x) > 4 && Math.min(ca.y + ca.h, cb.y + cb.h) - Math.max(ca.y, cb.y) > 4;
+    });
+    if (con.length) a.customData = { ...((a.customData as object | undefined) ?? {}), pisaAdrede: con.map((b) => b.id as string) };
+  }
 }
 
 /**
