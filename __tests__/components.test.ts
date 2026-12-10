@@ -12,6 +12,8 @@ const {
   instantiateComponent,
   listSlots,
   measureWrappedText,
+  pageTemplateOrigin,
+  replacePageWithComponent,
 } = await import('../src/core/components.js');
 const { insertComponentIntoScene, extractPageForComponent } = await import('../src/core/insertComponent.js');
 
@@ -370,6 +372,66 @@ describe('appendComponentToEditorConfig', () => {
 });
 
 // ─── Integración con la escena viva (navegador) ──────────────────────────────
+
+// studio#500: la historia del día se rehace desde su plantilla, sin deslizarse con los días.
+describe('replacePageWithComponent', () => {
+  /** Un diseño con dos páginas: la primera, de la plantilla; la segunda, suya. */
+  const disenoConPlantilla = (slots: Record<string, string>) => {
+    const fragment = extractComponentFragment(componentConfig())!;
+    const vacio = { elements: [frame('otra', 3000, 0, 1080, 1350), member('suyo', 'otra', 3100, 100, 200, 200, { type: 'image', fileId: 'file-suyo' })], files: { 'file-suyo': { id: 'file-suyo', dataURL: 'https://cdn.example/suyo.jpg' } }, appState: {} };
+    const hecho = appendComponentToEditorConfig(vacio, fragment, { slots, origen: 'plantilla-1' })!;
+    return { fragment, cfg: hecho.editorConfig, pageId: hecho.pageId };
+  };
+  const posiciones = (cfg: any, pageId: string) => {
+    const page = cfg.elements.find((e: any) => e.id === pageId);
+    return cfg.elements.filter((e: any) => e.frameId === pageId).map((e: any) => [e.type, Math.round(e.x - page.x), Math.round(e.y - page.y), Math.round(e.width), Math.round(e.height)]);
+  };
+
+  it('la página guarda de qué plantilla viene y con qué huecos', () => {
+    const { cfg, pageId } = disenoConPlantilla({ titular: 'Lunes' });
+    expect(pageTemplateOrigin(cfg, pageId)).toEqual({ id: 'plantilla-1', huecos: { titular: 'Lunes' } });
+    expect(pageTemplateOrigin(cfg, 'otra')).toBeNull();
+  });
+
+  it('rehace la página en su sitio y en su orden, sin tocar las demás', () => {
+    const { fragment, cfg, pageId } = disenoConPlantilla({ titular: 'Lunes' });
+    const viejo = cfg.elements.find((e: any) => e.id === pageId) as any;
+    const r = replacePageWithComponent(cfg, pageId, fragment, { slots: { titular: 'Martes' }, origen: 'plantilla-1' })!;
+    const nuevo = r.editorConfig.elements.find((e: any) => e.id === r.pageId) as any;
+    expect([nuevo.x, nuevo.y]).toEqual([viejo.x, viejo.y]);
+    expect(r.editorConfig.elements.some((e: any) => e.id === pageId || e.frameId === pageId)).toBe(false);
+    expect(r.editorConfig.elements.filter((e: any) => e.frameId === r.pageId).some((e: any) => e.originalText === 'Martes')).toBe(true);
+    expect(r.editorConfig.elements.find((e: any) => e.id === 'suyo')).toBeTruthy();
+    expect(r.pages).toBe(2);
+    expect(pageTemplateOrigin(r.editorConfig, r.pageId)?.huecos).toEqual({ titular: 'Martes' });
+  });
+
+  it('los ficheros que solo usaba la página vieja se van; los de las demás se quedan', () => {
+    const { fragment, cfg, pageId } = disenoConPlantilla({ titular: 'Lunes' });
+    const viejos = cfg.elements.filter((e: any) => e.frameId === pageId && e.fileId).map((e: any) => e.fileId);
+    const r = replacePageWithComponent(cfg, pageId, fragment, { slots: { titular: 'Martes' } })!;
+    for (const id of viejos) expect(r.editorConfig.files[id]).toBeUndefined();
+    expect(r.editorConfig.files['file-suyo']).toBeTruthy();
+  });
+
+  it('rehecha tres días seguidos sale igual que rellenada desde cero: no se desliza', () => {
+    const dias = ['Un titular muy largo que ocupa varias líneas en la story de hoy', 'Corto', 'Otro titular de largo medio para hoy'];
+    let { fragment, cfg, pageId } = disenoConPlantilla({ titular: dias[0] });
+    for (const titular of dias.slice(1)) {
+      const r = replacePageWithComponent(cfg, pageId, fragment, { slots: { titular }, origen: 'plantilla-1' })!;
+      cfg = r.editorConfig;
+      pageId = r.pageId;
+    }
+    const desdeCero = disenoConPlantilla({ titular: dias[2] });
+    expect(posiciones(cfg, pageId)).toEqual(posiciones(desdeCero.cfg, desdeCero.pageId));
+  });
+
+  it('una página que no existe o un config legacy: null', () => {
+    const { fragment, cfg } = disenoConPlantilla({ titular: 'x' });
+    expect(replacePageWithComponent(cfg, 'no-esta', fragment)).toBeNull();
+    expect(replacePageWithComponent([], 'x', fragment)).toBeNull();
+  });
+});
 
 describe('insertComponentIntoScene', () => {
   it('un solo commit, ficheros por addFiles y navegación a la página nueva', () => {
