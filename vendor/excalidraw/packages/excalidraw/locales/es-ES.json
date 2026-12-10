@@ -21,7 +21,9 @@
     "copyStyles": "Copiar estilos",
     "pasteStyles": "Pegar estilos",
     "stroke": "Trazo",
+    "changeStroke": "Cambiar el color del trazo",
     "background": "Fondo",
+    "changeBackground": "Cambiar el color de fondo",
     "fill": "Rellenar",
     "strokeWidth": "Grosor del trazo",
     "strokeStyle": "Estilo del trazo",
@@ -44,6 +46,14 @@
     "arrowhead_triangle_outline": "Triángulo (contorno)",
     "arrowhead_diamond": "Diamante",
     "arrowhead_diamond_outline": "Diamante (contorno)",
+    "arrowhead_crowfoot_many": "Pata de gallo (varios)",
+    "arrowhead_crowfoot_one": "Pata de gallo (uno)",
+    "arrowhead_crowfoot_one_or_many": "Pata de gallo (uno o varios)",
+    "more_options": "Más opciones",
+    "arrowtypes": "Tipo de flecha",
+    "arrowtype_sharp": "Flecha recta",
+    "arrowtype_round": "Flecha curva",
+    "arrowtype_elbowed": "Flecha en codo",
     "fontSize": "Tamaño de la fuente",
     "fontFamily": "Tipo de fuente",
     "addWatermark": "Agregar \"Hecho con Excalidraw\"",
@@ -72,6 +82,7 @@
     "canvasColors": "Usado en lienzo",
     "canvasBackground": "Fondo del lienzo",
     "drawingCanvas": "Lienzo de dibujo",
+    "clearCanvas": "Vaciar el lienzo",
     "layers": "Capas",
     "actions": "Acciones",
     "language": "Idioma",
@@ -85,11 +96,13 @@
     "ungroup": "Desagrupar selección",
     "collaborators": "Colaboradores",
     "showGrid": "Mostrar cuadrícula",
+    "toggleGrid": "Mostrar u ocultar la cuadrícula",
     "addToLibrary": "Añadir a la biblioteca",
     "removeFromLibrary": "Eliminar de la biblioteca",
     "libraryLoadingMessage": "Cargando biblioteca…",
     "libraries": "Explorar bibliotecas",
     "loadingScene": "Cargando escena…",
+    "loadScene": "Abrir una escena desde un archivo",
     "align": "Alinear",
     "alignTop": "Alineación superior",
     "alignBottom": "Alineación inferior",
@@ -105,7 +118,9 @@
     "share": "Compartir",
     "showStroke": "Mostrar selector de color de trazo",
     "showBackground": "Mostrar el selector de color de fondo",
+    "showFonts": "Mostrar el selector de fuentes",
     "toggleTheme": "Cambiar tema",
+    "theme": "Tema",
     "personalLib": "Biblioteca personal",
     "excalidrawLib": "Biblioteca Excalidraw",
     "decreaseFontSize": "Disminuir tamaño de letra",
@@ -120,11 +135,14 @@
       "createEmbed": "Crear enlace e incrustar",
       "label": "Enlace",
       "labelEmbed": "Enlazar e incrustar",
-      "empty": "No se ha establecido un enlace"
+      "empty": "No se ha establecido un enlace",
+      "hint": "Escribe o pega aquí el enlace",
+      "goToElement": "Ir al elemento enlazado"
     },
     "lineEditor": {
       "edit": "Editar línea",
-      "exit": "Salir del editor en línea"
+      "exit": "Salir del editor en línea",
+      "editArrow": "Editar flecha"
     },
     "elementLock": {
       "lock": "Bloquear",
@@ -138,12 +156,36 @@
     "removeAllElementsFromFrame": "Eliminar todos los elementos del marco",
     "eyeDropper": "Seleccionar un color del lienzo",
     "textToDiagram": "Texto a diagrama",
-    "prompt": "Sugerencia"
+    "prompt": "Sugerencia",
+    "followUs": "Síguenos",
+    "discordChat": "Chat de Discord",
+    "zoomToFitViewport": "Ajustar a la ventana",
+    "zoomToFitSelection": "Ajustar la vista a la selección",
+    "zoomToFit": "Ajustar la vista a todos los elementos",
+    "installPWA": "Instalar Excalidraw en el equipo (PWA)",
+    "autoResize": "Ajustar el tamaño del texto automáticamente",
+    "imageCropping": "Recortar imagen",
+    "unCroppedDimension": "Tamaño sin recortar",
+    "copyElementLink": "Copiar el enlace al objeto",
+    "linkToElement": "Enlazar con un objeto",
+    "wrapSelectionInFrame": "Meter la selección en un marco"
+  },
+  "elementLink": {
+    "title": "Enlazar con un objeto",
+    "desc": "Haz clic en una forma del lienzo o pega un enlace.",
+    "notFound": "El objeto enlazado ya no está en el lienzo."
   },
   "library": {
     "noItems": "No hay elementos añadidos todavía...",
     "hint_emptyLibrary": "Seleccione un elemento en el lienzo para añadirlo aquí, o instale una biblioteca del repositorio público, a continuación.",
     "hint_emptyPrivateLibrary": "Seleccione un elemento del lienzo para añadirlo aquí."
+  },
+  "search": {
+    "title": "Buscar en el lienzo",
+    "noMatch": "No hay coincidencias...",
+    "singleResult": "resultado",
+    "multipleResults": "resultados",
+    "placeholder": "Buscar texto en el lienzo..."
   },
   "buttons": {
     "clearReset": "Limpiar lienzo y reiniciar el color de fondo",
@@ -151,6 +193,7 @@
     "exportImage": "Exportar imagen...",
     "export": "Guardar en...",
     "copyToClipboard": "Copiar al portapapeles",
+    "copyLink": "Copiar enlace",
     "save": "Guardar en archivo actual",
     "saveAs": "Guardar como",
     "load": "Abrir",
@@ -171,13 +214,14 @@
     "fullScreen": "Pantalla completa",
     "darkMode": "Modo oscuro",
     "lightMode": "Modo claro",
+    "systemMode": "Modo del sistema",
     "zenMode": "Modo Zen",
     "objectsSnapMode": "Ajustar a los objetos",
     "exitZenMode": "Salir del modo Zen",
     "cancel": "Cancelar",
     "clear": "Borrar",
     "remove": "Eliminar",
-    "embed": "",
+    "embed": "Activar o desactivar la incrustación",
     "publishLibrary": "Publicar",
     "submit": "Enviar",
     "confirm": "Confirmar",
@@ -215,19 +259,20 @@
     "invalidSVGString": "SVG no válido.",
     "cannotResolveCollabServer": "No se pudo conectar al servidor colaborador. Por favor, vuelva a cargar la página y vuelva a intentarlo.",
     "importLibraryError": "No se pudo cargar la librería",
+    "saveLibraryError": "No se ha podido guardar la biblioteca. Guárdala en un archivo en tu equipo para no perder los cambios.",
     "collabSaveFailed": "No se pudo guardar en la base de datos del backend. Si los problemas persisten, debería guardar su archivo localmente para asegurarse de que no pierde su trabajo.",
     "collabSaveFailed_sizeExceeded": "No se pudo guardar en la base de datos del backend, el lienzo parece ser demasiado grande. Debería guardar el archivo localmente para asegurarse de que no pierde su trabajo.",
-    "imageToolNotSupported": "",
+    "imageToolNotSupported": "Las imágenes están desactivadas.",
     "brave_measure_text_error": {
       "line1": "Parece que estás usando el navegador Brave con el ajuste <bold>Forzar el bloqueo de huellas digitales</bold> habilitado.",
       "line2": "Esto podría resultar en errores en los <bold>Elementos de Texto</bold> en tus dibujos.",
       "line3": "Recomendamos fuertemente deshabilitar esta configuración. Puedes seguir <link>estos pasos</link> sobre cómo hacerlo.",
-      "line4": ""
+      "line4": "Si al desactivar este ajuste los textos siguen sin verse bien, abre una <issueLink>incidencia</issueLink> en nuestro GitHub o escríbenos en <discordLink>Discord</discordLink>"
     },
     "libraryElementTypeError": {
-      "embeddable": "",
+      "embeddable": "Los elementos incrustados no se pueden añadir a la biblioteca.",
       "iframe": "Los elementos IFrame no se pueden agregar a la biblioteca.",
-      "image": ""
+      "image": "¡Pronto podrás añadir imágenes a la biblioteca!"
     },
     "asyncPasteFailedOnRead": "No se pudo pegar (no se pudo leer desde el portapapeles del sistema).",
     "asyncPasteFailedOnParse": "No se pudo pegar.",
@@ -248,7 +293,7 @@
     "penMode": "Modo Lápiz - previene toque",
     "link": "Añadir/Actualizar enlace para una forma seleccionada",
     "eraser": "Borrar",
-    "frame": "",
+    "frame": "Herramienta de marco",
     "magicframe": "Esquema a código",
     "embeddable": "Incrustar Web",
     "laser": "Puntero láser",
@@ -257,14 +302,32 @@
     "mermaidToExcalidraw": "Mermaid a Excalidraw",
     "magicSettings": "Ajustes AI"
   },
+  "element": {
+    "rectangle": "Rectángulo",
+    "diamond": "Diamante",
+    "ellipse": "Elipse",
+    "arrow": "Flecha",
+    "line": "Línea",
+    "freedraw": "Dibujo a mano alzada",
+    "text": "Texto",
+    "image": "Imagen",
+    "group": "Grupo",
+    "frame": "Marco",
+    "magicframe": "Esquema a código",
+    "embeddable": "Web incrustada",
+    "selection": "Selección",
+    "iframe": "IFrame"
+  },
   "headings": {
     "canvasActions": "Acciones del lienzo",
     "selectedShapeActions": "Acciones de la forma seleccionada",
     "shapes": "Formas"
   },
   "hints": {
+    "dismissSearch": "Pulsa Escape para cerrar la búsqueda",
     "canvasPanning": "Para mover el lienzo, mantenga la rueda del ratón o la barra espaciadora mientras arrastra o utilice la herramienta de mano",
     "linearElement": "Haz clic para dibujar múltiples puntos, arrastrar para solo una línea",
+    "arrowTool": "Haz clic para poner varios puntos o arrastra para una sola línea. Pulsa {{arrowShortcut}} otra vez para cambiar el tipo de flecha.",
     "freeDraw": "Haz clic y arrastra, suelta al terminar",
     "text": "Consejo: también puedes añadir texto haciendo doble clic en cualquier lugar con la herramienta de selección",
     "embeddable": "Haga clic y arrastre para crear un sitio web incrustado",
@@ -281,10 +344,13 @@
     "placeImage": "Haga clic para colocar la imagen o haga click y arrastre para establecer su tamaño manualmente",
     "publishLibrary": "Publica tu propia biblioteca",
     "bindTextToElement": "Presione Entrar para agregar",
+    "createFlowchart": "Mantén pulsado CtrlOrCmd y una tecla de flecha para crear un diagrama de flujo",
     "deepBoxSelect": "Mantén CtrlOrCmd para seleccionar en profundidad, y para evitar arrastrar",
     "eraserRevert": "Mantenga pulsado Alt para revertir los elementos marcados para su eliminación",
     "firefox_clipboard_write": "Esta característica puede ser habilitada estableciendo la bandera \"dom.events.asyncClipboard.clipboardItem\" a \"true\". Para cambiar las banderas del navegador en Firefox, visite la página \"about:config\".",
-    "disableSnapping": "Mantén pulsado CtrlOrCmd para desactivar el ajuste"
+    "disableSnapping": "Mantén pulsado CtrlOrCmd para desactivar el ajuste",
+    "enterCropEditor": "Haz doble clic en la imagen o pulsa ENTER para recortarla",
+    "leaveCropEditor": "Haz clic fuera de la imagen o pulsa ENTER o Escape para terminar de recortar"
   },
   "canvasError": {
     "cannotShowPreview": "No se puede mostrar la vista previa",
@@ -298,6 +364,9 @@
     "trackedToSentry": "El error con el identificador {{eventId}} fue rastreado en nuestro sistema.",
     "openIssueMessage": "Fuimos muy cautelosos de no incluir la información de tu escena en el error. Si tu escena no es privada, por favor considera seguir nuestro <button>rastreador de errores.</button> Por favor, incluya la siguiente información copiándola y pegándola en el issue de GitHub.",
     "sceneContent": "Contenido de la escena:"
+  },
+  "shareDialog": {
+    "or": "O"
   },
   "roomDialog": {
     "desc_intro": "Puede invitar a otras personas a tu actual escena para que colaboren contigo.",
@@ -328,6 +397,8 @@
     "click": "click",
     "deepSelect": "Selección profunda",
     "deepBoxSelect": "Seleccione en profundidad dentro de la caja, y evite arrastrar",
+    "createFlowchart": "Crear un diagrama de flujo a partir de un elemento",
+    "navigateFlowchart": "Moverse por un diagrama de flujo",
     "curvedArrow": "Flecha curva",
     "curvedLine": "Línea curva",
     "documentation": "Documentación",
@@ -350,7 +421,9 @@
     "zoomToSelection": "Ampliar selección",
     "toggleElementLock": "Bloquear/desbloquear selección",
     "movePageUpDown": "Mover página hacia arriba/abajo",
-    "movePageLeftRight": "Mover página hacia la izquierda/derecha"
+    "movePageLeftRight": "Mover página hacia la izquierda/derecha",
+    "cropStart": "Recortar imagen",
+    "cropFinish": "Terminar de recortar la imagen"
   },
   "clearCanvasDialog": {
     "title": "Borrar lienzo"
@@ -402,7 +475,7 @@
       "padding": "Espaciado"
     },
     "tooltip": {
-      "embedScene": ""
+      "embedScene": "Los datos de la escena se guardan dentro del PNG/SVG exportado para poder recuperarla desde él.\nEl archivo ocupará más."
     },
     "title": {
       "exportToPng": "Exportar a PNG",
@@ -423,11 +496,15 @@
     "angle": "Ángulo",
     "element": "Elemento",
     "elements": "Elementos",
+    "shapes": "Formas",
     "height": "Alto",
     "scene": "Escena",
     "selected": "Seleccionado",
     "storage": "Almacenamiento",
+    "fullTitle": "Propiedades del lienzo y de la forma",
     "title": "Estadísticas para nerds",
+    "generalStats": "General",
+    "elementProperties": "Propiedades de la forma",
     "total": "Total",
     "version": "Versión",
     "versionCopy": "Click para copiar",
@@ -439,13 +516,15 @@
     "copyStyles": "Estilos copiados.",
     "copyToClipboard": "Copiado en el portapapeles.",
     "copyToClipboardAsPng": "Copiado {{exportSelection}} al portapapeles como PNG\n({{exportColorScheme}})",
+    "copyToClipboardAsSvg": "Copiado {{exportSelection}} al portapapeles como SVG\n({{exportColorScheme}})",
     "fileSaved": "Archivo guardado.",
     "fileSavedToFilename": "Guardado en {filename}",
     "canvas": "lienzo",
     "selection": "selección",
     "pasteAsSingleElement": "Usa {{shortcut}} para pegar como un solo elemento,\no pegar en un editor de texto existente",
-    "unableToEmbed": "",
-    "unrecognizedLinkFormat": ""
+    "unableToEmbed": "Ahora mismo no se puede incrustar esta URL. Abre una incidencia en GitHub para pedir que la permitan",
+    "unrecognizedLinkFormat": "El enlace que has incrustado no tiene el formato esperado. Prueba a pegar el código para incrustar que da la web de origen",
+    "elementLinkCopied": "Enlace copiado al portapapeles"
   },
   "colors": {
     "transparent": "Transparente",
@@ -480,16 +559,16 @@
   "colorPicker": {
     "mostUsedCustomColors": "Colores personalizados más utilizados",
     "colors": "Colores",
-    "shades": "",
+    "shades": "Tonos",
     "hexCode": "Código Hexadecimal",
-    "noShades": ""
+    "noShades": "Este color no tiene tonos"
   },
   "overwriteConfirm": {
     "action": {
       "exportToImage": {
         "title": "Exportar como imagen",
         "button": "Exportar como imagen",
-        "description": ""
+        "description": "Exporta los datos de la escena como una imagen que podrás importar más tarde."
       },
       "saveToDisk": {
         "title": "Guardar en el disco",
@@ -497,16 +576,16 @@
         "description": "Exporta los datos de la escena a un archivo desde el cual podrás importar más tarde."
       },
       "excalidrawPlus": {
-        "title": "",
+        "title": "Excalidraw+",
         "button": "Exportar a Excalidraw+",
-        "description": ""
+        "description": "Guarda la escena en tu espacio de Excalidraw+."
       }
     },
     "modal": {
       "loadFromFile": {
         "title": "Cargar desde un archivo",
         "button": "Cargar desde un archivo",
-        "description": ""
+        "description": "Al abrir un archivo <bold>se sustituye lo que tienes ahora</bold>.<br></br>Antes puedes guardar una copia de tu dibujo con una de estas opciones."
       },
       "shareableLink": {
         "title": "Cargar desde un enlace",
@@ -521,5 +600,41 @@
     "description": "Actualmente sólo <flowchartLink>Flowchart</flowchartLink>,<sequenceLink> Secuencia, </sequenceLink> y <classLink>Class </classLink>Diagramas son soportados. Los otros tipos se renderizarán como imagen en Excalidraw.",
     "syntax": "Sintaxis Mermaid",
     "preview": "Vista previa"
+  },
+  "quickSearch": {
+    "placeholder": "Búsqueda rápida"
+  },
+  "fontList": {
+    "badge": {
+      "old": "antigua"
+    },
+    "sceneFonts": "En este lienzo",
+    "availableFonts": "Fuentes disponibles",
+    "empty": "No hay fuentes que coincidan"
+  },
+  "userList": {
+    "empty": "No hay usuarios que coincidan",
+    "hint": {
+      "text": "Haz clic en un usuario para seguirlo",
+      "followStatus": "Estás siguiendo a este usuario",
+      "inCall": "Está en una llamada de voz",
+      "micMuted": "Tiene el micrófono silenciado",
+      "isSpeaking": "Está hablando"
+    }
+  },
+  "commandPalette": {
+    "title": "Paleta de comandos",
+    "shortcuts": {
+      "select": "Seleccionar",
+      "confirm": "Confirmar",
+      "close": "Cerrar"
+    },
+    "recents": "Usados hace poco",
+    "search": {
+      "placeholder": "Busca menús y comandos, y descubre funciones escondidas",
+      "noMatch": "No hay comandos que coincidan..."
+    },
+    "itemNotAvailable": "Este comando no está disponible...",
+    "shortcutHint": "Para abrir la paleta de comandos, usa {{shortcut}}"
   }
 }

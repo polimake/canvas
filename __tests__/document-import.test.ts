@@ -48,6 +48,15 @@ describe('PPTX reader', () => {
     expect(doc.warnings.some(w => w.code === 'text-layout')).toBe(true);
   });
 
+  it('una diapositiva sin nombre se llama como una página nueva del lienzo, en su idioma', () => {
+    // Sin nombre de quien llama, el de serie del editor (el que se renumera).
+    expect(parsePptx(pptx()).pages.map(p => p.name)).toEqual(['Página 1', 'Página 2']);
+    expect(parsePptx(pptx(), { pageName: (n) => `Page ${n}` }).pages.map(p => p.name)).toEqual(['Page 1', 'Page 2']);
+    // El nombre que trae PowerPoint se respeta.
+    const named = pptx({ 'ppt/slides/slide2.xml': slide(textShape).replace('<p:cSld>', '<p:cSld name="Portada">') });
+    expect(parsePptx(named, { pageName: (n) => `Page ${n}` }).pages[0].name).toBe('Portada');
+  });
+
   it('transforms children of scaled and translated groups', () => {
     const group = `<p:grpSp><p:grpSpPr><a:xfrm><a:off x="952500" y="952500"/><a:ext cx="1905000" cy="1905000"/><a:chOff x="0" y="0"/><a:chExt cx="952500" cy="952500"/></a:xfrm></p:grpSpPr>${textShape}</p:grpSp>`;
     const doc = parsePptx(pptx({ 'ppt/slides/slide2.xml': slide(group) }));
