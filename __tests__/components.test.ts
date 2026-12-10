@@ -276,6 +276,22 @@ describe('instantiateComponent', () => {
     expect(dia.width).toBe(123);
   });
 
+  it('un texto girado no ensancha la caja que lo envuelve', () => {
+    const g = { groupIds: ['g'] };
+    const cfg = {
+      elements: [
+        frame('pg', 0, 0, 1080, 1920),
+        member('loseta', 'pg', 0, 420, 540, 500, { type: 'rectangle', ...g }),
+        member('dia', 'pg', 257, 499, 67, 29, { type: 'text', text: 'lunes', fontSize: 24, angle: Math.PI / 2, autoResize: false, ...g, customData: { c2: 'slot', name: 'dia' } }),
+      ],
+      files: {},
+      appState: {},
+    };
+    const instance = instantiateComponent(extractComponentFragment(cfg)!, { slots: { dia: 'Artículo 1 de la Declaración' } });
+    const loseta = (instance.elements as any[]).find((e) => e.type === 'rectangle');
+    expect(loseta.width).toBe(540);
+  });
+
   // studio#500: una historia rellenada con textos reales no puede quedar pisada.
   describe('un hueco que crece', () => {
     /** Una story con huecos escritos a mano (`{{…}}`): cajas ajustadas a su marcador. */

@@ -434,7 +434,8 @@ function fillSlots(
       const lineHeight = typeof el.lineHeight === 'number' ? el.lineHeight : 1.2;
       // Dentro de una caja (un botón): el ancho de la caja menos su margen, y la caja
       // crece lo que crezca el texto. Si no, la regla del ancho de la página.
-      const caja = cajaDe(el, clones, byId);
+      // Un texto girado (una etiqueta en vertical) no ensancha su caja: la deformaría.
+      const caja = el.angle ? undefined : cajaDe(el, clones, byId);
       const margenCaja = caja ? Math.max(0, (el.x as number) - (caja.x as number)) : 0;
       const espaciadoCaja = (el.customData as { espaciado?: unknown } | undefined)?.espaciado;
       const box = caja ? anchoEnCaja(el, caja, margenCaja, text, fontSize, typeof espaciadoCaja === 'number' ? espaciadoCaja : 0, page, layout) : slotTextWidth(el, page, layout);
