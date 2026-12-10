@@ -309,6 +309,29 @@ describe('instantiateComponent', () => {
 
     // Batería del 10/12: con las dos líneas del titular agrupadas, si la primera crecía,
     // la regla del grupo bajaba también la primera y se volvían a pisar.
+    // Batería del 10/12: el motor guarda las líneas de una frase con textAlign left aunque vaya
+    // centrada o a la derecha; se ve en dónde pone cada línea.
+    it('una frase centrada (líneas con el mismo centro) crece hasta el margen de la página', () => {
+      const cfg = historia({
+        tit: { x: 326, width: 428, groupIds: ['f'], customData: { c2: 'frase' }, textAlign: 'left' },
+        dato: { x: 132.5, width: 815, y: 645, text: '{{dato}}', groupIds: ['f'], customData: { c2: 'frase' }, textAlign: 'left' },
+      });
+      const { por } = rellenar(cfg, { titular: 'Hoy se celebra', dato: 'el Día de los Derechos' });
+      expect(por('tit').width).toBe(900);
+      expect(por('tit').x).toBe(90);
+      expect(por('tit').text).toBe('Hoy se celebra');
+    });
+
+    it('una frase a la derecha (mismo borde derecho) crece hacia la izquierda', () => {
+      const cfg = historia({
+        tit: { x: 562, width: 428, groupIds: ['f'], customData: { c2: 'frase' }, textAlign: 'left' },
+        dato: { x: 175, width: 815, y: 645, text: '{{dato}}', groupIds: ['f'], customData: { c2: 'frase' }, textAlign: 'left' },
+      });
+      const { por } = rellenar(cfg, { titular: 'Hoy se celebra' });
+      expect(por('tit').x + por('tit').width).toBe(990);
+      expect(por('tit').width).toBe(900);
+    });
+
     it('dos líneas agrupadas: la primera crece y empuja a la segunda, sin bajar ella', () => {
       const cfg = historia({ tit: { groupIds: ['frase'] }, dato: { y: 645, groupIds: ['frase'] } });
       const { por } = rellenar(cfg, { titular: 'Lo que pasó esta semana en el diseño', dato: 'en el mundo del diseño gráfico y las redes' });
