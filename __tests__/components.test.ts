@@ -416,7 +416,9 @@ describe('replacePageWithComponent', () => {
 
   it('rehecha tres días seguidos sale igual que rellenada desde cero: no se desliza', () => {
     const dias = ['Un titular muy largo que ocupa varias líneas en la story de hoy', 'Corto', 'Otro titular de largo medio para hoy'];
-    let { fragment, cfg, pageId } = disenoConPlantilla({ titular: dias[0] });
+    const inicio = disenoConPlantilla({ titular: dias[0] });
+    const { fragment } = inicio;
+    let { cfg, pageId } = inicio;
     for (const titular of dias.slice(1)) {
       const r = replacePageWithComponent(cfg, pageId, fragment, { slots: { titular }, origen: 'plantilla-1' })!;
       cfg = r.editorConfig;
