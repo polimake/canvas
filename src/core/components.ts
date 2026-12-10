@@ -447,11 +447,16 @@ function fillSlots(
       const factor = 0.52 + (typeof espaciado === 'number' && Number.isFinite(espaciado) ? espaciado : 0);
       const wrapped = measureWrappedText(text, { width, fontSize, lineHeight, factor });
       const antes = typeof el.height === 'number' ? el.height : 0;
+      // Lo que crece se mide contra el texto de la plantilla medido igual, no contra la caja: la
+      // medida es aproximada y, con el mismo texto, no puede «crecer» (batería del 10/12 con
+      // las 773 plantillas de producción). Sin texto de partida, contra la caja, como antes.
+      const original = typeof el.originalText === 'string' && el.originalText ? el.originalText : typeof el.text === 'string' ? el.text : '';
+      const deBase = original && !/^\{\{\s*[\w-]+\s*\}\}$/.test(original) ? measureWrappedText(original, { width, fontSize, lineHeight, factor }).height : null;
       el.text = wrapped.text;
       el.originalText = text;
-      el.height = wrapped.height;
+      el.height = deBase === null ? wrapped.height : Math.max(0, antes + (wrapped.height - deBase));
       el.autoResize = false;
-      if (caja && wrapped.height > antes) caja.height = (caja.height as number) + (wrapped.height - antes);
+      if (caja && (el.height as number) > antes) caja.height = (caja.height as number) + ((el.height as number) - antes);
     } else {
       const image = typeof value === 'string' ? { url: value } : value;
       if (!image.url) {
