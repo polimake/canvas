@@ -257,6 +257,25 @@ describe('instantiateComponent', () => {
     expect(otro.customData?.pisaAdrede).toBeUndefined();
   });
 
+  // studio#500: el número de una agenda va en su cuadrado, dentro de una loseta del mismo grupo.
+  it('un texto en una caja dentro de otra usa la más pequeña', () => {
+    const g = { groupIds: ['g'] };
+    const cfg = {
+      elements: [
+        frame('pg', 0, 0, 1080, 1920),
+        member('loseta', 'pg', 0, 420, 540, 500, { type: 'rectangle', ...g }),
+        member('cuadro', 'pg', 60, 480, 190, 190, { type: 'rectangle', ...g }),
+        member('dia', 'pg', 93.5, 512, 123, 104, { type: 'text', text: '12', fontSize: 104, textAlign: 'center', autoResize: false, ...g, customData: { c2: 'slot', name: 'dia' } }),
+      ],
+      files: {},
+      appState: {},
+    };
+    const instance = instantiateComponent(extractComponentFragment(cfg)!, { slots: { dia: '10' } });
+    const dia = (instance.elements as any[]).find((e) => e.originalText === '10');
+    expect(dia.x).toBe(93.5);
+    expect(dia.width).toBe(123);
+  });
+
   // studio#500: una historia rellenada con textos reales no puede quedar pisada.
   describe('un hueco que crece', () => {
     /** Una story con huecos escritos a mano (`{{…}}`): cajas ajustadas a su marcador. */
