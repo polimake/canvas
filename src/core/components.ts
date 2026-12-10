@@ -568,7 +568,7 @@ export interface InstantiatedComponent {
  */
 export function instantiateComponent(
   fragment: ComponentFragment,
-  { slots = {}, dx = 0, dy = 0 }: { slots?: SlotValues; dx?: number; dy?: number } = {},
+  { slots = {}, dx = 0, dy = 0, origen }: { slots?: SlotValues; dx?: number; dy?: number; origen?: string } = {},
 ): InstantiatedComponent {
   const fileIdMap = new Map<string, string>();
   const { clones, idMap } = cloneSceneElements([fragment.frame, ...fragment.members], {
@@ -585,6 +585,12 @@ export function instantiateComponent(
 
   const page = (clones.find((e) => e.type === 'frame') ?? null) as (ComponentElement & FrameLike) | null;
   const { unknown } = fillSlots(clones, files, slots, page);
+  // La página recuerda de qué plantilla viene y con qué huecos: con eso se rehace
+  // igual otro día con otros textos (`replacePageWithComponent`, studio#500).
+  if (origen && page) {
+    const frameData = (page as { customData?: Record<string, unknown> }).customData;
+    (page as { customData?: Record<string, unknown> }).customData = { ...(frameData ?? {}), plantilla: { id: origen, huecos: slots } };
+  }
 
   return {
     elements: clones,
@@ -611,7 +617,7 @@ export function instantiateComponent(
 export function appendComponentToEditorConfig(
   editorConfig: unknown,
   fragment: ComponentFragment,
-  { slots = {} }: { slots?: SlotValues } = {},
+  { slots = {}, origen }: { slots?: SlotValues; origen?: string } = {},
 ): {
   editorConfig: { elements: ComponentElement[]; appState: unknown; files: Record<string, ComponentFileEntry>; fonts?: CustomFontFace[] };
   pages: number;
@@ -633,7 +639,7 @@ export function appendComponentToEditorConfig(
   const dx = last ? last.x + last.width + PAGE_GAP - fragment.frame.x : 0;
   const dy = last ? last.y - fragment.frame.y : 0;
 
-  const instance = instantiateComponent(fragment, { slots, dx, dy });
+  const instance = instantiateComponent(fragment, { slots, dx, dy, origen });
 
   const existingFiles = ((editorConfig as { files?: unknown }).files ?? {}) as Record<string, ComponentFileEntry>;
   const existingFonts = normalizeFonts((editorConfig as { fonts?: unknown }).fonts);
@@ -648,6 +654,88 @@ export function appendComponentToEditorConfig(
       ...(mergedFonts.length ? { fonts: mergedFonts } : {}),
     },
     pages: frames.length + 1,
+    pageId: instance.pageId,
+    unknownSlots: instance.unknownSlots,
+  };
+}
+
+// ─── Rehacer una página desde su plantilla ───────────────────────────────────
+
+/** De qué plantilla viene una página y con qué huecos se rellenó; null si no viene de ninguna. */
+export function pageTemplateOrigin(
+  editorConfig: unknown,
+  pageId: string,
+): { id: string; huecos: SlotValues } | null {
+  if (!isCanvas2EditorConfig(editorConfig)) return null;
+  const frame = (editorConfig.elements as ComponentElement[]).find(
+    (e) => e.id === pageId && e.type === 'frame' && !(e as { isDeleted?: boolean }).isDeleted,
+  );
+  const origen = (frame as { customData?: { plantilla?: unknown } } | undefined)?.customData?.plantilla as
+    | { id?: unknown; huecos?: unknown }
+    | undefined;
+  if (!origen || typeof origen.id !== 'string' || !origen.id) return null;
+  const huecos = origen.huecos && typeof origen.huecos === 'object' && !Array.isArray(origen.huecos) ? (origen.huecos as SlotValues) : {};
+  return { id: origen.id, huecos };
+}
+
+/**
+ * Rehace una página desde su plantilla, en su sitio: quita la página (su marco,
+ * lo que tiene dentro y los ficheros que solo usaba ella) y pone una instancia
+ * nueva del componente con esos huecos, donde estaba y en el mismo orden. Es
+ * «actualizar la historia del día» sin que la composición se vaya deslizando
+ * con los días: siempre sale como la plantilla (studio#500). Lo retocado a mano
+ * en esa página se pierde a propósito. Null si el config no es de canvas2 o la
+ * página no existe.
+ */
+export function replacePageWithComponent(
+  editorConfig: unknown,
+  pageId: string,
+  fragment: ComponentFragment,
+  { slots = {}, origen }: { slots?: SlotValues; origen?: string } = {},
+): {
+  editorConfig: { elements: ComponentElement[]; appState: unknown; files: Record<string, ComponentFileEntry>; fonts?: CustomFontFace[] };
+  pages: number;
+  pageId: string;
+  unknownSlots: string[];
+} | null {
+  if (!isCanvas2EditorConfig(editorConfig)) return null;
+  const elements = (editorConfig.elements as ComponentElement[]).filter(
+    (e) => !(e as { isDeleted?: boolean }).isDeleted,
+  );
+  const old = elements.find((e): e is ComponentElement & FrameLike => e.id === pageId && e.type === 'frame');
+  if (!old) return null;
+  const isOld = (e: ComponentElement) => e.id === pageId || (e as { frameId?: string | null }).frameId === pageId;
+  const at = elements.findIndex(isOld);
+  const kept = elements.filter((e) => !isOld(e));
+
+  const instance = instantiateComponent(fragment, { slots, dx: old.x - fragment.frame.x, dy: old.y - fragment.frame.y, origen });
+
+  // Los ficheros que solo usaba la página que se va, fuera; los demás se quedan.
+  const used = new Set<string>();
+  for (const e of kept) {
+    const fileId = (e as { fileId?: unknown }).fileId;
+    if (typeof fileId === 'string') used.add(fileId);
+  }
+  const gone = new Set<string>();
+  for (const e of elements) {
+    const fileId = (e as { fileId?: unknown }).fileId;
+    if (isOld(e) && typeof fileId === 'string' && !used.has(fileId)) gone.add(fileId);
+  }
+  const existingFiles = ((editorConfig as { files?: unknown }).files ?? {}) as Record<string, ComponentFileEntry>;
+  const files = Object.fromEntries(Object.entries(existingFiles).filter(([id]) => !gone.has(id)));
+  const mergedFonts = dedupeFontFaces([...normalizeFonts((editorConfig as { fonts?: unknown }).fonts), ...instance.fonts]);
+  const before = elements.slice(0, at).filter((e) => !isOld(e));
+  const after = elements.slice(at).filter((e) => !isOld(e));
+
+  return {
+    editorConfig: {
+      ...(editorConfig as object),
+      elements: [...before, ...instance.elements, ...after],
+      appState: (editorConfig as { appState?: unknown }).appState ?? {},
+      files: { ...files, ...instance.files },
+      ...(mergedFonts.length ? { fonts: mergedFonts } : {}),
+    },
+    pages: elements.filter((e) => e.type === 'frame').length,
     pageId: instance.pageId,
     unknownSlots: instance.unknownSlots,
   };
