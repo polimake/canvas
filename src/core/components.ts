@@ -429,7 +429,15 @@ function fillSlots(
       const text = typeof value === 'string' ? value : value.url;
       const fontSize = typeof el.fontSize === 'number' ? el.fontSize : 24;
       const lineHeight = typeof el.lineHeight === 'number' ? el.lineHeight : 1.2;
-      const box = slotTextWidth(el, page, layout);
+      // Dentro de una caja (un botón): el ancho de la caja menos su margen, y la caja
+      // crece lo que crezca el texto. Si no, la regla del ancho de la página.
+      const caja = typeof el.containerId === 'string' ? (byId.get(el.containerId) as Record<string, unknown> | undefined) : undefined;
+      const margenCaja = caja ? Math.max(0, (el.x as number) - (caja.x as number)) : 0;
+      const box = caja ? { x: el.x as number, width: Math.max(el.width as number, (caja.width as number) - 2 * margenCaja) } : slotTextWidth(el, page, layout);
+      // Una línea de frase guarda `textAlign: left` aunque vaya centrada o a la derecha:
+      // al darle todo el ancho, se le pone la alineación que se veía en su sitio.
+      const deFrase = layout?.align.get(el.id as string);
+      if (deFrase && box.width > (el.width as number)) el.textAlign = deFrase;
       el.x = box.x;
       el.width = box.width;
       const width = box.width;
@@ -437,10 +445,12 @@ function fillSlots(
       const espaciado = (el.customData as { espaciado?: unknown } | undefined)?.espaciado;
       const factor = 0.52 + (typeof espaciado === 'number' && Number.isFinite(espaciado) ? espaciado : 0);
       const wrapped = measureWrappedText(text, { width, fontSize, lineHeight, factor });
+      const antes = typeof el.height === 'number' ? el.height : 0;
       el.text = wrapped.text;
       el.originalText = text;
       el.height = wrapped.height;
       el.autoResize = false;
+      if (caja && wrapped.height > antes) caja.height = (caja.height as number) + (wrapped.height - antes);
     } else {
       const image = typeof value === 'string' ? { url: value } : value;
       if (!image.url) {
