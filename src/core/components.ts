@@ -546,7 +546,8 @@ function cajaDe(
   const grupo = (el.groupIds as string[] | undefined)?.at(0);
   if (!grupo) return undefined;
   const n = (v: unknown) => (typeof v === 'number' ? v : 0);
-  return (clones as unknown as Array<Record<string, unknown>>).find(
+  // La más pequeña que lo envuelve: un número en su cuadrado, no la loseta entera de alrededor.
+  const cajas = (clones as unknown as Array<Record<string, unknown>>).filter(
     (r) =>
       r !== el &&
       r.type === 'rectangle' &&
@@ -556,6 +557,7 @@ function cajaDe(
       n(r.x) + n(r.width) >= n(el.x) + n(el.width) - 0.5 &&
       n(r.y) + n(r.height) >= n(el.y) + n(el.height) - 0.5,
   );
+  return cajas.sort((a, b) => n(a.width) * n(a.height) - n(b.width) * n(b.height))[0];
 }
 
 /**
