@@ -231,6 +231,91 @@ describe('instantiateComponent', () => {
     expect(lineas(0.4)).toBe(2);
   });
 
+  // studio#500: una historia rellenada con textos reales no puede quedar pisada.
+  describe('un hueco que crece', () => {
+    /** Una story con huecos escritos a mano (`{{…}}`): cajas ajustadas a su marcador. */
+    const historia = (extra: Record<string, Record<string, unknown>> = {}) => ({
+      elements: [
+        frame('pg', 0, 0, 1080, 1920),
+        member('tit', 'pg', 90, 520, 400, 125, { type: 'text', text: '{{titular}}', fontSize: 104, lineHeight: 1.2, ...extra.tit }),
+        member('dato', 'pg', 90, 820, 300, 60, { type: 'text', text: '{{dato}}', fontSize: 46, lineHeight: 1.3, ...extra.dato }),
+        member('boton', 'pg', 90, 1480, 300, 90, { ...extra.boton }),
+        member('lado', 'pg', 900, 900, 100, 100, { ...extra.lado }),
+        member('arriba', 'pg', 90, 300, 900, 48, { type: 'text', text: 'POLIMAKE · HOY', fontSize: 40 }),
+      ],
+      files: {},
+      appState: {},
+    });
+    const rellenar = (cfg: ReturnType<typeof historia>, slots: Record<string, string>) => {
+      const instance = instantiateComponent(extractComponentFragment(cfg)!, { slots });
+      const por = (id: string) => instance.elements[cfg.elements.findIndex((e: any) => e.id === id)] as any;
+      return { por };
+    };
+
+    it('una caja ajustada a su marcador se ensancha hasta la página con el mismo margen', () => {
+      const { por } = rellenar(historia(), { titular: 'Hoy se celebra' });
+      expect(por('tit').x).toBe(90);
+      expect(por('tit').width).toBe(1080 - 2 * 90);
+      expect(por('tit').text).toBe('Hoy se celebra');
+    });
+
+    it('un ancho fijado por el autor se respeta', () => {
+      const { por } = rellenar(historia({ tit: { autoResize: false } }), { titular: 'Hoy se celebra' });
+      expect(por('tit').width).toBe(400);
+      expect(por('tit').text.split('\n').length).toBe(2);
+    });
+
+    it('centrado crece por los dos lados; a la derecha conserva su borde', () => {
+      // Centro en 400: 200 a la izquierda y 480 a la derecha; manda el menor.
+      const centrado = rellenar(historia({ tit: { textAlign: 'center', x: 200 } }), { titular: 'Hoy' }).por('tit');
+      expect(centrado.x + centrado.width / 2).toBe(400);
+      expect(centrado.width).toBe(1080 - 2 * 200);
+      const derecha = rellenar(historia({ tit: { textAlign: 'right', x: 590 } }), { titular: 'Hoy' }).por('tit');
+      expect(derecha.x + derecha.width).toBe(990);
+      expect(derecha.x).toBe(90);
+    });
+
+    it('dos pegados bajan juntos: la segunda línea baja lo que creció la primera', () => {
+      const cfg = historia({ dato: { y: 645 } }); // pegado bajo el titular (520 + 125)
+      const { por } = rellenar(cfg, { titular: 'el Día de los Derechos Humanos' });
+      const crecio = por('tit').height - 125;
+      expect(crecio).toBeGreaterThan(0);
+      expect(por('dato').y).toBe(645 + crecio);
+    });
+
+    it('lo que crece usa antes el aire de debajo: con aire de sobra no se mueve nada', () => {
+      // Titular 520..645, dato en 820: 175 de aire. Crece 109 (una línea): quedan 66, menos de la mitad (87,5).
+      const { por } = rellenar(historia(), { titular: 'el Día de los Derechos Humanos' });
+      const crecio = por('tit').height - 125;
+      expect(por('dato').y).toBe(520 + 125 + crecio + 175 / 2);
+      // El dato no creció: el botón, con 600 de aire, no se mueve.
+      expect(por('boton').y).toBe(1480);
+      // Un crecimiento que cabe en la mitad del aire no mueve nada.
+      const poco = rellenar(historia({ tit: { height: 109 } }), { titular: 'Hoy se celebra' }).por;
+      expect(poco('dato').y).toBe(820);
+    });
+
+    it('en cascada: lo que bajó empuja a lo suyo; lo de al lado y lo de encima no se mueve', () => {
+      const largo = 'La Declaración Universal cumple 78 años y está traducida a más de 500 idiomas distintos en todo el mundo, y es el documento más traducido.';
+      const cfg = historia({ dato: { y: 645 }, boton: { y: 705 } }); // tres pegados
+      const { por } = rellenar(cfg, { titular: 'el Día de los Derechos Humanos', dato: largo });
+      expect(por('boton').y).toBe(por('dato').y + por('dato').height);
+      expect(por('arriba').y).toBe(300);
+      const lejos = rellenar(historia({ lado: { x: 1000, width: 60 } }), { titular: 'el Día de los Derechos Humanos', dato: largo }).por;
+      expect(lejos('lado').y).toBe(900);
+    });
+
+    it('un texto dentro de su caja baja con ella; lo que encoge no sube nada', () => {
+      const cfg = historia({ dato: { y: 645 }, boton: { y: 720, id: 'boton' } });
+      cfg.elements.push(member('boton-texto', 'pg', 130, 742, 220, 46, { type: 'text', text: 'Ver más', containerId: 'boton' }) as any);
+      const { por } = rellenar(cfg, { titular: 'el Día de los Derechos Humanos' });
+      expect(por('boton-texto').y - por('boton').y).toBe(742 - 720);
+      expect(por('boton').y).toBeGreaterThan(720);
+      const corto = rellenar(historia({ tit: { autoResize: false, width: 900, height: 300 } }), { titular: 'Hoy' }).por;
+      expect(corto('dato').y).toBe(820);
+    });
+  });
+
   it('reporta los slots desconocidos en vez de inventarlos', () => {
     const fragment = extractComponentFragment(componentConfig())!;
     const instance = instantiateComponent(fragment, { slots: { inexistente: 'x' } });
