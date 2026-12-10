@@ -307,6 +307,22 @@ describe('instantiateComponent', () => {
       expect(lejos('lado').y).toBe(900);
     });
 
+    // Batería del 10/12: con las dos líneas del titular agrupadas, si la primera crecía,
+    // la regla del grupo bajaba también la primera y se volvían a pisar.
+    it('dos líneas agrupadas: la primera crece y empuja a la segunda, sin bajar ella', () => {
+      const cfg = historia({ tit: { groupIds: ['frase'] }, dato: { y: 645, groupIds: ['frase'] } });
+      const { por } = rellenar(cfg, { titular: 'Lo que pasó esta semana en el diseño', dato: 'en el mundo del diseño gráfico y las redes' });
+      expect(por('tit').y).toBe(520);
+      expect(por('dato').y).toBe(520 + por('tit').height);
+    });
+
+    it('un grupo empujado desde fuera baja entero, aunque alguno no esté en la columna', () => {
+      const cfg = historia({ dato: { groupIds: ['g'], y: 700 }, lado: { groupIds: ['g'], x: 1000, width: 60, y: 700 } });
+      const { por } = rellenar(cfg, { titular: 'el Día de los Derechos Humanos' });
+      expect(por('dato').y).toBeGreaterThan(700);
+      expect(por('lado').y).toBe(por('dato').y);
+    });
+
     it('un texto dentro de su caja baja con ella; lo que encoge no sube nada', () => {
       const cfg = historia({ dato: { y: 645 }, boton: { y: 720, id: 'boton' } });
       cfg.elements.push(member('boton-texto', 'pg', 130, 742, 220, 46, { type: 'text', text: 'Ver más', containerId: 'boton' }) as any);
