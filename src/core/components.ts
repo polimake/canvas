@@ -391,7 +391,13 @@ function mimeFromUrl(url: string): string {
  * desde `instantiateComponent`, nunca sobre la escena del componente).
  *
  * Texto: se reenvuelve con la medición heurística y se fija `autoResize:false`
- * para que el envoltorio calculado sea el que se pinte. Imagen: URL remota por
+ * para que el envoltorio calculado sea el que se pinte. Una caja que el editor
+ * ajustaba a su texto (`autoResize`, la de un `{{hueco}}` escrito a mano) mide lo
+ * que medía el marcador, no lo que cabe: antes de partir, se ensancha hasta la
+ * página con el mismo margen al otro lado (`slotTextWidth`). Lo que crece se
+ * come antes el aire de debajo y, si no basta, empuja lo de su columna
+ * (`reflowBelow`): un titular de tres líneas ya no pisa el dato (studio#500).
+ * Imagen: URL remota por
  * referencia — nunca bytes — y, si vienen las medidas reales, contain dentro de
  * la caja del elemento marcador; sin medidas se conserva la caja tal cual.
  */
@@ -399,8 +405,11 @@ function fillSlots(
   clones: ComponentElement[],
   files: Record<string, ComponentFileEntry>,
   values: SlotValues,
+  page: FrameLike | null = null,
 ): { unknown: string[] } {
   if (!Object.keys(values).length) return { unknown: [] };
+  // Dónde estaba cada cosa antes de rellenar: con eso se mide el aire de la plantilla.
+  const before = new Map(clones.map((e) => [e.id, { y: e.y, height: e.height ?? 0 }]));
   const slots = listSlots(clones);
   const byName = new Map(slots.map((s) => [s.name, s]));
   const byId = new Map(clones.map((e) => [e.id, e]));
@@ -418,7 +427,10 @@ function fillSlots(
       const text = typeof value === 'string' ? value : value.url;
       const fontSize = typeof el.fontSize === 'number' ? el.fontSize : 24;
       const lineHeight = typeof el.lineHeight === 'number' ? el.lineHeight : 1.2;
-      const width = typeof el.width === 'number' ? el.width : 400;
+      const box = slotTextWidth(el, page);
+      el.x = box.x;
+      el.width = box.width;
+      const width = box.width;
       // El aire entre letras del texto (em) ensancha cada glifo.
       const espaciado = (el.customData as { espaciado?: unknown } | undefined)?.espaciado;
       const factor = 0.52 + (typeof espaciado === 'number' && Number.isFinite(espaciado) ? espaciado : 0);
@@ -454,7 +466,84 @@ function fillSlots(
     }
   }
 
+  reflowBelow(clones, before);
   return { unknown };
+}
+
+/**
+ * El ancho en el que se parte un texto de hueco. Uno que el autor fijó
+ * (`autoResize: false`) o que vive dentro de un contenedor se respeta. Uno que
+ * el editor ajustaba a su texto se ensancha hasta la página dejando al otro lado
+ * el mismo margen que tiene en el suyo: a la izquierda si va a la izquierda, a la
+ * derecha si va a la derecha, el menor de los dos si va centrado (crece por los
+ * dos lados). Nunca encoge.
+ */
+function slotTextWidth(el: Record<string, unknown>, page: FrameLike | null): { x: number; width: number } {
+  const x = typeof el.x === 'number' ? el.x : 0;
+  const width = typeof el.width === 'number' ? el.width : 400;
+  if (!page || el.autoResize === false || el.containerId) return { x, width };
+  const left = x - page.x;
+  const right = page.x + page.width - (x + width);
+  if (left < 0 || right < 0) return { x, width };
+  if (el.textAlign === 'right') {
+    const wide = page.width - 2 * right;
+    return wide > width ? { x: x + width - wide, width: wide } : { x, width };
+  }
+  if (el.textAlign === 'center') {
+    const margin = Math.min(left, right);
+    const wide = page.width - 2 * margin;
+    return wide > width ? { x: x - (wide - width) / 2, width: wide } : { x, width };
+  }
+  const wide = page.width - 2 * left;
+  return wide > width ? { x, width: wide } : { x, width };
+}
+
+/**
+ * Lo que un hueco creció se come antes el aire de debajo y, si no basta, baja lo
+ * que tenía debajo en su columna (se solapa en horizontal). Entre una cosa y la
+ * de debajo queda al menos la mitad del aire que había en la plantilla: dos
+ * pegados (las dos líneas de un titular) bajan juntos, y un dato con 300 px de
+ * aire hasta la fuente crece dentro de ese aire sin mover nada. De arriba abajo,
+ * en cascada. Lo que encoge no sube nada, el marco no se toca, un texto dentro de
+ * su caja va con ella y un grupo baja entero lo que baje el que más.
+ */
+function reflowBelow(clones: ComponentElement[], before: Map<string, { y: number; height: number }>): void {
+  const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+  const items = (clones as unknown as Array<Record<string, unknown> & { id: string }>).filter((e) => e.type !== 'frame');
+  const was = (e: { id: string }) => before.get(e.id) ?? { y: 0, height: 0 };
+  const sorted = [...items].sort((a, b) => was(a).y - was(b).y);
+  const shift = new Map<string, number>();
+  for (const e of sorted) {
+    const top = was(e).y;
+    const container = typeof e.containerId === 'string' ? shift.get(e.containerId) : undefined;
+    let s = container ?? 0;
+    if (container === undefined) {
+      const left = num(e.x);
+      const right = left + num(e.width);
+      for (const a of sorted) {
+        if (a === e || !shift.has(a.id)) continue;
+        const bottomBefore = was(a).y + was(a).height;
+        if (bottomBefore > top + 0.5) continue;
+        const aLeft = num(a.x);
+        if (!(aLeft < right && aLeft + num(a.width) > left)) continue;
+        const keep = Math.max(0, top - bottomBefore) / 2;
+        s = Math.max(s, num(a.y) + num(a.height) + keep - top);
+      }
+    }
+    shift.set(e.id, s);
+    if (s > 0) e.y = top + s;
+  }
+  // Un grupo se mueve entero: lo que baje el que más.
+  const byGroup = new Map<string, number>();
+  for (const e of items) {
+    const g = (e.groupIds as string[] | undefined)?.at(-1);
+    if (g) byGroup.set(g, Math.max(byGroup.get(g) ?? 0, shift.get(e.id) ?? 0));
+  }
+  for (const e of items) {
+    const g = (e.groupIds as string[] | undefined)?.at(-1);
+    const s = g ? byGroup.get(g) ?? 0 : 0;
+    if (s > (shift.get(e.id) ?? 0)) e.y = was(e).y + s;
+  }
 }
 
 // ─── Instanciación ───────────────────────────────────────────────────────────
@@ -494,7 +583,8 @@ export function instantiateComponent(
     if (entry) files[newId] = { ...entry, id: newId } as ComponentFileEntry;
   }
 
-  const { unknown } = fillSlots(clones, files, slots);
+  const page = (clones.find((e) => e.type === 'frame') ?? null) as (ComponentElement & FrameLike) | null;
+  const { unknown } = fillSlots(clones, files, slots, page);
 
   return {
     elements: clones,
