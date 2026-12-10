@@ -410,6 +410,8 @@ function fillSlots(
   if (!Object.keys(values).length) return { unknown: [] };
   // Dónde estaba cada cosa antes de rellenar: con eso se mide el aire de la plantilla.
   const before = new Map(clones.map((e) => [e.id, { y: e.y, height: e.height ?? 0 }]));
+  // Antes de tocar nada: cómo va alineada cada línea de frase y el margen de la página.
+  const layout = page ? pageLayout(clones, page) : null;
   const slots = listSlots(clones);
   const byName = new Map(slots.map((s) => [s.name, s]));
   const byId = new Map(clones.map((e) => [e.id, e]));
@@ -427,7 +429,7 @@ function fillSlots(
       const text = typeof value === 'string' ? value : value.url;
       const fontSize = typeof el.fontSize === 'number' ? el.fontSize : 24;
       const lineHeight = typeof el.lineHeight === 'number' ? el.lineHeight : 1.2;
-      const box = slotTextWidth(el, page);
+      const box = slotTextWidth(el, page, layout);
       el.x = box.x;
       el.width = box.width;
       const width = box.width;
@@ -470,27 +472,74 @@ function fillSlots(
   return { unknown };
 }
 
+type Alineacion = 'left' | 'center' | 'right';
+
+/**
+ * Lo que hace falta saber de la página antes de rellenar. `margin`: el margen de
+ * contenido, el menor hueco a la izquierda de lo que no va a sangre. `align`: cómo
+ * va cada línea de una frase del motor (`customData.c2: 'frase'`), que se guarda
+ * con `textAlign: left` aunque la frase vaya centrada o a la derecha: se ve en sus
+ * líneas (mismo centro, centrada; mismo borde derecho, a la derecha) o, con una
+ * sola, en sus márgenes.
+ */
+function pageLayout(clones: ComponentElement[], page: FrameLike): { margin: number | null; align: Map<string, Alineacion> } {
+  const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+  const els = clones as unknown as Array<Record<string, unknown> & { id: string }>;
+  const lefts = els.filter((e) => e.type !== 'frame' && num(e.x) - page.x > 1).map((e) => num(e.x) - page.x);
+  const margin = lefts.length ? Math.min(...lefts) : null;
+  const align = new Map<string, Alineacion>();
+  const frases = els.filter((e) => e.type === 'text' && (e.customData as { c2?: unknown } | undefined)?.c2 === 'frase');
+  const porGrupo = new Map<string, typeof frases>();
+  for (const e of frases) {
+    const g = (e.groupIds as string[] | undefined)?.at(-1) ?? e.id;
+    porGrupo.set(g, [...(porGrupo.get(g) ?? []), e]);
+  }
+  for (const lineas of porGrupo.values()) {
+    const izq = lineas.map((e) => num(e.x));
+    const der = lineas.map((e) => num(e.x) + num(e.width));
+    const centros = lineas.map((e) => num(e.x) + num(e.width) / 2);
+    const iguales = (v: number[]) => Math.max(...v) - Math.min(...v) < 2;
+    let a: Alineacion = 'left';
+    if (lineas.length > 1 && !iguales(izq)) a = iguales(der) ? 'right' : iguales(centros) ? 'center' : 'left';
+    else if (lineas.length === 1) {
+      const left = izq[0] - page.x;
+      const right = page.x + page.width - der[0];
+      a = Math.abs(left - right) < 2 ? 'center' : margin !== null && right < left && Math.abs(right - margin) < 2 ? 'right' : 'left';
+    }
+    for (const e of lineas) align.set(e.id, a);
+  }
+  return { margin, align };
+}
+
 /**
  * El ancho en el que se parte un texto de hueco. Uno que el autor fijó
  * (`autoResize: false`) o que vive dentro de un contenedor se respeta. Uno que
- * el editor ajustaba a su texto se ensancha hasta la página dejando al otro lado
- * el mismo margen que tiene en el suyo: a la izquierda si va a la izquierda, a la
- * derecha si va a la derecha, el menor de los dos si va centrado (crece por los
- * dos lados). Nunca encoge.
+ * el editor ajustaba a su texto se ensancha hasta la página: a la izquierda,
+ * con el mismo margen al otro lado; a la derecha, igual desde su borde derecho;
+ * centrado, por los dos lados hasta el margen de contenido de la página (el suyo
+ * propio, en un hueco centrado, es todo lo que le sobra al marcador). Nunca encoge.
  */
-function slotTextWidth(el: Record<string, unknown>, page: FrameLike | null): { x: number; width: number } {
+function slotTextWidth(
+  el: Record<string, unknown>,
+  page: FrameLike | null,
+  layout: { margin: number | null; align: Map<string, Alineacion> } | null = null,
+): { x: number; width: number } {
   const x = typeof el.x === 'number' ? el.x : 0;
   const width = typeof el.width === 'number' ? el.width : 400;
   if (!page || el.autoResize === false || el.containerId) return { x, width };
   const left = x - page.x;
   const right = page.x + page.width - (x + width);
   if (left < 0 || right < 0) return { x, width };
-  if (el.textAlign === 'right') {
+  const align = layout?.align.get(el.id as string) ?? (el.textAlign as Alineacion | undefined) ?? 'left';
+  if (align === 'right') {
     const wide = page.width - 2 * right;
     return wide > width ? { x: x + width - wide, width: wide } : { x, width };
   }
-  if (el.textAlign === 'center') {
-    const margin = Math.min(left, right);
+  if (align === 'center') {
+    // Centrado en la página: hasta el margen de contenido. Si no, por los dos lados con su
+    // propio centro, hasta el menor de sus dos márgenes.
+    const enLaPagina = Math.abs(left - right) < 2;
+    const margin = enLaPagina ? Math.min(left, layout?.margin ?? Infinity) : Math.min(left, right);
     const wide = page.width - 2 * margin;
     return wide > width ? { x: x - (wide - width) / 2, width: wide } : { x, width };
   }
