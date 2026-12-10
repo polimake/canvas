@@ -320,6 +320,8 @@ describe('instantiateComponent', () => {
       expect(por('tit').width).toBe(900);
       expect(por('tit').x).toBe(90);
       expect(por('tit').text).toBe('Hoy se celebra');
+      // Con todo el ancho, se alinea como se veía: centrada.
+      expect(por('tit').textAlign).toBe('center');
     });
 
     it('una frase a la derecha (mismo borde derecho) crece hacia la izquierda', () => {
@@ -344,6 +346,21 @@ describe('instantiateComponent', () => {
       const { por } = rellenar(cfg, { titular: 'el Día de los Derechos Humanos' });
       expect(por('dato').y).toBeGreaterThan(700);
       expect(por('lado').y).toBe(por('dato').y);
+    });
+
+    it('el texto de un botón usa el ancho de su caja y, si crece, la caja crece con él', () => {
+      const cfg = historia({ boton: { id: 'boton', width: 310, height: 94 } });
+      cfg.elements.push(member('boton-texto', 'pg', 130, 1502, 230, 50, { type: 'text', text: '{{ver_mas}}', fontSize: 42, lineHeight: 1.2, containerId: 'boton' }) as any);
+      const corto = rellenar(cfg, { ver_mas: 'Leer el resumen' }).por;
+      expect(corto('boton-texto').width).toBe(310 - 2 * 40);
+      const largo = rellenar(historia({ boton: { id: 'boton', width: 310, height: 94 } }), {}).por;
+      expect(largo('boton').height).toBe(94);
+      const cfg2 = historia({ boton: { id: 'boton', width: 310, height: 94 } });
+      cfg2.elements.push(member('boton-texto', 'pg', 130, 1502, 230, 50, { type: 'text', text: '{{ver_mas}}', fontSize: 42, lineHeight: 1.2, containerId: 'boton' }) as any);
+      const r = rellenar(cfg2, { ver_mas: 'Leer el resumen completo de la semana' }).por;
+      const crecio = r('boton-texto').height - 50;
+      expect(crecio).toBeGreaterThan(0);
+      expect(r('boton').height).toBe(94 + crecio);
     });
 
     it('un texto dentro de su caja baja con ella; lo que encoge no sube nada', () => {
