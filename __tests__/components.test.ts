@@ -376,6 +376,19 @@ describe('instantiateComponent', () => {
       expect(por('boton-texto').width).toBe(por('boton').width - 80);
     });
 
+    // Plantillas de producción (10/12): una caja fijada a mano, con su texto de ejemplo, donde la
+    // medida aproximada da más líneas de las que caben de verdad. Con el mismo texto, nada se mueve.
+    it('con el mismo texto que la plantilla no crece nada, aunque la medida aproximada no cuadre', () => {
+      const ejemplo = 'Elegimos la flor de temporada que está en su mejor momento';
+      const cfg = historia({ tit: { text: ejemplo, originalText: ejemplo, autoResize: false, width: 300, height: 125, customData: { c2: 'slot', name: 'titular' } } });
+      const { por } = rellenar(cfg, { titular: ejemplo });
+      expect(por('tit').height).toBe(125);
+      expect(por('dato').y).toBe(820);
+      // Más largo sí crece, lo que crece de más respecto al ejemplo medido igual.
+      const largo = rellenar(cfg, { titular: `${ejemplo} y la atamos con cinta de seda para la boda` }).por;
+      expect(largo('tit').height).toBeGreaterThan(125);
+    });
+
     it('un texto dentro de su caja baja con ella; lo que encoge no sube nada', () => {
       const cfg = historia({ dato: { y: 645 }, boton: { y: 720, id: 'boton' } });
       cfg.elements.push(member('boton-texto', 'pg', 130, 742, 220, 46, { type: 'text', text: 'Ver más', containerId: 'boton' }) as any);
