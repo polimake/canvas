@@ -431,9 +431,10 @@ function fillSlots(
       const lineHeight = typeof el.lineHeight === 'number' ? el.lineHeight : 1.2;
       // Dentro de una caja (un botón): el ancho de la caja menos su margen, y la caja
       // crece lo que crezca el texto. Si no, la regla del ancho de la página.
-      const caja = typeof el.containerId === 'string' ? (byId.get(el.containerId) as Record<string, unknown> | undefined) : undefined;
+      const caja = cajaDe(el, clones, byId);
       const margenCaja = caja ? Math.max(0, (el.x as number) - (caja.x as number)) : 0;
-      const box = caja ? { x: el.x as number, width: Math.max(el.width as number, (caja.width as number) - 2 * margenCaja) } : slotTextWidth(el, page, layout);
+      const espaciadoCaja = (el.customData as { espaciado?: unknown } | undefined)?.espaciado;
+      const box = caja ? anchoEnCaja(el, caja, margenCaja, text, fontSize, typeof espaciadoCaja === 'number' ? espaciadoCaja : 0, page, layout) : slotTextWidth(el, page, layout);
       // Una línea de frase guarda `textAlign: left` aunque vaya centrada o a la derecha:
       // al darle todo el ancho, se le pone la alineación que se veía en su sitio.
       const deFrase = layout?.align.get(el.id as string);
@@ -480,6 +481,62 @@ function fillSlots(
 
   reflowBelow(clones, before);
   return { unknown };
+}
+
+/**
+ * La caja de un texto, si va dentro de una: su contenedor (`containerId`) o, como
+ * guarda el motor los botones, un rectángulo de su mismo grupo que lo envuelve.
+ */
+function cajaDe(
+  el: Record<string, unknown>,
+  clones: ComponentElement[],
+  byId: Map<string, ComponentElement>,
+): Record<string, unknown> | undefined {
+  if (typeof el.containerId === 'string') return byId.get(el.containerId) as Record<string, unknown> | undefined;
+  const grupo = (el.groupIds as string[] | undefined)?.at(0);
+  if (!grupo) return undefined;
+  const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+  return (clones as unknown as Array<Record<string, unknown>>).find(
+    (r) =>
+      r !== el &&
+      r.type === 'rectangle' &&
+      (r.groupIds as string[] | undefined)?.at(0) === grupo &&
+      n(r.x) <= n(el.x) + 0.5 &&
+      n(r.y) <= n(el.y) + 0.5 &&
+      n(r.x) + n(r.width) >= n(el.x) + n(el.width) - 0.5 &&
+      n(r.y) + n(r.height) >= n(el.y) + n(el.height) - 0.5,
+  );
+}
+
+/**
+ * El ancho de un texto dentro de su caja (un botón). La caja se ensancha para que el
+ * texto quepa en una línea, hacia la derecha hasta el margen de la página (por los
+ * dos lados si está centrada en ella); si ni así cabe, el texto se parte en ese
+ * ancho máximo. Nunca encoge. Cambia la caja; devuelve dónde va el texto.
+ */
+function anchoEnCaja(
+  el: Record<string, unknown>,
+  caja: Record<string, unknown>,
+  margenCaja: number,
+  text: string,
+  fontSize: number,
+  espaciado: number,
+  page: FrameLike | null,
+  layout: { margin: number | null } | null,
+): { x: number; width: number } {
+  const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+  const dentro = Math.max(n(el.width), n(caja.width) - 2 * margenCaja);
+  const necesita = Math.ceil(Math.max(...text.split('\n').map((l) => l.length)) * fontSize * (0.52 + espaciado)) + 2;
+  if (!page || necesita <= dentro) return { x: n(caja.x) + margenCaja, width: dentro };
+  const margen = layout?.margin ?? n(caja.x) - page.x;
+  const izquierda = n(caja.x) - page.x;
+  const derecha = page.x + page.width - (n(caja.x) + n(caja.width));
+  const centrada = Math.abs(izquierda - derecha) < 2;
+  const maxCaja = centrada ? page.width - 2 * Math.min(izquierda, margen) : page.width - izquierda - Math.min(derecha, margen);
+  const cajaNueva = Math.max(n(caja.width), Math.min(maxCaja, necesita + 2 * margenCaja));
+  if (centrada) caja.x = n(caja.x) - (cajaNueva - n(caja.width)) / 2;
+  caja.width = cajaNueva;
+  return { x: n(caja.x) + margenCaja, width: cajaNueva - 2 * margenCaja };
 }
 
 type Alineacion = 'left' | 'center' | 'right';
