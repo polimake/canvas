@@ -351,16 +351,29 @@ describe('instantiateComponent', () => {
     it('el texto de un botón usa el ancho de su caja y, si crece, la caja crece con él', () => {
       const cfg = historia({ boton: { id: 'boton', width: 310, height: 94 } });
       cfg.elements.push(member('boton-texto', 'pg', 130, 1502, 230, 50, { type: 'text', text: '{{ver_mas}}', fontSize: 42, lineHeight: 1.2, containerId: 'boton' }) as any);
-      const corto = rellenar(cfg, { ver_mas: 'Leer el resumen' }).por;
+      const corto = rellenar(cfg, { ver_mas: 'Ver' }).por;
       expect(corto('boton-texto').width).toBe(310 - 2 * 40);
+      expect(corto('boton').width).toBe(310);
       const largo = rellenar(historia({ boton: { id: 'boton', width: 310, height: 94 } }), {}).por;
       expect(largo('boton').height).toBe(94);
       const cfg2 = historia({ boton: { id: 'boton', width: 310, height: 94 } });
       cfg2.elements.push(member('boton-texto', 'pg', 130, 1502, 230, 50, { type: 'text', text: '{{ver_mas}}', fontSize: 42, lineHeight: 1.2, containerId: 'boton' }) as any);
-      const r = rellenar(cfg2, { ver_mas: 'Leer el resumen completo de la semana' }).por;
+      const r = rellenar(cfg2, { ver_mas: 'Leer el resumen completo de la semana entera en el blog de Polimake' }).por;
+      expect(r('boton').width).toBe(1080 - 90 - 90);
       const crecio = r('boton-texto').height - 50;
       expect(crecio).toBeGreaterThan(0);
       expect(r('boton').height).toBe(94 + crecio);
+    });
+
+    it('un botón del motor (rectángulo y texto en el mismo grupo, sin containerId) se trata igual', () => {
+      const cfg = historia({ boton: { width: 310, height: 94, groupIds: ['b'] } });
+      cfg.elements.push(member('boton-texto', 'pg', 130, 1502, 230, 50, { type: 'text', text: '{{ver_mas}}', fontSize: 42, lineHeight: 1.2, autoResize: false, groupIds: ['b'] }) as any);
+      const { por } = rellenar(cfg, { ver_mas: 'Leer el resumen' });
+      // La caja se ensancha para que quepa en una línea; el texto, dentro con su margen.
+      expect(por('boton-texto').text).toBe('Leer el resumen');
+      expect(por('boton').width).toBeGreaterThan(310);
+      expect(por('boton-texto').x).toBe(por('boton').x + 40);
+      expect(por('boton-texto').width).toBe(por('boton').width - 80);
     });
 
     it('un texto dentro de su caja baja con ella; lo que encoge no sube nada', () => {
