@@ -54,7 +54,11 @@ import { syncInvalidIndices } from "../fractionalIndex";
 import { getLineHeight } from "../fonts";
 import { isArrowElement } from "../element/typeChecks";
 import { pointFrom, type LocalPoint } from "@excalidraw/math";
-import { measureText, normalizeText } from "../element/textMeasurements";
+import {
+  getLetterSpacing,
+  measureText,
+  normalizeText,
+} from "../element/textMeasurements";
 
 export type ValidLinearElement = {
   type: "arrow" | "line";
@@ -571,6 +575,7 @@ export const convertToExcalidrawElements = (
           normalizedText,
           getFontString({ fontFamily, fontSize }),
           lineHeight,
+          getLetterSpacing(element),
         );
 
         excalidrawElement = newTextElement({

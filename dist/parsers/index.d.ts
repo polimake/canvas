@@ -1,5 +1,6 @@
 export { parsePsd } from './psd';
 export { parsePptx } from './pptx';
+export type { PptxParseOptions } from './pptx';
 export { parseIllustrator } from './illustrator';
 export type { PdfAdapter, IllustratorParseOptions } from './illustrator';
 export { createPdfJsAdapter } from './pdfjs';

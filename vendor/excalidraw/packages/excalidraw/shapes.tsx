@@ -451,6 +451,22 @@ export const aabbsOverlapping = (a: Bounds, b: Bounds) =>
   pointInsideBounds(pointFrom(b[2], b[3]), a) ||
   pointInsideBounds(pointFrom(b[0], b[3]), a);
 
+/**
+ * Polimake: el radio en px que pide el elemento (`roundness.value`), o null si
+ * lleva el de serie. Con él las esquinas son arcos de verdad, y con uno mayor
+ * que medio lado sale una píldora, como en el motor de diseño del escritorio.
+ */
+export const getRequestedCornerRadius = (
+  element: ExcalidrawElement,
+): number | null => {
+  const { roundness } = element;
+  return roundness?.type === ROUNDNESS.ADAPTIVE_RADIUS &&
+    typeof roundness.value === "number" &&
+    roundness.value > 0
+    ? roundness.value
+    : null;
+};
+
 export const getCornerRadius = (x: number, element: ExcalidrawElement) => {
   if (
     element.roundness?.type === ROUNDNESS.PROPORTIONAL_RADIUS ||
@@ -460,7 +476,12 @@ export const getCornerRadius = (x: number, element: ExcalidrawElement) => {
   }
 
   if (element.roundness?.type === ROUNDNESS.ADAPTIVE_RADIUS) {
-    const fixedRadiusSize = element.roundness?.value ?? DEFAULT_ADAPTIVE_RADIUS;
+    const requestedRadius = getRequestedCornerRadius(element);
+    if (requestedRadius !== null) {
+      return Math.min(requestedRadius, x / 2);
+    }
+
+    const fixedRadiusSize = DEFAULT_ADAPTIVE_RADIUS;
 
     const CUTOFF_SIZE = fixedRadiusSize / DEFAULT_PROPORTIONAL_RADIUS;
 

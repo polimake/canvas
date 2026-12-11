@@ -1,0 +1,79 @@
+# El lienzo como lo usan Studio y el escritorio, y en un navegador de verdad:
+# - consumidor: instalado desde la carpeta del repo en un proyecto limpio, con React 18 y 19
+#   (dependencias que faltan, entradas públicas, carga sin interfaz, app de navegador);
+# - humo: el ejemplo en Chromium, como escritorio y como tablet táctil, en edición y en solo
+#   lectura, sin errores de página y con los botones de página tocables en 44 px.
+# Las capturas del humo quedan como artefacto del job.
+name: integracion
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - "src/**"
+      - "vendor/**"
+      - "examples/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - "tsconfig.build.json"
+      - "scripts/**"
+      - ".github/workflows/integracion.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integracion-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # La misma versión que usa Studio.
+  PLAYWRIGHT_VERSION: 1.64.1
+
+jobs:
+  consumidor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm verify:consumer
+
+  humo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Playwright no es dependencia del lienzo: va en una carpeta aparte.
+      - name: Playwright y Chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
+      - run: pnpm smoke:browser
+        env:
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: capturas-humo
+          path: artifacts/humo/
+          if-no-files-found: ignore
+          retention-days: 14

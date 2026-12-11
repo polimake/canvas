@@ -24,7 +24,11 @@ import {
 import { canChangeRoundness } from "./comparisons";
 import type { EmbedsValidationStatus } from "../types";
 import { pointFrom, pointDistance, type LocalPoint } from "@excalidraw/math";
-import { getCornerRadius, isPathALoop } from "../shapes";
+import {
+  getCornerRadius,
+  getRequestedCornerRadius,
+  isPathALoop,
+} from "../shapes";
 import { headingForPointIsHorizontal } from "../element/heading";
 
 const getDashArrayDashed = (strokeWidth: number) => [8, 8 + strokeWidth];
@@ -328,12 +332,19 @@ export const _generateElementShape = (
         const w = element.width;
         const h = element.height;
         const r = getCornerRadius(Math.min(w, h), element);
+        // Las de serie son curvas cuadráticas, algo más cuadradas que un arco:
+        // con el radio pedido se notaría, y la píldora no sería redonda.
+        const arc = `A ${r} ${r} 0 0 1`;
         shape = generator.path(
-          `M ${r} 0 L ${w - r} 0 Q ${w} 0, ${w} ${r} L ${w} ${
-            h - r
-          } Q ${w} ${h}, ${w - r} ${h} L ${r} ${h} Q 0 ${h}, 0 ${
-            h - r
-          } L 0 ${r} Q 0 0, ${r} 0`,
+          getRequestedCornerRadius(element) !== null
+            ? `M ${r} 0 L ${w - r} 0 ${arc} ${w} ${r} L ${w} ${h - r} ${arc} ${
+                w - r
+              } ${h} L ${r} ${h} ${arc} 0 ${h - r} L 0 ${r} ${arc} ${r} 0`
+            : `M ${r} 0 L ${w - r} 0 Q ${w} 0, ${w} ${r} L ${w} ${
+                h - r
+              } Q ${w} ${h}, ${w - r} ${h} L ${r} ${h} Q 0 ${h}, 0 ${
+                h - r
+              } L 0 ${r} Q 0 0, ${r} 0`,
           generateRoughOptions(
             modifyIframeLikeForRoughOptions(
               element,

@@ -373,6 +373,7 @@ export const wrapText = (
   text: string,
   font: FontString,
   maxWidth: number,
+  letterSpacing = 0,
 ): string => {
   // if maxWidth is not finite or NaN which can happen in case of bugs in
   // computation, we need to make sure we don't continue as we'll end up
@@ -385,14 +386,14 @@ export const wrapText = (
   const originalLines = text.split("\n");
 
   for (const originalLine of originalLines) {
-    const currentLineWidth = getLineWidth(originalLine, font);
+    const currentLineWidth = getLineWidth(originalLine, font, letterSpacing);
 
     if (currentLineWidth <= maxWidth) {
       lines.push(originalLine);
       continue;
     }
 
-    const wrappedLine = wrapLine(originalLine, font, maxWidth);
+    const wrappedLine = wrapLine(originalLine, font, maxWidth, letterSpacing);
     lines.push(...wrappedLine);
   }
 
@@ -406,6 +407,7 @@ const wrapLine = (
   line: string,
   font: FontString,
   maxWidth: number,
+  letterSpacing: number,
 ): string[] => {
   const lines: Array<string> = [];
   const tokens = parseTokens(line);
@@ -422,8 +424,8 @@ const wrapLine = (
 
     // cache single codepoint whitespace, CJK or emoji width calc. as kerning should not apply here
     const testLineWidth = isSingleCharacter(token)
-      ? currentLineWidth + charWidth.calculate(token, font)
-      : getLineWidth(testLine, font);
+      ? currentLineWidth + charWidth.calculate(token, font, letterSpacing)
+      : getLineWidth(testLine, font, letterSpacing);
 
     // build up the current line, skipping length check for possibly trailing whitespaces
     if (/\s/.test(token) || testLineWidth <= maxWidth) {
@@ -435,7 +437,7 @@ const wrapLine = (
 
     // current line is empty => just the token (word) is longer than `maxWidth` and needs to be wrapped
     if (!currentLine) {
-      const wrappedWord = wrapWord(token, font, maxWidth);
+      const wrappedWord = wrapWord(token, font, maxWidth, letterSpacing);
       const trailingLine = wrappedWord[wrappedWord.length - 1] ?? "";
       const precedingLines = wrappedWord.slice(0, -1);
 
@@ -443,7 +445,7 @@ const wrapLine = (
 
       // trailing line of the wrapped word might still be joined with next token/s
       currentLine = trailingLine;
-      currentLineWidth = getLineWidth(trailingLine, font);
+      currentLineWidth = getLineWidth(trailingLine, font, letterSpacing);
       iterator = tokenIterator.next();
     } else {
       // push & reset, but don't iterate on the next token, as we didn't use it yet!
@@ -457,7 +459,7 @@ const wrapLine = (
 
   // iterator done, push the trailing line if exists
   if (currentLine) {
-    const trailingLine = trimLine(currentLine, font, maxWidth);
+    const trailingLine = trimLine(currentLine, font, maxWidth, letterSpacing);
     lines.push(trailingLine);
   }
 
@@ -471,6 +473,7 @@ const wrapWord = (
   word: string,
   font: FontString,
   maxWidth: number,
+  letterSpacing: number,
 ): Array<string> => {
   // multi-codepoint emojis are already broken apart and shouldn't be broken further
   if (getEmojiRegex().test(word)) {
@@ -486,7 +489,7 @@ const wrapWord = (
   let currentLineWidth = 0;
 
   for (const char of chars) {
-    const _charWidth = charWidth.calculate(char, font);
+    const _charWidth = charWidth.calculate(char, font, letterSpacing);
     const testLineWidth = currentLineWidth + _charWidth;
 
     if (testLineWidth <= maxWidth) {
@@ -513,8 +516,14 @@ const wrapWord = (
 /**
  * Similarly to browsers, does not trim all trailing whitespaces, but only those exceeding the `maxWidth`.
  */
-const trimLine = (line: string, font: FontString, maxWidth: number) => {
-  const shouldTrimWhitespaces = getLineWidth(line, font) > maxWidth;
+const trimLine = (
+  line: string,
+  font: FontString,
+  maxWidth: number,
+  letterSpacing: number,
+) => {
+  const shouldTrimWhitespaces =
+    getLineWidth(line, font, letterSpacing) > maxWidth;
 
   if (!shouldTrimWhitespaces) {
     return line;
@@ -527,10 +536,10 @@ const trimLine = (line: string, font: FontString, maxWidth: number) => {
     "",
   ];
 
-  let trimmedLineWidth = getLineWidth(trimmedLine, font);
+  let trimmedLineWidth = getLineWidth(trimmedLine, font, letterSpacing);
 
   for (const whitespace of Array.from(whitespaces)) {
-    const _charWidth = charWidth.calculate(whitespace, font);
+    const _charWidth = charWidth.calculate(whitespace, font, letterSpacing);
     const testLineWidth = trimmedLineWidth + _charWidth;
 
     if (testLineWidth > maxWidth) {

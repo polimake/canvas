@@ -127,10 +127,28 @@ pnpm verify:build
 
 Dentro de Studio, usa `pnpm --filter @pm/canvas <comando>`. La distribución vive
 en `dist/`, incluye JavaScript, declaraciones y CSS, y está versionada porque
-otros consumidores usan el repositorio como submódulo. Regenera `dist/` después
-de cambiar fuentes o entradas públicas.
+otros consumidores usan el repositorio como submódulo. En `dev` y `main` no hace
+falta regenerarlo a mano: el workflow `dist` (`.github/workflows/dist.yml`) lo
+compila y lo sube en cada push que toque fuentes, `vendor/` o la configuración de
+la build. En otras ramas, regenera `dist/` tú si la vas a usar como submódulo.
 
-El paquete conserva `private: true`; se distribuye por GitHub Releases, sin npm.
+### Comprobaciones en GitHub
+
+Solo corren en `dev` y `main` (el repositorio es público: los minutos son gratis).
+
+| Workflow | Qué comprueba |
+| --- | --- |
+| `dist` | Lint, tipos, pruebas, build y tamaño de `dist/` frente al anterior; sube `dist/` si cambió |
+| `pruebas` | Tipos, pruebas y build con Node 22, 24 y 26 |
+| `integracion` | El lienzo instalado como consumidor con React 18 y 19 (`pnpm verify:consumer`) y el ejemplo en Chromium como escritorio y tablet (`pnpm smoke:browser`, con capturas) |
+| `auditoria` | Vulnerabilidades en las dependencias que llegan a los consumidores |
+| `codeql` | Análisis de seguridad del código propio |
+
+Todos se pueden lanzar a mano desde Actions. En local, la prueba de humo necesita
+Playwright: `PLAYWRIGHT_DIR=<carpeta con node_modules/playwright> pnpm smoke:browser`.
+
+El paquete conserva `private: true`; desde el 18-11 se compila y se publica en local
+(ver [Distribución](docs/DISTRIBUTION.md)), sin npm.
 El parche de esquinas
 de Excalidraw sigue siendo una configuración del consumidor Studio, no una
 característica portable del paquete. [Fronteras y dependencias](docs/BOUNDARY.md).

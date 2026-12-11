@@ -2,6 +2,8 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { DocumentImportError, estimateTextHeight, readBytes, type ParseLimits, type ImportDocument, type DocumentElement, type DocumentPage } from '../documents/model';
 import { connectorPoints, customGeometry, flipPoints, imageSize, presetGeometry, type Point } from './pptx-geometry';
 import { readColor, readTheme, type PptxColor, type PptxTheme } from './pptx-theme';
+import { joinRuns, layoutRuns, type TextRun } from './text-runs';
+import { DEFAULT_PAGE_NAMES } from '../core/pageNames';
 import { xml, child, children, descendants, value, relationId, type XmlNode } from './xml';
 
 const EMU = 9525; // 96 CSS pixels per inch, 914400 EMU per inch.
@@ -41,7 +43,10 @@ interface Transform { x: number; y: number; sx: number; sy: number; groupIds: st
 interface Box { x: number; y: number; width: number; height: number; rotation?: number; groupIds?: string[]; opacity?: number }
 interface TextLevels { near: XmlNode[]; far: XmlNode[] }
 interface Placeholder { shapes: XmlNode[]; kind: string }
-interface TextBlock { text: string; fontSize: number; fontFamily?: string; color: string; textAlign: NonNullable<DocumentElement['textAlign']>; lineHeight: number; before: number; after: number }
+interface TextBlock { text: string; fontSize: number; fontFamily?: string; color: string; textAlign: NonNullable<DocumentElement['textAlign']>; lineHeight: number; before: number; after: number;
+  /** Its stretches, when not all of it has the same style. */
+  runs?: TextRun[];
+}
 
 /** A typeface whose name already says its weight («Funnel Sans SemiBold»): bold on it is PowerPoint's fake bold. */
 const NAMED_WEIGHT = /\b(thin|hairline|light|regular|book|medium|(semi|demi|extra|ultra)?\s?bold|black|heavy)$/i;
@@ -76,8 +81,20 @@ function notesText(notes: XmlNode): string {
 const masterKind = (type: string | undefined) => type === 'title' || type === 'ctrTitle' ? 'title' : !type || type === 'subTitle' || type === 'obj' || type === 'body' ? 'body' : type;
 const shapesOf = (root: XmlNode | undefined, tag: string) => children(child(child(root && child(root, tag), 'cSld'), 'spTree'), 'sp');
 
+export interface PptxParseOptions extends ParseLimits {
+  /**
+   * Nombre de una diapositiva que no trae el suyo; recibe su número (1 = la
+   * primera). El nombre se guarda con el diseño, así que va en el idioma del
+   * lienzo: quien llama pasa el `labels.pages.defaultName` de ese idioma. Sin
+   * él, el de serie del editor («Página 3»), que es el que se renumera al
+   * meter las diapositivas entre otras páginas.
+   */
+  pageName?: (n: number) => string;
+}
+
 /** Reads slides from an OOXML ZIP, resolving their theme, layout and master. */
-export function parsePptx(input: Uint8Array | ArrayBuffer, limits: ParseLimits = {}): ImportDocument {
+export function parsePptx(input: Uint8Array | ArrayBuffer, limits: PptxParseOptions = {}): ImportDocument {
+  const pageName = limits.pageName ?? DEFAULT_PAGE_NAMES.defaultName;
   const bytes = readBytes(input, limits);
   let files: Record<string, Uint8Array>;
   let expanded = 0, entries = 0;
@@ -135,7 +152,7 @@ export function parsePptx(input: Uint8Array | ArrayBuffer, limits: ParseLimits =
     if (!rel || rel.external || !rel.type.endsWith('/slide')) throw new DocumentImportError('invalid-file', 'Invalid slide relationship.');
     const slideRoot = read(rel.target), slide = child(slideRoot, 'sld');
     if (!slide) throw new DocumentImportError('invalid-file', 'Missing slide root.');
-    const page: DocumentPage = { id: `slide-${pageIndex + 1}`, name: child(slide, 'cSld')?.attrs.name || `Slide ${pageIndex + 1}`, width, height, elements: [] };
+    const page: DocumentPage = { id: `slide-${pageIndex + 1}`, name: child(slide, 'cSld')?.attrs.name || pageName(pageIndex + 1), width, height, elements: [] };
     // Oculta en PowerPoint = se salta al presentar.
     if (slide.attrs.show === '0') page.hidden = true;
     doc.pages.push(page);
@@ -189,10 +206,9 @@ export function parsePptx(input: Uint8Array | ArrayBuffer, limits: ParseLimits =
     const present = (nodes: (XmlNode | undefined)[]) => nodes.filter((n): n is XmlNode => Boolean(n));
 
     /** Text of a body as blocks, each with its resolved style. */
-    function readBlocks(body: XmlNode, levelsFor: (level: number) => TextLevels, styleColor: PptxColor | undefined, elementId: string): TextBlock[] {
+    function readBlocks(body: XmlNode, levelsFor: (level: number) => TextLevels, styleColor: PptxColor | undefined): TextBlock[] {
       const fit = child(child(body, 'bodyPr'), 'normAutofit');
       const fontScale = number(fit?.attrs.fontScale, 100000) / 100000, spacingCut = number(fit?.attrs.lnSpcReduction) / 100000;
-      let simplified = false;
       const blocks = children(body, 'p').map(paragraph => {
         const props = child(paragraph, 'pPr'), { near, far } = levelsFor(number(props?.attrs.lvl) + 1), levels = [...near, ...far], chain = [props, ...levels];
         const paragraphValue = <T>(get: (node: XmlNode) => T | undefined) => firstOf(chain.map(node => node && get(node)));
@@ -219,10 +235,8 @@ export function parsePptx(input: Uint8Array | ArrayBuffer, limits: ParseLimits =
           letters += length;
           if (other.bold) bold += length;
           if (other.italic) italic += length;
-          if (other.size !== style.size || other.font !== style.font || other.color?.hex !== style.color?.hex) simplified = true;
         }
         const isBold = letters ? bold * 2 > letters : style.bold, isItalic = letters ? italic * 2 > letters : style.italic;
-        if (styled.some(run => styleOf(run).bold !== isBold || styleOf(run).italic !== isItalic)) simplified = true;
         const spacing = (name: string) => {
           const node = paragraphValue(n => child(n, name));
           const points = child(node, 'spcPts')?.attrs.val, percent = child(node, 'spcPct')?.attrs.val;
@@ -231,21 +245,26 @@ export function parsePptx(input: Uint8Array | ArrayBuffer, limits: ParseLimits =
         const lines = paragraphValue(n => child(n, 'lnSpc'));
         const exact = child(lines, 'spcPts')?.attrs.val, percent = child(lines, 'spcPct')?.attrs.val;
         const lineHeight = exact !== undefined ? number(exact) / 100 * POINT / style.size : (number(percent, 100000) / 100000 - spacingCut) * NATURAL_LINE_HEIGHT;
-        const text = paragraph.children.map(n => n.name === 'br' ? '\n' : n.name === 'r' || n.name === 'fld' ? value(child(n, 't')) : '').join('');
+        const pieces = paragraph.children.filter(n => n.name === 'br' || n.name === 'r' || n.name === 'fld');
+        const text = pieces.map(n => n.name === 'br' ? '\n' : value(child(n, 't'))).join('');
         const bullet = paragraphValue(n => child(n, 'buNone') ? '' : child(n, 'buChar')?.attrs.char);
+        const mark = bullet && text.trim() ? `${bullet} ` : '';
+        const stretches = joinRuns(pieces.map((n, index) => {
+          const own = n.name === 'br' ? style : styleOf(n);
+          return { text: `${index ? '' : mark}${n.name === 'br' ? '\n' : value(child(n, 't'))}`, fontSize: own.size, fontFamily: styledFamily(own.font, own.bold, own.italic), color: own.color?.hex ?? '#1a1a1a' };
+        }));
         return {
           text: bullet && text.trim() ? `${bullet} ${text}` : text, fontSize: style.size, fontFamily: styledFamily(style.font, isBold, isItalic),
           color: style.color?.hex ?? '#1a1a1a', textAlign: ALIGN[paragraphValue(n => n.attrs.algn) ?? 'l'] ?? 'left',
-          lineHeight, before: spacing('spcBef'), after: spacing('spcAft'),
+          lineHeight, before: spacing('spcBef'), after: spacing('spcAft'), ...(stretches.length > 1 ? { runs: stretches } : {}),
         };
       });
-      if (simplified) warn('text-style', 'Bold, italic and mixed styles inside a paragraph are simplified.', page.id, elementId);
       return blocks;
     }
 
     /** Places a text body in its box: one element when its style is uniform, one per paragraph otherwise. */
     function addText(body: XmlNode, box: Box, bodies: (XmlNode | undefined)[], levelsFor: (level: number) => TextLevels, styleColor: PptxColor | undefined, overrides: { anchor?: string; inset?: Partial<typeof DEFAULT_INSET> } = {}) {
-      const id = nextId(), blocks = readBlocks(body, levelsFor, styleColor, id);
+      const id = nextId(), blocks = readBlocks(body, levelsFor, styleColor);
       if (!blocks.some(block => block.text.trim())) return;
       warn('text-layout', 'Text remains editable; its metrics depend on the font available.', page.id, id);
       const attribute = (name: string) => firstOf(bodies.map(node => node?.attrs[name]));
@@ -257,16 +276,32 @@ export function parsePptx(input: Uint8Array | ArrayBuffer, limits: ParseLimits =
         ...box, id, kind: 'text', fontSize: block.fontSize, fontFamily: block.fontFamily, color: block.color,
         textAlign: block.textAlign, lineHeight: block.lineHeight, inset, verticalAlign, ...extra,
       });
-      const uniform = blocks.every(block => !block.before && !block.after) && written.every(block =>
+      // A turned box keeps its paragraphs whole: their stretches would turn each around itself.
+      const mixed = blocks.some(block => block.runs), split = mixed && !box.rotation;
+      if (mixed && !split) warn('text-style', 'Bold, italic and mixed styles inside a paragraph are simplified.', page.id, id);
+      const uniform = !split && blocks.every(block => !block.before && !block.after) && written.every(block =>
         block.fontSize === first.fontSize && block.fontFamily === first.fontFamily && block.color === first.color && block.textAlign === first.textAlign && block.lineHeight === first.lineHeight);
       if (uniform) { page.elements.push(element(first, { text: blocks.map(block => block.text).join('\n') })); return; }
       const textWidth = Math.max(1, box.width - inset.left - inset.right), room = box.height - inset.top - inset.bottom;
-      const heights = blocks.map(block => estimateTextHeight(block.text, block.fontSize, block.lineHeight, textWidth));
+      // As in the converter: a box with no room for more lines than paragraphs was not meant to wrap.
+      const oneLine = blocks.length >= Math.round(room / (first.fontSize * first.lineHeight));
+      const wrapWidth = attribute('wrap') === 'none' ? Infinity : textWidth * (oneLine ? 1.4 : 1.02);
+      const laidOut = blocks.map(block => split && block.runs ? layoutRuns(block.runs, { width: textWidth, wrapWidth, align: block.textAlign, lineHeight: block.lineHeight }) : undefined);
+      const heights = blocks.map((block, index) => laidOut[index]?.height ?? estimateTextHeight(block.text, block.fontSize, block.lineHeight, textWidth));
       const total = blocks.reduce((sum, block, index) => sum + heights[index] + (index ? block.before : 0) + block.after, 0);
       let y = box.y + inset.top + (verticalAlign === 'middle' ? (room - total) / 2 : verticalAlign === 'bottom' ? room - total : 0);
       blocks.forEach((block, index) => {
         if (index) y += block.before;
-        if (block.text.trim()) page.elements.push(element(block, { id: index ? nextId() : id, text: block.text, y, height: heights[index], verticalAlign: 'top', inset: { ...inset, top: 0, bottom: 0 } }));
+        const pieces = laidOut[index]?.pieces;
+        if (pieces) {
+          // The stretches of a paragraph move together, and before the rest of its group.
+          const groupIds = [`${id}-paragraph-${index + 1}`, ...(box.groupIds ?? [])];
+          pieces.forEach((piece, order) => page.elements.push(element({ ...block, ...piece }, {
+            id: index || order ? nextId() : id, text: piece.text, groupIds, verticalAlign: 'top', inset: { left: 0, top: 0, right: 0, bottom: 0 }, y: y + piece.y, height: piece.height,
+            // A whole line keeps the box and its alignment; a stretch starts where the one before ends.
+            ...(piece.full ? { x: box.x + inset.left, width: textWidth } : { x: box.x + inset.left + piece.x, width: piece.width, textAlign: 'left' as const }),
+          })));
+        } else if (block.text.trim()) page.elements.push(element(block, { id: index ? nextId() : id, text: block.text, y, height: heights[index], verticalAlign: 'top', inset: { ...inset, top: 0, bottom: 0 } }));
         y += heights[index] + block.after;
       });
     }

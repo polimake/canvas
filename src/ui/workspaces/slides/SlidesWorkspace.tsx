@@ -22,6 +22,7 @@ import { PresentMode } from './PresentMode';
 import { PresentButton } from './PresentButton';
 import { SlidesIcon } from './icons';
 import { SlideMask } from './SlideMask';
+import { useRepaintImagesOnLoad } from './useRepaintImagesOnLoad';
 import {
   canDeleteSlide, deleteSlide, duplicateSlide, moveSlide, newSlide, resizeAllSlides,
   runCanvasKey, selectAllInSlide, selectionWithoutFrames, shortcutLabel, toggleSkip,
@@ -56,6 +57,8 @@ export interface SlidesImport {
 }
 
 export interface SlidesWorkspaceProps {
+  /** Lo exportado, con sus nombres (ver `CanvasMenu`). */
+  onExported?: (files: string[]) => void;
   api: ExcalidrawImperativeAPI;
   /** El envoltorio `[data-canvas2]`: dentro está Excalidraw. */
   rootRef: RefObject<HTMLDivElement | null>;
@@ -80,6 +83,12 @@ export interface SlidesWorkspaceProps {
   /** El panel abierto del editor (`Canvas2`), el mismo en todos los espacios. */
   openPanel?: string | null;
   onOpenPanelChange?: (id: string | null) => void;
+  /**
+   * El color de la mesa que pinta el lienzo (claro u oscuro, según el tema).
+   * Llega por aquí y no leyendo `appState`: al cambiar de tema, el lienzo
+   * cambia su fondo sin repintar esto y la máscara se quedaba con el anterior.
+   */
+  mesa?: string;
 }
 
 // Medidas de la maqueta aprobada (px de pantalla).
@@ -115,11 +124,13 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
   const {
     api, rootRef, activePageId, onActiveChange, panels, labels, pageSize,
     thumbnailFiles, hydrateFiles, fontFaces, viewMode, workspace, onWorkspaceChange, workspaces,
-    onSaveComponent, host, lang,
+    onSaveComponent, host, lang, mesa,
   } = props;
   const L = labels.slides;
   const deck = useDeck(api, labels.pages);
-  const thumbs = usePageThumbnails(api, { files: thumbnailFiles, width: 336 });
+  const thumbs = usePageThumbnails(api, { files: thumbnailFiles, width: 336, hydrate: hydrateFiles });
+  // Las fotos que acaban de cargar, pintadas otra vez (polimake/desktop#710).
+  useRepaintImagesOnLoad(api);
 
   // El panel abierto es el del editor (y del host, si lo lleva: Studio abre
   // Comentarios al pulsar una chincheta). «Transición» es solo de aquí.
@@ -281,11 +292,12 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     busy.current = true;
     say(labels.menu.exporting);
     try {
-      await runCanvasExport(api, kind, {
+      const files = await runCanvasExport(api, kind, {
         activePageId, hydrateFiles, fontFaces, fallbackName: labels.menu.exportName, pageNames: labels.pages,
         title: host?.title, lang,
       });
       say(null);
+      props.onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
       say(labels.menu.exportFailed, 4000);
@@ -549,7 +561,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
         ['--slides-left' as string]: `${leftW}px`,
         ['--slides-right' as string]: `${rightW}px`,
         // La máscara y la cuadrícula, del color de la mesa que pinta el lienzo.
-        ['--slides-stage' as string]: api.getAppState().viewBackgroundColor,
+        ['--slides-stage' as string]: mesa ?? api.getAppState().viewBackgroundColor,
       }}>
 
       {view === 'slide' && (

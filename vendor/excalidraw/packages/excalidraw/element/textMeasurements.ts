@@ -6,10 +6,27 @@ import {
 import { getFontString, isTestEnv, normalizeEOL } from "../utils";
 import type { FontString, ExcalidrawTextElement } from "./types";
 
+/**
+ * Polimake: el aire entre letras de un texto, en em (`customData.espaciado`, de
+ * -0.12 a 1.5). 0 si no lo lleva. El motor de diseño del escritorio lo lee igual.
+ *
+ * Todo lo que mida o parta un texto tiene que pasarlo, o la caja y las líneas no
+ * casan con lo que se pinta.
+ */
+export const getLetterSpacing = (element: {
+  customData?: ExcalidrawTextElement["customData"];
+}): number => {
+  const espaciado = element.customData?.espaciado;
+  return typeof espaciado === "number" && Number.isFinite(espaciado)
+    ? espaciado
+    : 0;
+};
+
 export const measureText = (
   text: string,
   font: FontString,
   lineHeight: ExcalidrawTextElement["lineHeight"],
+  letterSpacing = 0,
 ) => {
   const _text = text
     .split("\n")
@@ -19,7 +36,7 @@ export const measureText = (
     .join("\n");
   const fontSize = parseFloat(font);
   const height = getTextHeight(_text, fontSize, lineHeight);
-  const width = getTextWidth(_text, font);
+  const width = getTextWidth(_text, font, letterSpacing);
   return { width, height };
 };
 
@@ -29,22 +46,36 @@ const DUMMY_TEXT = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".toLocaleUpperCase();
 export const getApproxMinLineWidth = (
   font: FontString,
   lineHeight: ExcalidrawTextElement["lineHeight"],
+  letterSpacing = 0,
 ) => {
   const maxCharWidth = getMaxCharWidth(font);
   if (maxCharWidth === 0) {
     return (
-      measureText(DUMMY_TEXT.split("").join("\n"), font, lineHeight).width +
+      measureText(
+        DUMMY_TEXT.split("").join("\n"),
+        font,
+        lineHeight,
+        letterSpacing,
+      ).width +
       BOUND_TEXT_PADDING * 2
     );
   }
-  return maxCharWidth + BOUND_TEXT_PADDING * 2;
+  return (
+    maxCharWidth +
+    getLetterSpacingWidth(" ", font, letterSpacing) +
+    BOUND_TEXT_PADDING * 2
+  );
 };
 
 export const getMinTextElementWidth = (
   font: FontString,
   lineHeight: ExcalidrawTextElement["lineHeight"],
+  letterSpacing = 0,
 ) => {
-  return measureText("", font, lineHeight).width + BOUND_TEXT_PADDING * 2;
+  return (
+    measureText("", font, lineHeight, letterSpacing).width +
+    BOUND_TEXT_PADDING * 2
+  );
 };
 
 export const isMeasureTextSupported = () => {
@@ -146,19 +177,43 @@ class CanvasTextMetricsProvider implements TextMetricsProvider {
   }
 }
 
-export const getLineWidth = (text: string, font: FontString) => {
+/**
+ * Lo que añade el aire entre letras a una línea: va detrás de cada carácter,
+ * también del último, como lo pone CSS.
+ */
+export const getLetterSpacingWidth = (
+  text: string,
+  font: FontString,
+  letterSpacing: number,
+) =>
+  letterSpacing
+    ? Array.from(text).length * letterSpacing * parseFloat(font)
+    : 0;
+
+export const getLineWidth = (
+  text: string,
+  font: FontString,
+  letterSpacing = 0,
+) => {
   if (!textMetricsProvider) {
     textMetricsProvider = new CanvasTextMetricsProvider();
   }
 
-  return textMetricsProvider.getLineWidth(text, font);
+  return (
+    textMetricsProvider.getLineWidth(text, font) +
+    getLetterSpacingWidth(text, font, letterSpacing)
+  );
 };
 
-export const getTextWidth = (text: string, font: FontString) => {
+export const getTextWidth = (
+  text: string,
+  font: FontString,
+  letterSpacing = 0,
+) => {
   const lines = splitIntoLines(text);
   let width = 0;
   lines.forEach((line) => {
-    width = Math.max(width, getLineWidth(line, font));
+    width = Math.max(width, getLineWidth(line, font, letterSpacing));
   });
 
   return width;
@@ -176,7 +231,7 @@ export const getTextHeight = (
 export const charWidth = (() => {
   const cachedCharWidth: { [key: FontString]: Array<number> } = {};
 
-  const calculate = (char: string, font: FontString) => {
+  const calculate = (char: string, font: FontString, letterSpacing = 0) => {
     const unicode = char.charCodeAt(0);
     if (!cachedCharWidth[font]) {
       cachedCharWidth[font] = [];
@@ -186,7 +241,11 @@ export const charWidth = (() => {
       cachedCharWidth[font][unicode] = width;
     }
 
-    return cachedCharWidth[font][unicode];
+    // la caché guarda el ancho sin aire: el aire no depende de la letra
+    return (
+      cachedCharWidth[font][unicode] +
+      getLetterSpacingWidth(char, font, letterSpacing)
+    );
   };
 
   const getCache = (font: FontString) => {

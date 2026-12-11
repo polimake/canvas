@@ -1,6 +1,6 @@
 import { isTextElement } from "../element";
 import { newElementWith } from "../element/mutateElement";
-import { measureText } from "../element/textMeasurements";
+import { getLetterSpacing, measureText } from "../element/textMeasurements";
 import { getSelectedElements } from "../scene";
 import { CaptureUpdateAction } from "../store";
 import type { AppClassProperties } from "../types";
@@ -31,6 +31,7 @@ export const actionTextAutoResize = register({
             element.originalText,
             getFontString(element),
             element.lineHeight,
+            getLetterSpacing(element),
           );
 
           return newElementWith(element, {

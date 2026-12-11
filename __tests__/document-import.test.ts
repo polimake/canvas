@@ -8,7 +8,7 @@ import { indexDocument, indexScene, indexPsd, searchDocument } from '../src/inde
 const relationships = (entries: string) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${entries}</Relationships>`;
 const rel = (id: string, type: string, target: string, external = false) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"${external ? ' TargetMode="External"' : ''}/>`;
 const geometry = '<a:xfrm><a:off x="95250" y="190500"/><a:ext cx="1905000" cy="952500"/></a:xfrm>';
-const textShape = `<p:sp><p:nvSpPr><p:cNvPr id="1" name="Heading"/></p:nvSpPr><p:spPr>${geometry}<a:prstGeom prst="rect"/></p:spPr><p:txBody><a:p><a:r><a:rPr sz="2400"><a:latin typeface="Arial"/></a:rPr><a:t>Café &amp; té</a:t></a:r><a:br/><a:r><a:t>segunda línea</a:t></a:r></a:p></p:txBody></p:sp>`;
+const textShape = `<p:sp><p:nvSpPr><p:cNvPr id="1" name="Heading"/></p:nvSpPr><p:spPr>${geometry}<a:prstGeom prst="rect"/></p:spPr><p:txBody><a:p><a:r><a:rPr sz="2400"><a:latin typeface="Arial"/></a:rPr><a:t>Café &amp; té</a:t></a:r><a:br/><a:r><a:rPr sz="2400"><a:latin typeface="Arial"/></a:rPr><a:t>segunda línea</a:t></a:r></a:p></p:txBody></p:sp>`;
 const picture = `<p:pic><p:nvPicPr><p:cNvPr id="2" name="Photo"/></p:nvPicPr><p:blipFill><a:blip r:embed="image"/></p:blipFill><p:spPr>${geometry}</p:spPr></p:pic>`;
 const slide = (objects: string) => `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:cSld><p:spTree>${objects}</p:spTree></p:cSld></p:sld>`;
 function pptx(overrides: Record<string, string | Uint8Array> = {}) {
@@ -46,6 +46,15 @@ describe('PPTX reader', () => {
     expect(doc.pages[1].elements[0].text).toContain('Final');
     expect(doc.assets[0]).toMatchObject({ mimeType: 'image/png', bytes: new Uint8Array([137, 80, 78, 71]) });
     expect(doc.warnings.some(w => w.code === 'text-layout')).toBe(true);
+  });
+
+  it('una diapositiva sin nombre se llama como una página nueva del lienzo, en su idioma', () => {
+    // Sin nombre de quien llama, el de serie del editor (el que se renumera).
+    expect(parsePptx(pptx()).pages.map(p => p.name)).toEqual(['Página 1', 'Página 2']);
+    expect(parsePptx(pptx(), { pageName: (n) => `Page ${n}` }).pages.map(p => p.name)).toEqual(['Page 1', 'Page 2']);
+    // El nombre que trae PowerPoint se respeta.
+    const named = pptx({ 'ppt/slides/slide2.xml': slide(textShape).replace('<p:cSld>', '<p:cSld name="Portada">') });
+    expect(parsePptx(named, { pageName: (n) => `Page ${n}` }).pages[0].name).toBe('Portada');
   });
 
   it('transforms children of scaled and translated groups', () => {

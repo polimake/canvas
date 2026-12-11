@@ -1,0 +1,28 @@
+# Vulnerabilidades conocidas en lo que el lienzo instala en sus consumidores (`dependencies`,
+# no las de desarrollo). Falla desde gravedad moderada: se arregla subiendo la dependencia.
+name: auditoria
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "vendor/**"
+      - ".github/workflows/auditoria.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auditoria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: pnpm audit --prod --audit-level moderate

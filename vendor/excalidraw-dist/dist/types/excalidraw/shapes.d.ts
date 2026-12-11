@@ -81,5 +81,11 @@ export declare const mapIntervalToBezierT: <P extends GlobalPoint | LocalPoint>(
 export declare const aabbForElement: (element: Readonly<ExcalidrawElement>, offset?: [number, number, number, number]) => Bounds;
 export declare const pointInsideBounds: <P extends GlobalPoint | LocalPoint>(p: P, bounds: Bounds) => boolean;
 export declare const aabbsOverlapping: (a: Bounds, b: Bounds) => boolean;
+/**
+ * Polimake: el radio en px que pide el elemento (`roundness.value`), o null si
+ * lleva el de serie. Con él las esquinas son arcos de verdad, y con uno mayor
+ * que medio lado sale una píldora, como en el motor de diseño del escritorio.
+ */
+export declare const getRequestedCornerRadius: (element: ExcalidrawElement) => number | null;
 export declare const getCornerRadius: (x: number, element: ExcalidrawElement) => number;
 export declare const isPathALoop: (points: ExcalidrawLinearElement["points"], zoomValue?: Zoom["value"]) => boolean;

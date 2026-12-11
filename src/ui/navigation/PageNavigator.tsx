@@ -19,6 +19,7 @@ import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { displayPageName } from '../../core/pageNames';
 import { DragPreview, type DragGrab } from '../overlays/DragPreview';
 import { startPointerDrag } from '../shared/pointerDrag';
+import { isComposing } from '../shared/composing';
 
 export interface PageNavigatorProps {
   api: ExcalidrawImperativeAPI;
@@ -40,6 +41,11 @@ export interface PageNavigatorProps {
   thumbnails?: boolean;
   /** Mapa de ficheros hidratado para poder rasterizar imágenes remotas. */
   thumbnailFiles?: FilesMap;
+  /**
+   * Sin `thumbnailFiles`, cómo pedir el mapa hidratado cuando una página lleva
+   * fotos por URL (el `hydrateFiles` del host). Ver `usePageThumbnails`.
+   */
+  hydrateThumbnailFiles?: () => Promise<FilesMap>;
   /** Tamaño de respaldo para "Añadir página" cuando no hay ninguna de la que heredar. */
   pageSize?: PageSize;
   /** Textos, inyectados por el host (ver labels.ts). */
@@ -77,14 +83,12 @@ export function PageNavigator({
   labels: labelsProp,
   thumbnails = false,
   thumbnailFiles,
+  hydrateThumbnailFiles,
   pageSize,
 }: PageNavigatorProps) {
-  // La tira va SIN tarjeta, directamente sobre la mesa (25/11), y la mesa es
-  // clara en los dos temas (con páginas la escena se monta en claro): números,
-  // «Añadir» y miniaturas van en claro aunque el editor esté en oscuro, como el
-  // rótulo de la página. `theme` se acepta por compatibilidad y no cambia nada.
-  void theme;
-  const c = palette.light;
+  // La tira va SIN tarjeta, directamente sobre la mesa, que sigue el tema del
+  // editor (`mesaDelTema`): sus números y «Añadir», también.
+  const c = palette[theme];
   const L = mergeLabels(labelsProp);
   // El nombre de una página sin nombre se enseña en el chip: sale del host. Por
   // referencia, para que la suscripción de abajo no dependa de las etiquetas.
@@ -120,7 +124,11 @@ export function PageNavigator({
   /** Se ha intentado crear una página y ha fallado (ver `createPage`). */
   const [addFailed, setAddFailed] = useState(false);
   const chipRefs = useRef(new Map<string, HTMLDivElement>());
-  const pageThumbs = usePageThumbnails(api, { enabled: thumbnails, files: thumbnailFiles });
+  const pageThumbs = usePageThumbnails(api, {
+    enabled: thumbnails,
+    files: thumbnailFiles,
+    hydrate: hydrateThumbnailFiles,
+  });
   const lastElementsRef = useRef<unknown>(null);
 
   // Keep the strip in sync with the scene. onChange fires on every commit
@@ -451,7 +459,7 @@ export function PageNavigator({
                 background: c.hover,
                 overflow: 'hidden',
                 flexShrink: 0,
-                boxShadow: THUMB_SHADOW.light,
+                boxShadow: THUMB_SHADOW[theme],
               }}
             >
               {thumb ? (
@@ -494,7 +502,7 @@ export function PageNavigator({
                 onChange={(e) => setRenaming({ id: page.id, value: e.target.value })}
                 onKeyDown={(e) => {
                   e.stopPropagation();
-                  if (e.key === 'Enter') commitRename();
+                  if (e.key === 'Enter' && !isComposing(e)) commitRename();
                   if (e.key === 'Escape') setRenaming(null);
                 }}
                 onBlur={commitRename}
@@ -666,7 +674,7 @@ export function PageNavigator({
                   borderRadius: 2,
                   background: c.hover,
                   overflow: 'hidden',
-                  boxShadow: THUMB_SHADOW.light,
+                  boxShadow: THUMB_SHADOW[theme],
                 }}
               >
                 {thumb ? (

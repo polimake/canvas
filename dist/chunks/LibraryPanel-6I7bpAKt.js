@@ -5,6 +5,7 @@ import { CaptureUpdateAction, newElementWith, convertToExcalidrawElements, resto
 import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CsrYYM5a.js";
 import { cloneSceneElements } from "../components.js";
 import { P as PAGE_GAP } from "./layout-L5bQ5REv.js";
+import { r as resolvePageNames, a as renumberedPageName, d as displayPageName, i as isDefaultPageName } from "./pageNames-DzdqiWIO.js";
 import { fontFormatHint, buildFontFaceCss, fontFamilyAlias, fontFamilyCss, customFontFamilyId, normalizeFontSrc, dedupeFontFaces } from "../fonts.js";
 import { createPortal, flushSync } from "react-dom";
 const CAPTURE = {
@@ -141,6 +142,13 @@ function sendMemberToBack(api, elementId, pageId) {
   const currentBottomFirst = api.getSceneElements().filter((e) => e.frameId === pageId).map((e) => e.id);
   const ordered = [elementId, ...currentBottomFirst.filter((id) => id !== elementId)];
   return reorderPageMembers(api, pageId, ordered);
+}
+const MESA = { light: "#efece6", dark: "#1c1a17" };
+function mesaDelTema(theme) {
+  return theme === "dark" ? MESA.dark : MESA.light;
+}
+function mesaGuardada(color2) {
+  return color2 === MESA.dark ? MESA.light : color2;
 }
 function buildPageBackground(pageId, bounds, color2) {
   const skeleton = [
@@ -291,32 +299,6 @@ function setPageBackgroundColor(api, pageId, color2, opts = {}) {
   const reordered = id ? reorderMembersInArray(appended, pageId, [id]) : appended;
   commitElements(api, reordered, capture);
   return id;
-}
-const DEFAULT_PAGE_NAMES = {
-  defaultName: (n) => `Página ${n}`,
-  untitled: "Página",
-  copyName: (name) => `${name} (copia)`
-};
-function resolvePageNames(names) {
-  return {
-    defaultName: (names == null ? void 0 : names.defaultName) ?? DEFAULT_PAGE_NAMES.defaultName,
-    untitled: (names == null ? void 0 : names.untitled) || DEFAULT_PAGE_NAMES.untitled,
-    copyName: (names == null ? void 0 : names.copyName) ?? DEFAULT_PAGE_NAMES.copyName
-  };
-}
-const DEFAULT_NAME_RE = /^(Página|Page) (\d+)$/;
-function isDefaultPageName(name) {
-  return DEFAULT_NAME_RE.test(name ?? "");
-}
-function displayPageName(name, names) {
-  const resolved = resolvePageNames(names);
-  const match = DEFAULT_NAME_RE.exec(name ?? "");
-  if (match) return resolved.defaultName(Number(match[2]));
-  return name || resolved.untitled;
-}
-function renumberedPageName(name, n) {
-  const match = DEFAULT_NAME_RE.exec(name ?? "");
-  return match ? `${match[1]} ${n}` : null;
 }
 const DEFAULT_PAGE_SIZE = { width: 1080, height: 1350 };
 const PAGE_SIZE_PRESETS = [
@@ -805,7 +787,8 @@ function exportAppState(api, opts) {
   return {
     exportBackground: (opts == null ? void 0 : opts.background) ?? true,
     exportWithDarkMode: (opts == null ? void 0 : opts.darkMode) ?? false,
-    viewBackgroundColor: api.getAppState().viewBackgroundColor
+    // La mesa oscura es de la vista: lo exportado lleva la clara.
+    viewBackgroundColor: mesaGuardada(api.getAppState().viewBackgroundColor)
   };
 }
 function exportScenePng(api, opts) {
@@ -866,7 +849,9 @@ async function exportStoredSceneSvg(scene, opts) {
   const restored = restoreScene(scene);
   const elements = restored.elements ?? [];
   const pages = elements.filter((e) => e.type === "frame").slice().sort((a, b) => a.x - b.x);
-  const viewBackgroundColor = (_a = scene.appState) == null ? void 0 : _a.viewBackgroundColor;
+  const viewBackgroundColor = mesaGuardada(
+    (_a = scene.appState) == null ? void 0 : _a.viewBackgroundColor
+  );
   return sinRuidoDeFuentes(
     () => exportToSvg({
       elements,
@@ -885,7 +870,9 @@ async function exportStoredScenePng(scene, opts) {
   const restored = restoreScene(scene);
   const elements = restored.elements ?? [];
   const pages = elements.filter((e) => e.type === "frame").slice().sort((a, b) => a.x - b.x);
-  const viewBackgroundColor = (_a = scene.appState) == null ? void 0 : _a.viewBackgroundColor;
+  const viewBackgroundColor = mesaGuardada(
+    (_a = scene.appState) == null ? void 0 : _a.viewBackgroundColor
+  );
   return sinRuidoDeFuentes(
     () => exportToBlob({
       elements,
@@ -967,8 +954,28 @@ async function exportScenePdf(api, opts) {
 }
 const THUMB_WIDTH = 64;
 const DEBOUNCE_MS = 600;
+function pageElements(api, pageId) {
+  return api.getSceneElements().filter((e) => e.id === pageId || e.frameId === pageId);
+}
+function fileOf(api, el) {
+  var _a;
+  const { type, fileId } = el;
+  if (type !== "image" || !fileId) return void 0;
+  return (_a = api.getFiles()) == null ? void 0 : _a[fileId];
+}
 function pageFingerprint(api, pageId) {
-  return api.getSceneElements().filter((e) => e.id === pageId || e.frameId === pageId).map((e) => `${e.id}:${e.version}`).join(",");
+  return pageElements(api, pageId).map((e) => {
+    const { type, fileId } = e;
+    const pending = type === "image" && fileId && !fileOf(api, e) ? "?" : "";
+    return `${e.id}:${e.version}${pending}`;
+  }).join(",");
+}
+function pageNeedsHydration(api, pageId) {
+  return pageElements(api, pageId).some((e) => {
+    var _a;
+    const url2 = (_a = fileOf(api, e)) == null ? void 0 : _a.dataURL;
+    return typeof url2 === "string" && !url2.startsWith("data:") && !url2.startsWith("blob:");
+  });
 }
 function usePageThumbnails(api, opts) {
   const [thumbs, setThumbs] = useState({});
@@ -980,20 +987,35 @@ function usePageThumbnails(api, opts) {
   const filesToken = files ? Object.keys(files).sort().join(",") : "";
   const filesRef = useRef(files);
   filesRef.current = files;
+  const hydrateRef = useRef(opts == null ? void 0 : opts.hydrate);
+  hydrateRef.current = opts == null ? void 0 : opts.hydrate;
   useEffect(() => {
     if (!api || !enabled) return;
     let cancelled = false;
     let lastSceneVersion = -1;
+    let lastFilesCount = -1;
     let running = false;
     const tick = async () => {
       if (running || document.visibilityState === "hidden") return;
       const all = api.getSceneElements();
       let sceneVersion = all.length;
       for (const el of all) sceneVersion += el.version;
-      if (sceneVersion === lastSceneVersion) return;
+      const filesCount = Object.keys(api.getFiles() ?? {}).length;
+      if (sceneVersion === lastSceneVersion && filesCount === lastFilesCount) return;
       running = true;
       let changed = false;
-      const files2 = filesRef.current;
+      const hostFiles = filesRef.current;
+      let hydrated = null;
+      const filesFor = (pageId) => {
+        if (hostFiles) return Promise.resolve(hostFiles);
+        const hydrate = hydrateRef.current;
+        if (!hydrate || !pageNeedsHydration(api, pageId)) return Promise.resolve(void 0);
+        hydrated ?? (hydrated = hydrate().catch((err) => {
+          console.warn("[canvas2] no se pudieron hidratar las fotos de las miniaturas", err);
+          return void 0;
+        }));
+        return hydrated;
+      };
       const pages = listPages(api);
       const live = new Set(pages.map((p) => p.id));
       for (const id2 of Object.keys(urlsRef.current)) {
@@ -1007,7 +1029,10 @@ function usePageThumbnails(api, opts) {
       for (const page of pages) {
         const stamp = `${pageFingerprint(api, page.id)}|${filesToken}`;
         if (stampsRef.current[page.id] === stamp) continue;
+        let files2;
         try {
+          files2 = await filesFor(page.id);
+          if (cancelled) return;
           const blob = await exportScenePng(api, {
             pageId: page.id,
             maxWidthOrHeight: width,
@@ -1032,6 +1057,7 @@ function usePageThumbnails(api, opts) {
       running = false;
       if (cancelled) return;
       lastSceneVersion = sceneVersion;
+      lastFilesCount = filesCount;
       if (changed) setThumbs({ ...urlsRef.current });
     };
     void tick();
@@ -1920,12 +1946,16 @@ function startPointerDrag(e, handlers) {
   window.addEventListener("pointercancel", cancel, true);
   window.addEventListener("keydown", key, true);
 }
+function isComposing(e) {
+  return e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
+}
 function pagesSignature(pages) {
   return pages.map((p) => `${p.id}:${p.name}:${p.width}x${p.height}:${p.locked ? 1 : 0}`).join("|");
 }
 const THUMB_W = 38;
 const THUMB_SHADOW = {
-  light: "0 1px 3px rgba(17,17,17,0.14), 0 0 1px rgba(17,17,17,0.10)"
+  light: "0 1px 3px rgba(17,17,17,0.14), 0 0 1px rgba(17,17,17,0.10)",
+  dark: "0 1px 3px rgba(0,0,0,0.5), 0 0 1px rgba(0,0,0,0.4)"
 };
 function PageNavigator({
   api,
@@ -1937,9 +1967,10 @@ function PageNavigator({
   labels: labelsProp,
   thumbnails = false,
   thumbnailFiles,
+  hydrateThumbnailFiles,
   pageSize
 }) {
-  const c = palette.light;
+  const c = palette[theme];
   const L = mergeLabels(labelsProp);
   const pageNames = useRef(L.pages);
   pageNames.current = L.pages;
@@ -1959,7 +1990,11 @@ function PageNavigator({
   const [grab, setGrab] = useState(null);
   const [addFailed, setAddFailed] = useState(false);
   const chipRefs = useRef(/* @__PURE__ */ new Map());
-  const pageThumbs = usePageThumbnails(api, { enabled: thumbnails, files: thumbnailFiles });
+  const pageThumbs = usePageThumbnails(api, {
+    enabled: thumbnails,
+    files: thumbnailFiles,
+    hydrate: hydrateThumbnailFiles
+  });
   const lastElementsRef = useRef(null);
   useEffect(() => {
     const refresh = () => {
@@ -2253,7 +2288,7 @@ function PageNavigator({
                               background: c.hover,
                               overflow: "hidden",
                               flexShrink: 0,
-                              boxShadow: THUMB_SHADOW.light
+                              boxShadow: THUMB_SHADOW[theme]
                             },
                             children: [
                               thumb ? (
@@ -2300,7 +2335,7 @@ function PageNavigator({
                             onChange: (e) => setRenaming({ id: page.id, value: e.target.value }),
                             onKeyDown: (e) => {
                               e.stopPropagation();
-                              if (e.key === "Enter") commitRename();
+                              if (e.key === "Enter" && !isComposing(e)) commitRename();
                               if (e.key === "Escape") setRenaming(null);
                             },
                             onBlur: commitRename,
@@ -2453,7 +2488,7 @@ function PageNavigator({
                       borderRadius: 2,
                       background: c.hover,
                       overflow: "hidden",
-                      boxShadow: THUMB_SHADOW.light
+                      boxShadow: THUMB_SHADOW[theme]
                     },
                     children: thumb ? /* @__PURE__ */ jsx(
                       "img",
@@ -3426,22 +3461,35 @@ async function officeFiles(source) {
 function safeFilename(name, fallback) {
   return (name || fallback).replace(/[\\/:*?"<>|]+/g, "-").trim() || fallback;
 }
+function exportBaseName(page, pageCount, ctx) {
+  var _a, _b;
+  const title = (_a = ctx.title) == null ? void 0 : _a.trim();
+  const pageName = (_b = page == null ? void 0 : page.name) == null ? void 0 : _b.trim();
+  if (!title) return safeFilename(pageName, ctx.fallbackName);
+  if (!pageName || pageCount < 2 && isDefaultPageName(pageName)) return safeFilename(title, ctx.fallbackName);
+  return safeFilename(`${title} - ${pageName}`, ctx.fallbackName);
+}
 async function runCanvasExport(api, kind, ctx) {
-  var _a, _b, _c;
+  var _a, _b, _c, _d;
+  const saved = [];
+  const save = (blob, name) => {
+    downloadBlob(blob, name);
+    saved.push(name);
+  };
   const pages = listPages(api, ctx.pageNames);
   const activePage = pages.find((p) => p.id === ctx.activePageId) ?? null;
-  const base = safeFilename(activePage == null ? void 0 : activePage.name, ctx.fallbackName);
+  const base = exportBaseName(activePage, pages.length, ctx);
   const office = kind === "pptx" || kind === "potx";
   const files = ctx.hydrateFiles ? await ctx.hydrateFiles(kind === "svg" || office ? { output: "dataurl" } : void 0) : void 0;
   const elements = files ? await elementosParaExportar(api.getSceneElements(), files) : void 0;
   const pageId = ctx.activePageId ?? void 0;
   if (kind === "png") {
-    downloadBlob(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
+    save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
   } else if (kind === "png-all") {
     for (const page of pages) {
-      downloadBlob(
+      save(
         await exportScenePng(api, { pageId: page.id, files, elements }),
-        `${safeFilename(page.name, ctx.fallbackName)}.png`
+        `${exportBaseName(page, pages.length, ctx)}.png`
       );
     }
   } else if (kind === "svg") {
@@ -3456,20 +3504,21 @@ async function runCanvasExport(api, kind, ctx) {
       fontFetcher: (url2) => fetch(url2).then((r) => r.blob())
     });
     const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
-    downloadBlob(blob, `${base}.svg`);
+    save(blob, `${base}.svg`);
   } else if (office) {
     const sceneFiles = await officeFiles(files ?? api.getFiles());
     const doc = sceneToDocument(elements ?? api.getSceneElements(), sceneFiles, { fontName: fontFamilyName });
     const title = ((_a = ctx.title) == null ? void 0 : _a.trim()) || ((_b = pages[0]) == null ? void 0 : _b.name) || ctx.fallbackName;
     const out = documentToPptx(doc, { template: kind === "potx", title, lang: ctx.lang });
     if (out.warnings.length) console.info("[canvas2] PowerPoint: avisos", out.warnings);
-    downloadBlob(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
+    save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
   } else {
-    downloadBlob(
+    save(
       await exportScenePdf(api, { files, elements }),
-      `${safeFilename((_c = pages[0]) == null ? void 0 : _c.name, ctx.fallbackName)}.pdf`
+      `${safeFilename(((_c = ctx.title) == null ? void 0 : _c.trim()) || ((_d = pages[0]) == null ? void 0 : _d.name), ctx.fallbackName)}.pdf`
     );
   }
+  return saved;
 }
 const CANVAS_WORKSPACES = ["excalidraw", "design", "advanced", "slides"];
 function CanvasMenu({
@@ -3483,6 +3532,8 @@ function CanvasMenu({
   fontFaces,
   onSaveComponent,
   themeChoice,
+  title,
+  onExported,
   labels: labelsProp,
   lang
 }) {
@@ -3534,14 +3585,16 @@ function CanvasMenu({
     setExporting(true);
     setExportError(false);
     try {
-      await runCanvasExport(api, kind, {
+      const files = await runCanvasExport(api, kind, {
         activePageId,
         hydrateFiles,
         fontFaces,
         fallbackName: L.menu.exportName,
         pageNames: pageNames.current,
+        title,
         lang
       });
+      onExported == null ? void 0 : onExported(files);
     } catch (err) {
       console.error("[canvas2] export failed", err);
       setExportError(true);
@@ -3626,7 +3679,7 @@ function PageActions({
   labels: labelsProp
 }) {
   const L = mergeLabels(labelsProp);
-  const c = palette.light;
+  const c = palette[theme];
   const [placed, setPlaced] = useState([]);
   const [armedDelete, setArmedDelete] = useState(false);
   const [renaming, setRenaming] = useState(null);
@@ -5210,7 +5263,7 @@ function LayersPanel({
                   value: renamingPage,
                   onChange: (e) => setRenamingPage(e.target.value),
                   onKeyDown: (e) => {
-                    if (e.key === "Enter") {
+                    if (e.key === "Enter" && !isComposing(e)) {
                       if (renamingPage.trim()) renamePage(api, activePageId, renamingPage.trim());
                       setRenamingPage(null);
                     }
@@ -7195,6 +7248,50 @@ function forwardWheel(root, e) {
   const View = ((_a = target.ownerDocument.defaultView) == null ? void 0 : _a.WheelEvent) ?? WheelEvent;
   target.dispatchEvent(new View("wheel", e));
 }
+const SECOND_PASS_MS = 400;
+function useRepaintImagesOnLoad(api) {
+  useEffect(() => {
+    const seen = /* @__PURE__ */ new Set();
+    const timers = /* @__PURE__ */ new Set();
+    let alive = true;
+    const repaint = (fileId) => {
+      if (!alive) return;
+      const elements = api.getSceneElements();
+      if (!elements.some((el) => el.type === "image" && el.fileId === fileId && !el.isDeleted)) return;
+      commitElements(
+        api,
+        // `force`: sin cambios, `newElementWith` devuelve el mismo elemento y no sube la versión.
+        elements.map((el) => el.type === "image" && el.fileId === fileId ? newElementWith(el, {}, true) : el),
+        "never"
+      );
+    };
+    const check = () => {
+      const files = api.getFiles();
+      for (const [fileId, file] of Object.entries(files)) {
+        if (seen.has(fileId) || !(file == null ? void 0 : file.dataURL)) continue;
+        seen.add(fileId);
+        const image = new Image();
+        image.src = file.dataURL;
+        image.decode().then(() => {
+          repaint(fileId);
+          const later = setTimeout(() => {
+            timers.delete(later);
+            repaint(fileId);
+          }, SECOND_PASS_MS);
+          timers.add(later);
+        }).catch(() => {
+        });
+      }
+    };
+    check();
+    const off = api.onChange(check);
+    return () => {
+      alive = false;
+      off();
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [api]);
+}
 const CONTROL_KEYS = /* @__PURE__ */ new Set([
   "Enter",
   " ",
@@ -7408,11 +7505,13 @@ function SlidesWorkspace(props) {
     workspaces,
     onSaveComponent,
     host,
-    lang
+    lang,
+    mesa
   } = props;
   const L = labels.slides;
   const deck = useDeck(api, labels.pages);
-  const thumbs = usePageThumbnails(api, { files: thumbnailFiles, width: 336 });
+  const thumbs = usePageThumbnails(api, { files: thumbnailFiles, width: 336, hydrate: hydrateFiles });
+  useRepaintImagesOnLoad(api);
   const [transitionOpen, setTransitionOpen] = useState(false);
   const hostPanel = props.openPanel ?? null;
   useEffect(() => {
@@ -7548,11 +7647,12 @@ function SlidesWorkspace(props) {
     });
   };
   const doExport = async (kind) => {
+    var _a;
     if (busy.current) return;
     busy.current = true;
     say(labels.menu.exporting);
     try {
-      await runCanvasExport(api, kind, {
+      const files = await runCanvasExport(api, kind, {
         activePageId,
         hydrateFiles,
         fontFaces,
@@ -7562,6 +7662,7 @@ function SlidesWorkspace(props) {
         lang
       });
       say(null);
+      (_a = props.onExported) == null ? void 0 : _a.call(props, files);
     } catch (err) {
       console.error("[canvas2] export failed", err);
       say(labels.menu.exportFailed, 4e3);
@@ -7845,7 +7946,7 @@ function SlidesWorkspace(props) {
         ["--slides-left"]: `${leftW}px`,
         ["--slides-right"]: `${rightW}px`,
         // La máscara y la cuadrícula, del color de la mesa que pinta el lienzo.
-        ["--slides-stage"]: api.getAppState().viewBackgroundColor
+        ["--slides-stage"]: mesa ?? api.getAppState().viewBackgroundColor
       },
       children: [
         view === "slide" && /* @__PURE__ */ jsx(
@@ -8876,6 +8977,21 @@ const MEDIA_DROP_TYPE = "application/x-canvas2-media";
 function isOverCanvas(target) {
   return target instanceof Element && Boolean(target.closest(".excalidraw"));
 }
+function firstPageWidth(scene) {
+  var _a;
+  const page = (_a = scene == null ? void 0 : scene.elements) == null ? void 0 : _a.find((e) => e.type === "frame" && !e.isDeleted);
+  return (page == null ? void 0 : page.width) ?? null;
+}
+function textDefaults(pageWidth) {
+  return {
+    // 2 = la recta de Excalidraw, la misma que pone el panel Texto: la de serie
+    // es la dibujada a mano. La de la marca, si hay, va después y gana.
+    currentItemFontFamily: 2,
+    // Los 20 px de serie no se leen en una página de 1080. El cuerpo del
+    // «Subtítulo» del panel Texto, a la escala de la página.
+    currentItemFontSize: Math.max(16, Math.round(40 * pageWidth / 1080))
+  };
+}
 function brandDefaults(brand) {
   if (!brand) return {};
   const defaults = {};
@@ -8942,6 +9058,8 @@ function Canvas2Editor({
   pageThumbnailFiles,
   brandKit,
   hydrateFiles,
+  hydrateThumbnails,
+  onExported,
   dockedSidebarBreakpoint = 820,
   library,
   componentsPanel,
@@ -9018,6 +9136,14 @@ ${css}` : css;
   }, [fuentes]);
   const apiRef = useRef(null);
   const [api, setApi] = useState(null);
+  useEffect(() => {
+    if (!api || !pages) return;
+    const ahora = api.getAppState().viewBackgroundColor;
+    const quiere = mesaDelTema(theme);
+    if (ahora !== quiere && mesaGuardada(ahora) === mesaDelTema("light")) {
+      api.updateScene({ appState: { viewBackgroundColor: quiere } });
+    }
+  }, [api, pages, theme]);
   const rootRef = useRef(null);
   const narrow = useIsNarrow(rootRef);
   const slidesActive = workspace === "slides" && Boolean(pages) && !narrow;
@@ -9074,10 +9200,11 @@ ${css}` : css;
         // la letra del Studio, doble clic para renombrar): el de Excalidraw iba
         // en Helvetica gris y con los botones encima.
         frameRendering: { enabled: true, clip: true, name: !viewMode && !pages, outline: false },
+        ...pages ? textDefaults(firstPageWidth(base) ?? (pageSize == null ? void 0 : pageSize.width) ?? 1080) : {},
         ...brandDefaults(brand),
         ...(base == null ? void 0 : base.appState) ?? {},
         // La mesa: papel cálido (el escenario del Studio), no el gris acero de antes.
-        ...pages ? { viewBackgroundColor: "#efece6" } : {}
+        ...pages ? { viewBackgroundColor: mesaDelTema(theme) } : {}
       }
     };
   });
@@ -9148,6 +9275,46 @@ ${css}` : css;
     if (slidesActiveRef.current) return;
     goToPage(live, openingPageId);
   }, [openingPageId]);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!api || !pages || !root || typeof ResizeObserver === "undefined") return;
+    let width = root.clientWidth;
+    let fitted = null;
+    let timer = null;
+    const fits = (viewWidth) => {
+      const page = api.getSceneElements().find((e) => e.id === activePageIdRef.current);
+      if (!page) return false;
+      const { scrollX, zoom } = api.getAppState();
+      const left = (page.x + scrollX) * zoom.value;
+      return left >= 0 && left + page.width * zoom.value <= viewWidth;
+    };
+    const observer = new ResizeObserver(() => {
+      const next = root.clientWidth;
+      const delta = next - width;
+      if (!delta || !next || !width || slidesActiveRef.current) {
+        if (next) width = next;
+        return;
+      }
+      fitted ?? (fitted = fits(width));
+      width = next;
+      const { scrollX, zoom } = api.getAppState();
+      api.updateScene({
+        appState: { scrollX: scrollX + delta / 2 / zoom.value },
+        captureUpdate: CaptureUpdateAction.NEVER
+      });
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const was = fitted;
+        fitted = null;
+        if (was && !fits(root.clientWidth) && activePageIdRef.current) goToPage(api, activePageIdRef.current);
+      }, 150);
+    });
+    observer.observe(root);
+    return () => {
+      observer.disconnect();
+      if (timer) clearTimeout(timer);
+    };
+  }, [api, pages]);
   useEffect(() => {
     if (api) installCanvaGestures(api);
   }, [api]);
@@ -9422,7 +9589,7 @@ ${css}` : css;
                     }
                   }
                   if (!onSceneChange) return;
-                  const bg = appState.viewBackgroundColor;
+                  const bg = mesaGuardada(appState.viewBackgroundColor);
                   const gate = sceneChange(lastEmittedRef.current, elements, bg);
                   if (!gate) return;
                   lastEmittedRef.current = gate;
@@ -9453,7 +9620,9 @@ ${css}` : css;
                     onSaveComponent,
                     themeChoice,
                     labels: L,
-                    lang: langCode
+                    lang: langCode,
+                    title: slidesHost == null ? void 0 : slidesHost.title,
+                    onExported
                   }
                 )
               }
@@ -9505,6 +9674,7 @@ ${css}` : css;
                 pageSize,
                 thumbnails: pageThumbnails,
                 thumbnailFiles: pageThumbnailFiles,
+                hydrateThumbnailFiles: hydrateThumbnails ?? hydrateFiles,
                 labels: L
               }
             ),
@@ -9559,8 +9729,10 @@ ${css}` : css;
                 workspace,
                 onWorkspaceChange: changeWorkspace,
                 workspaces: CANVAS_WORKSPACES,
+                mesa: mesaDelTema(theme),
                 onSaveComponent,
                 host: slidesHost,
+                onExported,
                 lang: langCode,
                 openPanel,
                 onOpenPanelChange: setOpenPanel
@@ -9702,88 +9874,89 @@ function LibraryPanel({
   );
 }
 export {
-  extendToPage as $,
-  captureThumbnail as A,
+  exportStoredSceneSvg as $,
+  adoptStrayFramesInArray as A,
   BrandGallery as B,
   Canvas2 as C,
   DEFAULT_LABELS as D,
   EN_LABELS as E,
-  cascadePoints as F,
-  clusterLooseElements as G,
-  contrastTextColor as H,
+  alignToPage as F,
+  captureThumbnail as G,
+  cascadePoints as H,
   ImageLoadError as I,
-  convertToPages as J,
-  createBlankScene as K,
+  clusterLooseElements as J,
+  contrastTextColor as K,
   LayersPanel as L,
   ModeSwitch as M,
-  dataUrlToBlob as N,
-  deletePage as O,
+  convertToPages as N,
+  createBlankScene as O,
   PANEL_FONT as P,
-  displayPageName as Q,
-  downloadBlob as R,
-  duplicatePage as S,
+  dataUrlToBlob as Q,
+  deletePage as R,
+  downloadBlob as S,
   TEXT_PRESETS as T,
-  ensurePagePapers as U,
+  duplicatePage as U,
   VideoFramePicker as V,
-  exportScenePdf as W,
-  exportScenePng as X,
-  exportSceneSvg as Y,
-  exportStoredScenePng as Z,
-  exportStoredSceneSvg as _,
+  ensurePagePapers as W,
+  exportScenePdf as X,
+  exportScenePng as Y,
+  exportSceneSvg as Z,
+  exportStoredScenePng as _,
   Canvas2Editor as a,
-  externalizeInlineImages as a0,
-  findInlineImageIds as a1,
-  fitAllPages as a2,
-  fitPagePapersInArray as a3,
-  focusLayer as a4,
-  fontFamilyId as a5,
-  getPageBackground as a6,
-  getPageNotes as a7,
-  getPageSize as a8,
-  getPageTransition as a9,
-  reorderPageMembers as aA,
-  replaceImageFromUrl as aB,
-  resizePage as aC,
-  resolveBrandKit as aD,
-  resolveInsertPageId as aE,
-  restoreScene as aF,
-  sendMemberToBack as aG,
-  serializeScene as aH,
-  setAsBackground as aI,
-  setPageBackgroundColor as aJ,
-  setPageLocked as aK,
-  setPageNotes as aL,
-  setPageSkipped as aM,
-  setPageTransition as aN,
-  setVideoPoster as aO,
-  storedScenePageCount as aP,
-  usePageThumbnails as aQ,
-  getSelectedVideo as aa,
-  getVideoMeta as ab,
-  hasUploadsInFlight as ac,
-  hideNativeDragImage as ad,
-  imageAtScenePoint as ae,
-  insertImageFromBlob as af,
-  insertImageFromUrl as ag,
-  insertImageWithPreview as ah,
-  insertPagesIntoScene as ai,
-  insertTextPreset as aj,
-  insertVideo as ak,
-  isInlineDataUrl as al,
-  isPageLocked as am,
-  isPageSkipped as an,
-  isVideoElement as ao,
-  listPages as ap,
-  looseElements as aq,
-  movePage as ar,
-  movePageTo as as,
-  paginateSceneInArray as at,
-  parseScene as au,
-  patchElement as av,
-  registerCustomFont as aw,
-  registerCustomFonts as ax,
-  relayoutPages as ay,
-  renamePage as az,
+  extendToPage as a0,
+  externalizeInlineImages as a1,
+  findInlineImageIds as a2,
+  fitAllPages as a3,
+  fitPagePapersInArray as a4,
+  focusLayer as a5,
+  fontFamilyId as a6,
+  getPageBackground as a7,
+  getPageNotes as a8,
+  getPageSize as a9,
+  renamePage as aA,
+  reorderPageMembers as aB,
+  replaceImageFromUrl as aC,
+  resizePage as aD,
+  resolveBrandKit as aE,
+  resolveInsertPageId as aF,
+  restoreScene as aG,
+  sendMemberToBack as aH,
+  serializeScene as aI,
+  setAsBackground as aJ,
+  setPageBackgroundColor as aK,
+  setPageLocked as aL,
+  setPageNotes as aM,
+  setPageSkipped as aN,
+  setPageTransition as aO,
+  setVideoPoster as aP,
+  storedScenePageCount as aQ,
+  usePageThumbnails as aR,
+  getPageTransition as aa,
+  getSelectedVideo as ab,
+  getVideoMeta as ac,
+  hasUploadsInFlight as ad,
+  hideNativeDragImage as ae,
+  imageAtScenePoint as af,
+  insertImageFromBlob as ag,
+  insertImageFromUrl as ah,
+  insertImageWithPreview as ai,
+  insertPagesIntoScene as aj,
+  insertTextPreset as ak,
+  insertVideo as al,
+  isInlineDataUrl as am,
+  isPageLocked as an,
+  isPageSkipped as ao,
+  isVideoElement as ap,
+  listPages as aq,
+  looseElements as ar,
+  movePage as as,
+  movePageTo as at,
+  paginateSceneInArray as au,
+  parseScene as av,
+  patchElement as aw,
+  registerCustomFont as ax,
+  registerCustomFonts as ay,
+  relayoutPages as az,
   CanvasMenu as b,
   DesignPanel as c,
   DragPreview as d,
@@ -9792,22 +9965,22 @@ export {
   PageNavigator as g,
   pageElementsInOrder as h,
   buildPersistableFiles as i,
-  packPagesInArray as j,
-  commitElements as k,
+  mesaGuardada as j,
+  packPagesInArray as k,
   labelsFor as l,
   mergeLabels as m,
-  goToPage as n,
-  DEFAULT_PAGE_SIZE as o,
+  commitElements as n,
+  goToPage as o,
   palette as p,
-  EMPTY_BRAND as q,
+  DEFAULT_PAGE_SIZE as q,
   renumberPagesInArray as r,
-  MEDIA_DROP_TYPE as s,
-  PAGE_ALIGNMENTS as t,
-  PAGE_SIZE_PRESETS as u,
-  VIDEO_MARKER as v,
-  addPage as w,
-  adoptLooseIntoPage as x,
-  adoptStrayFramesInArray as y,
-  alignToPage as z
+  EMPTY_BRAND as s,
+  MEDIA_DROP_TYPE as t,
+  MESA as u,
+  PAGE_ALIGNMENTS as v,
+  PAGE_SIZE_PRESETS as w,
+  VIDEO_MARKER as x,
+  addPage as y,
+  adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-BzPgblje.js.map
+//# sourceMappingURL=LibraryPanel-6I7bpAKt.js.map

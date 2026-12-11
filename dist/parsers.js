@@ -2,6 +2,7 @@ import { readPsd } from "ag-psd";
 import { r as readBytes, D as DocumentImportError, e as estimateTextHeight } from "./chunks/model-Jk--sAmK.js";
 import { unzipSync, strFromU8 } from "fflate";
 import { XMLValidator, XMLParser } from "fast-xml-parser";
+import { D as DEFAULT_PAGE_NAMES } from "./chunks/pageNames-DzdqiWIO.js";
 function parsePsd(input, limits = {}) {
   const bytes = readBytes(input, limits);
   if (bytes.length < 26 || new TextDecoder().decode(bytes.subarray(0, 4)) !== "8BPS" || bytes[4] !== 0 || bytes[5] !== 1 && bytes[5] !== 2) {
@@ -274,6 +275,198 @@ function readColor(parent, theme, placeholder) {
   }
   return { hex: `#${rgb.map((v) => Math.round(clamp(v) * 255).toString(16).padStart(2, "0")).join("")}`, alpha };
 }
+const ADVANCES = [
+  278,
+  278,
+  355,
+  556,
+  556,
+  889,
+  667,
+  191,
+  333,
+  333,
+  389,
+  584,
+  278,
+  333,
+  278,
+  278,
+  556,
+  556,
+  556,
+  556,
+  556,
+  556,
+  556,
+  556,
+  556,
+  556,
+  278,
+  278,
+  584,
+  584,
+  584,
+  556,
+  1015,
+  667,
+  667,
+  722,
+  722,
+  667,
+  611,
+  778,
+  722,
+  278,
+  500,
+  667,
+  556,
+  833,
+  722,
+  778,
+  667,
+  778,
+  722,
+  667,
+  611,
+  722,
+  667,
+  944,
+  667,
+  667,
+  611,
+  278,
+  278,
+  278,
+  469,
+  556,
+  333,
+  556,
+  556,
+  500,
+  556,
+  556,
+  278,
+  556,
+  556,
+  222,
+  222,
+  500,
+  222,
+  833,
+  556,
+  556,
+  556,
+  556,
+  333,
+  500,
+  278,
+  556,
+  500,
+  722,
+  500,
+  500,
+  500,
+  334,
+  260,
+  334,
+  584
+];
+const BOLDER = 1.06;
+const isBold = (family) => /\b(bold|black|heavy)\b/i.test(family ?? "");
+let pen;
+function measureRun(text, fontSize, fontFamily) {
+  if (pen === void 0) {
+    try {
+      pen = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(1, 1).getContext("2d");
+    } catch {
+      pen = null;
+    }
+  }
+  if (pen) {
+    const name = (fontFamily ?? "Arial").replace(/["\\]/g, ""), base = name.replace(/( Bold)?( Italic)?$/, "") || name;
+    pen.font = `${/ Italic$/.test(name) ? "italic " : ""}${isBold(name) ? "bold " : ""}${fontSize}px "${base}", Arial, sans-serif`;
+    return pen.measureText(text).width;
+  }
+  let width = 0;
+  for (const letter of text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) width += ADVANCES[letter.charCodeAt(0) - 32] ?? (letter.charCodeAt(0) > 11903 ? 1e3 : 556);
+  return width / 1e3 * fontSize * (isBold(fontFamily) ? BOLDER : 1);
+}
+const sameStyle = (a, b) => a.fontSize === b.fontSize && a.fontFamily === b.fontFamily && a.color === b.color;
+function joinRuns(runs) {
+  const joined = [];
+  for (const run of runs) {
+    const last = joined[joined.length - 1];
+    if (last && (sameStyle(last, run) || !run.text.trim())) last.text += run.text;
+    else if (last && !last.text.trim()) joined[joined.length - 1] = { ...run, text: last.text + run.text };
+    else joined.push({ ...run });
+  }
+  return joined;
+}
+function layoutRuns(runs, options) {
+  const lines = [[]];
+  let pending = [], word = [];
+  const widthOf = (pieces2) => pieces2.reduce((sum, piece) => sum + piece.width, 0);
+  const endWord = () => {
+    if (!word.length) return;
+    const line = lines[lines.length - 1];
+    if (line.length && widthOf(line) + widthOf(pending) + widthOf(word) > options.wrapWidth) lines.push([...word]);
+    else line.push(...pending, ...word);
+    pending = [];
+    word = [];
+  };
+  for (const run of runs) {
+    for (const text of run.text.match(/\n|[^\S\n]+|\S+/g) ?? []) {
+      if (text === "\n") {
+        endWord();
+        pending = [];
+        lines.push([]);
+        continue;
+      }
+      const piece = { text, run, width: measureRun(text, run.fontSize, run.fontFamily), space: !text.trim() };
+      if (piece.space) {
+        endWord();
+        pending.push(piece);
+      } else word.push(piece);
+    }
+  }
+  endWord();
+  const pieces = [], largest = Math.max(...runs.map((run) => run.fontSize));
+  let y = 0;
+  for (const line of lines) {
+    const size = line.length ? Math.max(...line.map((piece) => piece.run.fontSize)) : largest, height = size * options.lineHeight;
+    const width = widthOf(line);
+    let x = options.align === "center" ? (options.width - width) / 2 : options.align === "right" ? options.width - width : 0;
+    const placed = [];
+    let current, gap = { text: "", width: 0 };
+    for (const piece of line) {
+      if (piece.space) gap = { text: gap.text + piece.text, width: gap.width + piece.width };
+      else {
+        if (current && sameStyle(current, piece.run)) {
+          current.text += gap.text + piece.text;
+          current.width += gap.width + piece.width;
+        } else {
+          const baseline = (fontSize) => fontSize * ((options.lineHeight - 1.2) / 2 + 0.95);
+          current = { ...piece.run, text: piece.text, x, y: y + baseline(size) - baseline(piece.run.fontSize), width: piece.width, height: piece.run.fontSize * options.lineHeight, full: false };
+          placed.push(current);
+        }
+        gap = { text: "", width: 0 };
+      }
+      x += piece.width;
+    }
+    const last = pieces[pieces.length - 1];
+    if (placed.length === 1) placed[0].full = true;
+    if (placed.length === 1 && (last == null ? void 0 : last.full) && sameStyle(last, placed[0]) && Math.abs(last.y + last.height - y) < 0.01) {
+      last.text += `
+${placed[0].text}`;
+      last.height += height;
+      last.width = Math.max(last.width, placed[0].width);
+      last.x = Math.min(last.x, placed[0].x);
+    } else pieces.push(...placed);
+    y += height;
+  }
+  return { pieces, height: y };
+}
 const EMU = 9525;
 const POINT = 96 / 72;
 const DEFAULT_FONT_SIZE = 18 * POINT;
@@ -331,6 +524,7 @@ const masterKind = (type) => type === "title" || type === "ctrTitle" ? "title" :
 const shapesOf = (root, tag) => children(child(child(root && child(root, tag), "cSld"), "spTree"), "sp");
 function parsePptx(input, limits = {}) {
   var _a, _b;
+  const pageName = limits.pageName ?? DEFAULT_PAGE_NAMES.defaultName;
   const bytes = readBytes(input, limits);
   let files;
   let expanded = 0, entries = 0;
@@ -388,12 +582,11 @@ function parsePptx(input, limits = {}) {
   const assetIds = /* @__PURE__ */ new Map();
   const warn = (code, message, pageId, elementId) => doc.warnings.push({ code, message, pageId, elementId });
   for (const [pageIndex, slideId] of slideIds.entries()) {
-    let readBlocks = function(body, levelsFor, styleColor, elementId) {
+    let readBlocks = function(body, levelsFor, styleColor) {
       const fit = child(child(body, "bodyPr"), "normAutofit");
       const fontScale = number(fit == null ? void 0 : fit.attrs.fontScale, 1e5) / 1e5, spacingCut = number(fit == null ? void 0 : fit.attrs.lnSpcReduction) / 1e5;
-      let simplified = false;
       const blocks = children(body, "p").map((paragraph) => {
-        var _a2, _b2, _c, _d, _e;
+        var _a2, _b2, _c;
         const props = child(paragraph, "pPr"), { near, far } = levelsFor(number(props == null ? void 0 : props.attrs.lvl) + 1), levels = [...near, ...far], chain = [props, ...levels];
         const paragraphValue = (get) => firstOf(chain.map((node) => node && get(node)));
         const runs = paragraph.children.filter((n) => n.name === "r" || n.name === "fld");
@@ -420,10 +613,8 @@ function parsePptx(input, limits = {}) {
           letters += length;
           if (other.bold) bold += length;
           if (other.italic) italic += length;
-          if (other.size !== style.size || other.font !== style.font || ((_a2 = other.color) == null ? void 0 : _a2.hex) !== ((_b2 = style.color) == null ? void 0 : _b2.hex)) simplified = true;
         }
-        const isBold = letters ? bold * 2 > letters : style.bold, isItalic = letters ? italic * 2 > letters : style.italic;
-        if (styled.some((run) => styleOf(run).bold !== isBold || styleOf(run).italic !== isItalic)) simplified = true;
+        const isBold2 = letters ? bold * 2 > letters : style.bold, isItalic = letters ? italic * 2 > letters : style.italic;
         const spacing = (name) => {
           var _a3, _b3;
           const node = paragraphValue((n) => child(n, name));
@@ -431,28 +622,35 @@ function parsePptx(input, limits = {}) {
           return points !== void 0 ? number(points) / 100 * POINT : percent2 !== void 0 ? number(percent2) / 1e5 * style.size : 0;
         };
         const lines = paragraphValue((n) => child(n, "lnSpc"));
-        const exact = (_c = child(lines, "spcPts")) == null ? void 0 : _c.attrs.val, percent = (_d = child(lines, "spcPct")) == null ? void 0 : _d.attrs.val;
+        const exact = (_a2 = child(lines, "spcPts")) == null ? void 0 : _a2.attrs.val, percent = (_b2 = child(lines, "spcPct")) == null ? void 0 : _b2.attrs.val;
         const lineHeight = exact !== void 0 ? number(exact) / 100 * POINT / style.size : (number(percent, 1e5) / 1e5 - spacingCut) * NATURAL_LINE_HEIGHT;
-        const text = paragraph.children.map((n) => n.name === "br" ? "\n" : n.name === "r" || n.name === "fld" ? value(child(n, "t")) : "").join("");
+        const pieces = paragraph.children.filter((n) => n.name === "br" || n.name === "r" || n.name === "fld");
+        const text = pieces.map((n) => n.name === "br" ? "\n" : value(child(n, "t"))).join("");
         const bullet = paragraphValue((n) => {
           var _a3;
           return child(n, "buNone") ? "" : (_a3 = child(n, "buChar")) == null ? void 0 : _a3.attrs.char;
         });
+        const mark = bullet && text.trim() ? `${bullet} ` : "";
+        const stretches = joinRuns(pieces.map((n, index) => {
+          var _a3;
+          const own = n.name === "br" ? style : styleOf(n);
+          return { text: `${index ? "" : mark}${n.name === "br" ? "\n" : value(child(n, "t"))}`, fontSize: own.size, fontFamily: styledFamily(own.font, own.bold, own.italic), color: ((_a3 = own.color) == null ? void 0 : _a3.hex) ?? "#1a1a1a" };
+        }));
         return {
           text: bullet && text.trim() ? `${bullet} ${text}` : text,
           fontSize: style.size,
-          fontFamily: styledFamily(style.font, isBold, isItalic),
-          color: ((_e = style.color) == null ? void 0 : _e.hex) ?? "#1a1a1a",
+          fontFamily: styledFamily(style.font, isBold2, isItalic),
+          color: ((_c = style.color) == null ? void 0 : _c.hex) ?? "#1a1a1a",
           textAlign: ALIGN[paragraphValue((n) => n.attrs.algn) ?? "l"] ?? "left",
           lineHeight,
           before: spacing("spcBef"),
-          after: spacing("spcAft")
+          after: spacing("spcAft"),
+          ...stretches.length > 1 ? { runs: stretches } : {}
         };
       });
-      if (simplified) warn("text-style", "Bold, italic and mixed styles inside a paragraph are simplified.", page.id, elementId);
       return blocks;
     }, addText = function(body, box, bodies, levelsFor, styleColor, overrides = {}) {
-      const id = nextId(), blocks = readBlocks(body, levelsFor, styleColor, id);
+      const id = nextId(), blocks = readBlocks(body, levelsFor, styleColor);
       if (!blocks.some((block) => block.text.trim())) return;
       warn("text-layout", "Text remains editable; its metrics depend on the font available.", page.id, id);
       const attribute = (name) => firstOf(bodies.map((node) => node == null ? void 0 : node.attrs[name]));
@@ -476,18 +674,41 @@ function parsePptx(input, limits = {}) {
         verticalAlign,
         ...extra
       });
-      const uniform = blocks.every((block) => !block.before && !block.after) && written.every((block) => block.fontSize === first.fontSize && block.fontFamily === first.fontFamily && block.color === first.color && block.textAlign === first.textAlign && block.lineHeight === first.lineHeight);
+      const mixed = blocks.some((block) => block.runs), split = mixed && !box.rotation;
+      if (mixed && !split) warn("text-style", "Bold, italic and mixed styles inside a paragraph are simplified.", page.id, id);
+      const uniform = !split && blocks.every((block) => !block.before && !block.after) && written.every((block) => block.fontSize === first.fontSize && block.fontFamily === first.fontFamily && block.color === first.color && block.textAlign === first.textAlign && block.lineHeight === first.lineHeight);
       if (uniform) {
         page.elements.push(element(first, { text: blocks.map((block) => block.text).join("\n") }));
         return;
       }
       const textWidth = Math.max(1, box.width - inset.left - inset.right), room = box.height - inset.top - inset.bottom;
-      const heights = blocks.map((block) => estimateTextHeight(block.text, block.fontSize, block.lineHeight, textWidth));
+      const oneLine = blocks.length >= Math.round(room / (first.fontSize * first.lineHeight));
+      const wrapWidth = attribute("wrap") === "none" ? Infinity : textWidth * (oneLine ? 1.4 : 1.02);
+      const laidOut = blocks.map((block) => split && block.runs ? layoutRuns(block.runs, { width: textWidth, wrapWidth, align: block.textAlign, lineHeight: block.lineHeight }) : void 0);
+      const heights = blocks.map((block, index) => {
+        var _a2;
+        return ((_a2 = laidOut[index]) == null ? void 0 : _a2.height) ?? estimateTextHeight(block.text, block.fontSize, block.lineHeight, textWidth);
+      });
       const total = blocks.reduce((sum, block, index) => sum + heights[index] + (index ? block.before : 0) + block.after, 0);
       let y = box.y + inset.top + (verticalAlign === "middle" ? (room - total) / 2 : verticalAlign === "bottom" ? room - total : 0);
       blocks.forEach((block, index) => {
+        var _a2;
         if (index) y += block.before;
-        if (block.text.trim()) page.elements.push(element(block, { id: index ? nextId() : id, text: block.text, y, height: heights[index], verticalAlign: "top", inset: { ...inset, top: 0, bottom: 0 } }));
+        const pieces = (_a2 = laidOut[index]) == null ? void 0 : _a2.pieces;
+        if (pieces) {
+          const groupIds = [`${id}-paragraph-${index + 1}`, ...box.groupIds ?? []];
+          pieces.forEach((piece, order) => page.elements.push(element({ ...block, ...piece }, {
+            id: index || order ? nextId() : id,
+            text: piece.text,
+            groupIds,
+            verticalAlign: "top",
+            inset: { left: 0, top: 0, right: 0, bottom: 0 },
+            y: y + piece.y,
+            height: piece.height,
+            // A whole line keeps the box and its alignment; a stretch starts where the one before ends.
+            ...piece.full ? { x: box.x + inset.left, width: textWidth } : { x: box.x + inset.left + piece.x, width: piece.width, textAlign: "left" }
+          })));
+        } else if (block.text.trim()) page.elements.push(element(block, { id: index ? nextId() : id, text: block.text, y, height: heights[index], verticalAlign: "top", inset: { ...inset, top: 0, bottom: 0 } }));
         y += heights[index] + block.after;
       });
     }, appearance = function(sources, style, elementId) {
@@ -716,7 +937,7 @@ function parsePptx(input, limits = {}) {
     if (!rel || rel.external || !rel.type.endsWith("/slide")) throw new DocumentImportError("invalid-file", "Invalid slide relationship.");
     const slideRoot = read(rel.target), slide = child(slideRoot, "sld");
     if (!slide) throw new DocumentImportError("invalid-file", "Missing slide root.");
-    const page = { id: `slide-${pageIndex + 1}`, name: ((_a = child(slide, "cSld")) == null ? void 0 : _a.attrs.name) || `Slide ${pageIndex + 1}`, width, height, elements: [] };
+    const page = { id: `slide-${pageIndex + 1}`, name: ((_a = child(slide, "cSld")) == null ? void 0 : _a.attrs.name) || pageName(pageIndex + 1), width, height, elements: [] };
     if (slide.attrs.show === "0") page.hidden = true;
     doc.pages.push(page);
     page.extractedText = descendants(slide, "t").map(value).join("\n");

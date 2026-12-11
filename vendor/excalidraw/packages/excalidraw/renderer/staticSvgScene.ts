@@ -37,7 +37,10 @@ import { getFreeDrawSvgPath, IMAGE_INVERT_FILTER } from "./renderElement";
 import { getVerticalOffset } from "../fonts";
 import { getCornerRadius, isPathALoop } from "../shapes";
 import { getUncroppedWidthAndHeight } from "../element/cropElement";
-import { getLineHeightInPx } from "../element/textMeasurements";
+import {
+  getLetterSpacing,
+  getLineHeightInPx,
+} from "../element/textMeasurements";
 
 const roughSVGDrawWithPrecision = (
   rsvg: RoughSVG,
@@ -543,6 +546,11 @@ const renderElementToSvg = (
             Math.min(element.width, element.height),
             element,
           );
+          // Polimake: el trozo visible de una foto recortada no empieza en 0,0.
+          if (element.crop) {
+            clipRect.setAttribute("x", `${normalizedCropX}`);
+            clipRect.setAttribute("y", `${normalizedCropY}`);
+          }
           clipRect.setAttribute("width", `${element.width}`);
           clipRect.setAttribute("height", `${element.height}`);
           clipRect.setAttribute("rx", `${radius}`);
@@ -550,7 +558,9 @@ const renderElementToSvg = (
           clipPath.appendChild(clipRect);
           addToRoot(clipPath, element);
 
-          g.setAttributeNS(SVG_NS, "clip-path", `url(#${clipPath.id})`);
+          // Polimake: sin espacio de nombres. Con el del SVG se guardaba como
+          // `ns1:clip-path` y en el fichero la foto salía con esquinas rectas.
+          g.setAttribute("clip-path", `url(#${clipPath.id})`);
         }
 
         const clipG = maybeWrapNodesInFrameClipPath(
@@ -631,6 +641,7 @@ const renderElementToSvg = (
             : element.textAlign === "right" || direction === "rtl"
             ? "end"
             : "start";
+        const letterSpacing = getLetterSpacing(element) * element.fontSize;
         for (let i = 0; i < lines.length; i++) {
           const text = svgRoot.ownerDocument!.createElementNS(SVG_NS, "text");
           text.textContent = lines[i];
@@ -638,6 +649,9 @@ const renderElementToSvg = (
           text.setAttribute("y", `${i * lineHeightPx + verticalOffset}`);
           text.setAttribute("font-family", getFontFamilyString(element));
           text.setAttribute("font-size", `${element.fontSize}px`);
+          if (letterSpacing) {
+            text.setAttribute("letter-spacing", `${letterSpacing}px`);
+          }
           text.setAttribute("fill", element.strokeColor);
           text.setAttribute("text-anchor", textAnchor);
           text.setAttribute("style", "white-space: pre;");

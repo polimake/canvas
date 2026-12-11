@@ -1,0 +1,50 @@
+# Tipos y pruebas con las versiones de Node con soporte (22 y 24 LTS, 26 actual): las entradas sin
+# interfaz (parsers, converters, indexers) corren en el servidor, en workers y en el escritorio.
+# `verify:build` además carga esas entradas en Node sin `window`.
+name: pruebas
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - "src/**"
+      - "__tests__/**"
+      - "vendor/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "vite.config.ts"
+      - "vitest.config.ts"
+      - "tsconfig.json"
+      - "tsconfig.build.json"
+      - "scripts/**"
+      - ".github/workflows/pruebas.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    name: Node ${{ matrix.node }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm verify:build

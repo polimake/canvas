@@ -272,3 +272,13 @@
    superficie del lienzo, que en Diseño y Experta ya deja fuera sus paneles, y
    en Presentación el hueco entre sus tiras (slides.css). */
 .canvas2-stage-overlay { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+
+/* Con el dedo, los botones del carril (Componentes, Marca, Página, Capas; 36 px a la vista)
+   se tocan en 44, sin ensanchar el carril: una zona invisible centrada. */
+@media (pointer: coarse) {
+  .canvas2-native-tools button { position: relative; }
+  .canvas2-native-tools button::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+}

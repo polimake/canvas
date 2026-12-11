@@ -84,7 +84,7 @@ Las coordenadas se convierten de EMU a píxeles CSS a 96 ppp.
 | Diapositivas y tamaño | Conservados en orden |
 | Tema, patrón y diseño | Colores, fuentes, fondos, obras de arte y marcadores heredados |
 | Textos | Editables, con tamaño, color, alineación, anclaje, márgenes e interlineado; un elemento por párrafo si cambia el estilo |
-| Negrita, cursiva y estilos mezclados en un párrafo | Simplificados, con aviso |
+| Negrita, cursiva y estilos mezclados en un párrafo | Cada tramo es un texto con su estilo, en su sitio y agrupado con los de su párrafo. Los anchos se calculan con la letra si el equipo la tiene y, si no, con Arial: con otra letra los tramos pueden quedar algo juntos o separados. En una caja girada, un solo estilo con aviso |
 | Rectángulos, redondeados, elipses y rombos | Formas editables con relleno, trazo y transparencia |
 | Geometrías libres y polígonos habituales | Contornos editables, con sus huecos |
 | Otras geometrías | Rectángulo aproximado con aviso |
