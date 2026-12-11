@@ -638,6 +638,21 @@ export function Canvas2Editor({
   // La misma, a mano para los manejadores de teclado, que la leen fuera del render.
   const activePageIdRef = useRef(activePageId);
   activePageIdRef.current = activePageId;
+  /**
+   * Cuántos saltos a una página se han pedido (tira, acciones del rótulo,
+   * RePág/AvPág). El seguimiento del encuadre decide la activa 150 ms después
+   * de que pare la vista; un plazo armado ANTES de un salto no puede decidir
+   * nada: se disparaba a mitad del salto nuevo y devolvía la activa a la
+   * página por la que pasaba el encuadre. Duplicar la 3 y, enseguida, pulsar
+   * la 2 en la tira dejaba activa la 3, y su papelera borraba la 3 (nightly
+   * del 10/12, `azar.mjs` semilla 1217).
+   */
+  const saltosRef = useRef(0);
+  const elegirPagina = useCallback((id: string) => {
+    saltosRef.current += 1;
+    activePageIdRef.current = id;
+    setActivePageId(id);
+  }, []);
 
   /**
    * Imagen que un soltar con Mayúsculas SUSTITUIRÍA, mientras arrastras.
@@ -1011,7 +1026,10 @@ export function Canvas2Editor({
       // a un borde no puede cambiar de diapositiva.
       if (slidesActiveRef.current) return;
       if (timer) clearTimeout(timer);
+      const salto = saltosRef.current;
       timer = setTimeout(() => {
+        // Armado antes de un salto pedido: lo decide el salto (ver `saltosRef`).
+        if (saltosRef.current !== salto) return;
         // La activa se queda si se ve entera o tanto como la que más
         // (`pageInView`): saltar a una página con la tira no puede devolver la
         // activa a la vecina 150 ms después.
@@ -1056,8 +1074,7 @@ export function Canvas2Editor({
       const idx = Math.max(0, list.findIndex((p) => p.id === activePageIdRef.current));
       const step = ev.key === 'PageDown' ? 1 : -1;
       const next = list[(idx + step + list.length) % list.length];
-      activePageIdRef.current = next.id;
-      setActivePageId(next.id);
+      elegirPagina(next.id);
       if (!slidesActiveRef.current) goToPage(api, next.id);
     };
     window.addEventListener('keydown', onKey);
@@ -1373,7 +1390,7 @@ export function Canvas2Editor({
           narrow={narrow}
           viewMode={viewMode}
           activeId={activePageId}
-          onActiveChange={setActivePageId}
+          onActiveChange={elegirPagina}
           pageSize={pageSize}
           thumbnails={pageThumbnails}
           thumbnailFiles={pageThumbnailFiles}
@@ -1420,7 +1437,7 @@ export function Canvas2Editor({
           api={api}
           rootRef={rootRef}
           activePageId={activePageId}
-          onActiveChange={setActivePageId}
+          onActiveChange={elegirPagina}
           panels={slidesPanels}
           labels={L}
           pageSize={pageSize}
@@ -1449,7 +1466,7 @@ export function Canvas2Editor({
           api={api}
           activePageId={activePageId}
           theme={theme}
-          onActiveChange={setActivePageId}
+          onActiveChange={elegirPagina}
           labels={L}
         />
       )}
