@@ -2,10 +2,10 @@ import { jsxs, jsx, Fragment as Fragment$1 } from "react/jsx-runtime";
 import { useState, useRef, useEffect, Fragment, useMemo, useCallback, useId, useLayoutEffect, useReducer } from "react";
 import "@excalidraw/excalidraw/index.css";
 import { CaptureUpdateAction, newElementWith, convertToExcalidrawElements, restore, serializeAsJSON, exportToCanvas, exportToBlob, exportToSvg, FONT_FAMILY, MainMenu, viewportCoordsToSceneCoords, useI18n, getVisibleSceneBounds, Excalidraw, getNonDeletedElements } from "@excalidraw/excalidraw";
-import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CsrYYM5a.js";
+import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CMWe-xWo.js";
 import { cloneSceneElements } from "../components.js";
-import { P as PAGE_GAP } from "./layout-L5bQ5REv.js";
-import { r as resolvePageNames, a as renumberedPageName, d as displayPageName, i as isDefaultPageName } from "./pageNames-DzdqiWIO.js";
+import { P as PAGE_GAP } from "./layout-BEpoNps2.js";
+import { r as resolvePageNames, a as renumberedPageName, d as displayPageName, i as isDefaultPageName } from "./pageNames-CYq2eAyB.js";
 import { fontFormatHint, buildFontFaceCss, fontFamilyAlias, fontFamilyCss, customFontFamilyId, normalizeFontSrc, dedupeFontFaces } from "../fonts.js";
 import { createPortal, flushSync } from "react-dom";
 const CAPTURE = {
@@ -9153,6 +9153,12 @@ ${css}` : css;
   const [activePageId, setActivePageId] = useState(null);
   const activePageIdRef = useRef(activePageId);
   activePageIdRef.current = activePageId;
+  const saltosRef = useRef(0);
+  const elegirPagina = useCallback((id) => {
+    saltosRef.current += 1;
+    activePageIdRef.current = id;
+    setActivePageId(id);
+  }, []);
   const [swapTarget, setSwapTarget] = useState(null);
   const scenePointOf = useCallback(
     (e) => {
@@ -9372,7 +9378,9 @@ ${css}` : css;
     const unsub = api.onScrollChange(() => {
       if (slidesActiveRef.current) return;
       if (timer) clearTimeout(timer);
+      const salto = saltosRef.current;
       timer = setTimeout(() => {
+        if (saltosRef.current !== salto) return;
         const id = pageInView(
           api.getSceneElements(),
           getVisibleSceneBounds(api.getAppState()),
@@ -9402,8 +9410,7 @@ ${css}` : css;
       const idx = Math.max(0, list.findIndex((p) => p.id === activePageIdRef.current));
       const step = ev.key === "PageDown" ? 1 : -1;
       const next = list[(idx + step + list.length) % list.length];
-      activePageIdRef.current = next.id;
-      setActivePageId(next.id);
+      elegirPagina(next.id);
       if (!slidesActiveRef.current) goToPage(api, next.id);
     };
     window.addEventListener("keydown", onKey);
@@ -9670,7 +9677,7 @@ ${css}` : css;
                 narrow,
                 viewMode,
                 activeId: activePageId,
-                onActiveChange: setActivePageId,
+                onActiveChange: elegirPagina,
                 pageSize,
                 thumbnails: pageThumbnails,
                 thumbnailFiles: pageThumbnailFiles,
@@ -9718,7 +9725,7 @@ ${css}` : css;
                 api,
                 rootRef,
                 activePageId,
-                onActiveChange: setActivePageId,
+                onActiveChange: elegirPagina,
                 panels: slidesPanels,
                 labels: L,
                 pageSize,
@@ -9746,7 +9753,7 @@ ${css}` : css;
                 api,
                 activePageId,
                 theme,
-                onActiveChange: setActivePageId,
+                onActiveChange: elegirPagina,
                 labels: L
               }
             )
@@ -9983,4 +9990,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-6I7bpAKt.js.map
+//# sourceMappingURL=LibraryPanel-bo1MtWWG.js.map
