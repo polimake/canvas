@@ -8152,6 +8152,17 @@ function saveWorkspace(workspace) {
   } catch {
   }
 }
+const SLIDES_WORKSPACE = "slides";
+function sceneOpensInSlides(scene) {
+  if (!scene || typeof scene !== "object") return false;
+  return scene.workspace === SLIDES_WORKSPACE;
+}
+function withSceneWorkspace(scene, opensInSlides) {
+  if (opensInSlides === void 0) return scene;
+  const rest = { ...scene };
+  delete rest.workspace;
+  return opensInSlides ? { ...rest, workspace: SLIDES_WORKSPACE } : rest;
+}
 const EXCALIDRAW_MOBILE_BREAKPOINT = 861;
 function useIsNarrow(ref) {
   const [narrow, setNarrow] = useState(false);
@@ -9084,7 +9095,10 @@ function Canvas2Editor({
   toolbarActions
 }) {
   var _a;
-  const [localWorkspace, setLocalWorkspace] = useState(() => readWorkspace(defaultWorkspace));
+  const opensInSlidesRef = useRef(sceneOpensInSlides(initialScene));
+  const [localWorkspace, setLocalWorkspace] = useState(
+    () => opensInSlidesRef.current ? "slides" : readWorkspace(defaultWorkspace)
+  );
   const [localOpenPanel, setLocalOpenPanel] = useState(null);
   const openPanel = openPanelProp !== void 0 ? openPanelProp : localOpenPanel;
   const openPanelRef = useRef(openPanel);
@@ -9104,9 +9118,25 @@ function Canvas2Editor({
   const changeWorkspace = (next) => {
     if (next === workspace) return;
     saveWorkspace(next);
+    opensInSlidesRef.current = next === "slides";
     if (workspaceProp === void 0) setLocalWorkspace(next);
     onWorkspaceChange == null ? void 0 : onWorkspaceChange(next);
   };
+  const slidesHostMarked = useMemo(() => {
+    const importSlides = slidesHost == null ? void 0 : slidesHost.importSlides;
+    if (!importSlides) return slidesHost;
+    return {
+      ...slidesHost,
+      importSlides: {
+        ...importSlides,
+        load: async (file) => {
+          const result = await importSlides.load(file);
+          if (result) opensInSlidesRef.current = true;
+          return result;
+        }
+      }
+    };
+  }, [slidesHost]);
   const brand = useMemo(() => resolveBrandKit(brandKit), [brandKit]);
   const L = useMemo(() => mergeLabels(labels, langCode), [labels, langCode]);
   const pageNames = useRef(L.pages);
@@ -9572,7 +9602,11 @@ ${css}` : css;
                 excalidrawAPI: (instance) => {
                   apiRef.current = instance;
                   setApi(instance);
-                  onReady == null ? void 0 : onReady(instance, { flushSceneChange: emitScene.flush });
+                  onReady == null ? void 0 : onReady(instance, {
+                    flushSceneChange: emitScene.flush,
+                    opensInSlides: () => opensInSlidesRef.current,
+                    withWorkspace: (scene) => withSceneWorkspace(scene, opensInSlidesRef.current)
+                  });
                 },
                 onChange: (elements, appState, files) => {
                   if (pages && appState.selectedElementIds !== lastSelectionRef.current) {
@@ -9600,11 +9634,11 @@ ${css}` : css;
                     ).map((e) => e.fileId)
                   );
                   const prunedFiles = files ? Object.fromEntries(Object.entries(files).filter(([id]) => referenced.has(id))) : files;
-                  emitScene({
+                  emitScene(withSceneWorkspace({
                     elements: live,
                     appState: { viewBackgroundColor: bg },
                     files: prunedFiles
-                  });
+                  }, opensInSlidesRef.current));
                 },
                 children: /* @__PURE__ */ jsx(
                   CanvasMenu,
@@ -9731,7 +9765,7 @@ ${css}` : css;
                 workspaces: CANVAS_WORKSPACES,
                 mesa: mesaDelTema(theme),
                 onSaveComponent,
-                host: slidesHost,
+                host: slidesHostMarked,
                 onExported,
                 lang: langCode,
                 openPanel,
@@ -9874,7 +9908,7 @@ function LibraryPanel({
   );
 }
 export {
-  exportStoredSceneSvg as $,
+  exportStoredScenePng as $,
   adoptStrayFramesInArray as A,
   BrandGallery as B,
   Canvas2 as C,
@@ -9893,70 +9927,73 @@ export {
   PANEL_FONT as P,
   dataUrlToBlob as Q,
   deletePage as R,
-  downloadBlob as S,
+  SLIDES_WORKSPACE as S,
   TEXT_PRESETS as T,
-  duplicatePage as U,
+  downloadBlob as U,
   VideoFramePicker as V,
-  ensurePagePapers as W,
-  exportScenePdf as X,
-  exportScenePng as Y,
-  exportSceneSvg as Z,
-  exportStoredScenePng as _,
+  duplicatePage as W,
+  ensurePagePapers as X,
+  exportScenePdf as Y,
+  exportScenePng as Z,
+  exportSceneSvg as _,
   Canvas2Editor as a,
-  extendToPage as a0,
-  externalizeInlineImages as a1,
-  findInlineImageIds as a2,
-  fitAllPages as a3,
-  fitPagePapersInArray as a4,
-  focusLayer as a5,
-  fontFamilyId as a6,
-  getPageBackground as a7,
-  getPageNotes as a8,
-  getPageSize as a9,
-  renamePage as aA,
-  reorderPageMembers as aB,
-  replaceImageFromUrl as aC,
-  resizePage as aD,
-  resolveBrandKit as aE,
-  resolveInsertPageId as aF,
-  restoreScene as aG,
-  sendMemberToBack as aH,
-  serializeScene as aI,
-  setAsBackground as aJ,
-  setPageBackgroundColor as aK,
-  setPageLocked as aL,
-  setPageNotes as aM,
-  setPageSkipped as aN,
-  setPageTransition as aO,
-  setVideoPoster as aP,
-  storedScenePageCount as aQ,
-  usePageThumbnails as aR,
-  getPageTransition as aa,
-  getSelectedVideo as ab,
-  getVideoMeta as ac,
-  hasUploadsInFlight as ad,
-  hideNativeDragImage as ae,
-  imageAtScenePoint as af,
-  insertImageFromBlob as ag,
-  insertImageFromUrl as ah,
-  insertImageWithPreview as ai,
-  insertPagesIntoScene as aj,
-  insertTextPreset as ak,
-  insertVideo as al,
-  isInlineDataUrl as am,
-  isPageLocked as an,
-  isPageSkipped as ao,
-  isVideoElement as ap,
-  listPages as aq,
-  looseElements as ar,
-  movePage as as,
-  movePageTo as at,
-  paginateSceneInArray as au,
-  parseScene as av,
-  patchElement as aw,
-  registerCustomFont as ax,
-  registerCustomFonts as ay,
-  relayoutPages as az,
+  exportStoredSceneSvg as a0,
+  extendToPage as a1,
+  externalizeInlineImages as a2,
+  findInlineImageIds as a3,
+  fitAllPages as a4,
+  fitPagePapersInArray as a5,
+  focusLayer as a6,
+  fontFamilyId as a7,
+  getPageBackground as a8,
+  getPageNotes as a9,
+  relayoutPages as aA,
+  renamePage as aB,
+  reorderPageMembers as aC,
+  replaceImageFromUrl as aD,
+  resizePage as aE,
+  resolveBrandKit as aF,
+  resolveInsertPageId as aG,
+  restoreScene as aH,
+  sceneOpensInSlides as aI,
+  sendMemberToBack as aJ,
+  serializeScene as aK,
+  setAsBackground as aL,
+  setPageBackgroundColor as aM,
+  setPageLocked as aN,
+  setPageNotes as aO,
+  setPageSkipped as aP,
+  setPageTransition as aQ,
+  setVideoPoster as aR,
+  storedScenePageCount as aS,
+  usePageThumbnails as aT,
+  withSceneWorkspace as aU,
+  getPageSize as aa,
+  getPageTransition as ab,
+  getSelectedVideo as ac,
+  getVideoMeta as ad,
+  hasUploadsInFlight as ae,
+  hideNativeDragImage as af,
+  imageAtScenePoint as ag,
+  insertImageFromBlob as ah,
+  insertImageFromUrl as ai,
+  insertImageWithPreview as aj,
+  insertPagesIntoScene as ak,
+  insertTextPreset as al,
+  insertVideo as am,
+  isInlineDataUrl as an,
+  isPageLocked as ao,
+  isPageSkipped as ap,
+  isVideoElement as aq,
+  listPages as ar,
+  looseElements as as,
+  movePage as at,
+  movePageTo as au,
+  paginateSceneInArray as av,
+  parseScene as aw,
+  patchElement as ax,
+  registerCustomFont as ay,
+  registerCustomFonts as az,
   CanvasMenu as b,
   DesignPanel as c,
   DragPreview as d,
@@ -9983,4 +10020,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-Bo6nlamO.js.map
+//# sourceMappingURL=LibraryPanel-DHo5ZXlT.js.map

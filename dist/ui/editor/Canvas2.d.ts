@@ -24,13 +24,28 @@ export type Canvas2Api = ExcalidrawImperativeAPI;
 export interface Canvas2Controls {
     /** Suelta ya el `onSceneChange` pendiente, si lo hay. */
     flushSceneChange: () => void;
+    /**
+     * ¿El diseño se abre en Presentación? Lo que traía la escena, cambiado por
+     * quien elige o deja Presentación o importa diapositivas (`core/workspace.ts`).
+     */
+    opensInSlides: () => boolean;
+    /** La escena dada con esa marca puesta o quitada: para el host que guarda la suya. */
+    withWorkspace: <T extends object>(scene: T) => T;
 }
 export interface Canvas2EditorProps {
     /** Controlled workspace. Switching changes only the surrounding UI. */
     workspace?: CanvasWorkspace;
-    /** Initial workspace when no saved preference exists. Defaults to `excalidraw`. */
+    /**
+     * Initial workspace when no saved preference exists. Defaults to `excalidraw`.
+     * Una escena marcada como presentación (`workspace: 'slides'`) abre en
+     * Presentación por encima de los dos.
+     */
     defaultWorkspace?: CanvasWorkspace;
-    /** The host may persist this UI preference separately from the document. */
+    /**
+     * Alguien eligió un espacio. Si era Presentación, o la dejó, la marca del
+     * diseño ya cambió (`Canvas2Controls.opensInSlides`) y sale en el siguiente
+     * `onSceneChange`: el host que guarde aparte puede hacerlo ya.
+     */
     onWorkspaceChange?: (workspace: CanvasWorkspace) => void;
     /** Optional className for the wrapper. The wrapper fills its parent (100% ×
      *  100%), so the parent MUST establish a concrete height. */
