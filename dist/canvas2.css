@@ -684,9 +684,9 @@
    trae `all: unset` en línea (PageActions.tsx). */
 @media (pointer: coarse) {
   [data-canvas2] .canvas2-page-action { position: relative !important; }
-  /* Lo mismo para deshacer/rehacer y «Más herramientas» de Excalidraw (32 px a la vista). */
-  [data-canvas2] :is(.undo-redo-buttons button, .App-toolbar__extra-tools-trigger) { position: relative; }
-  [data-canvas2] :is(.canvas2-page-action, .undo-redo-buttons button, .App-toolbar__extra-tools-trigger)::after {
+  /* Lo mismo para deshacer/rehacer, el zoom, el menú y «Más herramientas» de Excalidraw (32-36 px a la vista). */
+  [data-canvas2] :is(.undo-redo-buttons button, .zoom-actions button, .main-menu-trigger, .App-toolbar__extra-tools-trigger) { position: relative; }
+  [data-canvas2] :is(.canvas2-page-action, .undo-redo-buttons button, .zoom-actions button, .main-menu-trigger, .App-toolbar__extra-tools-trigger)::after {
     content: ""; position: absolute; left: 50%; top: 50%;
     width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
   }
