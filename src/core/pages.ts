@@ -569,6 +569,74 @@ export function deletePage(api: ExcalidrawImperativeAPI, pageId: string): boolea
 }
 
 /**
+ * PURA: borra una selección que incluye páginas, como «Eliminar página» con
+ * cada una. Devuelve `null` si en la selección no hay ninguna página: entonces
+ * el borrado es cosa de Excalidraw.
+ *
+ * El borrado de Excalidraw trata un marco como un simple contenedor: borra el
+ * marco y DEJA lo que lleva dentro, suelto y seleccionado. En Studio una página
+ * es su marco más un papel bloqueado, así que seleccionar con el recuadro desde
+ * fuera y pulsar Supr dejaba los papeles como hojas blancas que no se pueden
+ * coger, las formas apuntando a una página que ya no existe (fuera de Capas y
+ * de toda exportación) y la tira de páginas vacía. Un segundo Supr dejaba el
+ * diseño SIN páginas, que es justo lo que `deletePage` no permite.
+ *
+ * Aquí cada página seleccionada se va con todo lo suyo (papel incluido), lo
+ * demás que estuviera seleccionado también se borra, y lo que queda se
+ * reempaqueta y renumera como al borrar una página. Si se seleccionan TODAS, se
+ * van todas, la primera también: decidido así el 18-12 (dejarla vacía, o en
+ * blanco, parecía que no se había borrado). Para seguir se añade una con
+ * «Añadir»; es el único camino que deja un diseño sin páginas, a diferencia de
+ * `deletePage`, que se niega con la última.
+ */
+export function deleteSelectionWithPagesInArray(
+  elements: readonly SceneElement[],
+  selectedIds: Readonly<Record<string, unknown>>,
+): readonly SceneElement[] | null {
+  const live = elements.filter((e) => !e.isDeleted);
+  const pages = framesInArray(live);
+  const doomed = pages.filter((f) => selectedIds[f.id]);
+  if (doomed.length === 0) return null;
+  const pageIds = new Set(doomed.map((f) => f.id));
+
+  const gone = new Set<string>();
+  for (const e of live) {
+    if (pageIds.has(e.id) || (e.frameId && pageIds.has(e.frameId))) gone.add(e.id);
+    // Lo demás seleccionado (en otra página o suelto), menos el papel de una página que se queda.
+    else if (selectedIds[e.id] && !isPageBackground(e)) gone.add(e.id);
+  }
+  // El texto que va dentro de una forma se va con ella.
+  for (const e of live) {
+    const container = (e as { containerId?: string | null }).containerId;
+    if (container && gone.has(container)) gone.add(e.id);
+  }
+
+  let remaining: readonly SceneElement[] = live.filter((e) => !gone.has(e.id));
+  const order = framesInArray(remaining).map((f) => f.id);
+  remaining = packPagesInArray(remaining, order);
+  remaining = renumberPagesInArray(remaining, order);
+  return remaining;
+}
+
+/**
+ * Supr con páginas en la selección: borra con `deleteSelectionWithPagesInArray`
+ * en UN paso de deshacer y deja la selección vacía. Devuelve `false` sin tocar
+ * nada si no hay páginas seleccionadas (que borre Excalidraw).
+ */
+export function deleteSelectedPages(api: ExcalidrawImperativeAPI): boolean {
+  const selected = (api.getAppState() as { selectedElementIds?: Record<string, unknown> }).selectedElementIds ?? {};
+  const next = deleteSelectionWithPagesInArray(api.getSceneElements(), selected);
+  if (!next) return false;
+  commitElements(api, next, 'undoable', {
+    selectedElementIds: {},
+    selectedGroupIds: {},
+    editingGroupId: null,
+    contextMenu: null,
+  });
+  return true;
+}
+
+/**
  * Deja la escena en su forma canónica: adopta los marcos que hayan entrado por
  * fuera, reempaqueta la fila (x, y y marca de orden) y renumera. Un solo commit,
  * y NINGUNO cuando ya estaba bien —de ahí que las tres primitivas devuelvan la

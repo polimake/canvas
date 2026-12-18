@@ -18,6 +18,7 @@ const {
   setPageLocked,
   isPageLocked,
   focusLayer,
+  deleteSelectedPages,
 } = await import('../src/core/pages.js');
 
 
@@ -669,5 +670,66 @@ describe('nombres de página', () => {
     expect(listPages(api as any, EN).map((p) => p.name)).toEqual(['Portada', 'Page 2']);
     // Solo se enseña: listar no escribe el nombre en el marco.
     expect(api.getSceneElements().find((e: any) => e.id === 'b').name).toBeNull();
+  });
+});
+
+/**
+ * Recuadro desde fuera de las páginas + Supr. Excalidraw borraba solo los marcos
+ * y dejaba los papeles (bloqueados, imposibles de coger) y las formas sueltas.
+ */
+describe('deleteSelectedPages', () => {
+  const papel = (id: string, frameId: string, x: number) =>
+    member(id, frameId, x, 0, 100, 100, { locked: true, customData: { c2: 'pageBackground' } });
+  function escena() {
+    return [
+      papel('bg1', 'p1', 0), member('a', 'p1', 10, 10, 20, 20),
+      member('a-txt', 'p1', 10, 10, 20, 20, { type: 'text', containerId: 'a' }),
+      ordered('p1', 0, 0, 0, 100, 100),
+      papel('bg2', 'p2', 100 + GAP), member('b', 'p2', 100 + GAP + 10, 10, 20, 20),
+      ordered('p2', 1, 100 + GAP, 0, 100, 100),
+      papel('bg3', 'p3', 2 * (100 + GAP)), member('c', 'p3', 2 * (100 + GAP) + 10, 10, 20, 20),
+      ordered('p3', 2, 2 * (100 + GAP), 0, 100, 100),
+    ];
+  }
+  const ids = (els: any[]) => els.filter((e) => !e.isDeleted).map((e) => e.id);
+
+  it('sin páginas en la selección no hace nada: borra Excalidraw', () => {
+    const { api, commits, setSelected } = fakeApi(escena());
+    setSelected(['a', 'b']);
+    expect(deleteSelectedPages(api as any)).toBe(false);
+    expect(commits).toHaveLength(0);
+  });
+
+  it('una página seleccionada se va con su papel y todo lo suyo, en un paso de deshacer', () => {
+    const { api, get, commits, setSelected } = fakeApi(escena());
+    setSelected(['p1', 'a']);
+    expect(deleteSelectedPages(api as any)).toBe(true);
+    expect(ids(get())).toEqual(['bg2', 'b', 'p2', 'bg3', 'c', 'p3']);
+    expect(commits).toHaveLength(1);
+    expect(commits[0].captureUpdate).toBe('IMMEDIATELY');
+    // Nada se queda seleccionado (Excalidraw dejaba seleccionado lo huérfano).
+    expect(commits[0].appState?.selectedElementIds).toEqual({});
+  });
+
+  it('lo demás seleccionado se borra también; lo no seleccionado de otras páginas, no', () => {
+    const { api, get, setSelected } = fakeApi(escena());
+    setSelected(['p2', 'b', 'c']);
+    deleteSelectedPages(api as any);
+    expect(ids(get())).toEqual(['bg1', 'a', 'a-txt', 'p1', 'bg3', 'p3']);
+  });
+
+  it('el recuadro que coge TODAS las borra todas, la primera también (18-12)', () => {
+    const { api, get, setSelected } = fakeApi(escena());
+    setSelected(['p1', 'p2', 'p3', 'a', 'b', 'c']);
+    deleteSelectedPages(api as any);
+    // Ni una página en blanco ni papeles sueltos: no queda nada.
+    expect(ids(get())).toEqual([]);
+  });
+
+  it('el texto dentro de una forma se va con ella', () => {
+    const { api, get, setSelected } = fakeApi(escena());
+    setSelected(['p2', 'a']);
+    deleteSelectedPages(api as any);
+    expect(ids(get())).not.toContain('a-txt');
   });
 });

@@ -59,6 +59,15 @@ export const DuplicateIcon = () => (
   </Svg>
 );
 
+/** Tamaño y proporción de la página: un marco con una esquina que se estira. */
+export const ResizeIcon = () => (
+  <Svg>
+    <rect x="3" y="6" width="13" height="15" rx="1.5" />
+    <path d="M14 3h7v7" />
+    <path d="M21 3l-7 7" />
+  </Svg>
+);
+
 export const LockIcon = () => (
   <Svg>
     <rect x="3" y="11" width="18" height="11" rx="1" />

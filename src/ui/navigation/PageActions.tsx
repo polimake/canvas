@@ -13,13 +13,15 @@ import {
   type PageInfo,
 } from '../../core/pages';
 import { displayPageName, isDefaultPageName } from '../../core/pageNames';
-import { PANEL_FONT, palette } from '../shared/theme';
+import { ISLAND_SHADOW, PANEL_FONT, palette } from '../shared/theme';
+import { PageSizePicker } from '../shared/PageSizePicker';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   DuplicateIcon,
   LockIcon,
+  ResizeIcon,
   TrashIcon,
   UnlockIcon,
 } from '../shared/icons';
@@ -43,7 +45,7 @@ import {
 /** Alto reservado sobre el marco para que el rótulo no tape su contenido. */
 const OFFSET_Y = 30;
 /** Lo que ocupan las acciones a la derecha del rótulo de la página activa. */
-const ACTIONS_W = 132;
+const ACTIONS_W = 160;
 
 export interface PageActionsProps {
   api: ExcalidrawImperativeAPI;
@@ -79,6 +81,9 @@ export function PageActions({
   const c = palette[theme];
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [armedDelete, setArmedDelete] = useState(false);
+  // El desplegable de tamaño y proporción, junto a duplicar.
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const sizeRef = useRef<HTMLDivElement>(null);
   const [renaming, setRenaming] = useState<{ id: string; value: string; original: string } | null>(null);
   // Esc cancela: al quitar el campo, el navegador manda un blur que, sin esto,
   // guardaba el nombre a medio escribir.
@@ -121,8 +126,28 @@ export function PageActions({
   }, [armedDelete]);
 
   // Cambiar de página desarma el borrado: si no, el "¿Eliminar?" armado en una
-  // se dispararía sobre otra.
-  useEffect(() => setArmedDelete(false), [activePageId]);
+  // se dispararía sobre otra. Y cierra el tamaño, que es de la página activa.
+  useEffect(() => {
+    setArmedDelete(false);
+    setSizeOpen(false);
+  }, [activePageId]);
+
+  // El tamaño se cierra con Esc o al pulsar fuera (en el lienzo, otro panel…).
+  useEffect(() => {
+    if (!sizeOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!sizeRef.current?.contains(e.target as Node)) setSizeOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSizeOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [sizeOpen]);
 
   if (placed.length === 0) return null;
   const pageCount = placed.length;
@@ -281,6 +306,7 @@ export function PageActions({
 
       {active && (
         <div
+          ref={sizeRef}
           data-testid="canvas2-page-actions"
           style={{
             position: 'absolute',
@@ -301,6 +327,8 @@ export function PageActions({
             iconButton(L.pages.moveLeft, () => movePage(api, active.page.id, -1), <ChevronLeftIcon />)}
           {active.page.index < pageCount - 1 &&
             iconButton(L.pages.moveRight, () => movePage(api, active.page.id, 1), <ChevronRightIcon />)}
+          {/* Bloqueada no se redimensiona: el candado ya dice por qué. */}
+          {iconButton(L.menu.size, active.page.locked ? null : () => setSizeOpen((open) => !open), <ResizeIcon />)}
           {iconButton(L.pages.duplicate, () => {
             const id = duplicatePage(api, active.page.id, L.pages);
             if (id) select(id);
@@ -348,6 +376,34 @@ export function PageActions({
             ) : (
               iconButton(L.pages.delete, () => setArmedDelete(true), <TrashIcon />, true)
             )
+          )}
+          {sizeOpen && !active.page.locked && (
+            <div
+              role="dialog"
+              aria-label={L.menu.size}
+              data-testid="canvas2-page-size-popover"
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 6px)',
+                right: 0,
+                width: 280,
+                padding: 12,
+                boxSizing: 'border-box',
+                borderRadius: 14,
+                background: c.bg,
+                boxShadow: ISLAND_SHADOW[theme],
+                color: c.fg,
+                fontSize: 12,
+              }}
+            >
+              <PageSizePicker
+                api={api}
+                page={active.page}
+                theme={theme}
+                labels={L}
+                onResized={() => goToPage(api, active.page.id)}
+              />
+            </div>
           )}
         </div>
       )}

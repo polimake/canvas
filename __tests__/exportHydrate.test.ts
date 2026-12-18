@@ -55,6 +55,35 @@ describe('buildHydratedFiles()', () => {
     expect(files.a.dataURL).toMatch(/^data:image\/webp;base64,/);
   });
 
+  it('un SVG sale SIEMPRE como data:, aunque se pida blob: (studio#528)', async () => {
+    // Chrome contamina el canvas con un SVG cargado desde `blob:` si lleva
+    // `<foreignObject>` (los logos de Illustrator); como `data:`, no.
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><switch><foreignObject/></switch></svg>';
+    const api = fakeApi({
+      dice: { id: 'dice', dataURL: 'https://cdn/logo.svg', mimeType: 'image/svg+xml' },
+      calla: { id: 'calla', dataURL: 'https://cdn/otro', mimeType: 'application/octet-stream' },
+      foto: remoto('foto', 'https://cdn/x.webp'),
+    });
+    const fetcher = vi.fn(async (url: string) =>
+      url.endsWith('x.webp') ? blobDe('bytes') : new Blob([svg], { type: 'image/svg+xml' }),
+    );
+
+    const { files, hydrated } = await buildHydratedFiles(api, fetcher, PROXY);
+
+    expect(hydrated).toBe(3);
+    // El fichero que ya dice ser SVG y el que solo lo revela al traerlo.
+    expect(files.dice.dataURL).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(files.calla.dataURL).toMatch(/^data:image\/svg\+xml;base64,/);
+    // El resto sigue en blob:, sin base64.
+    expect(files.foto.dataURL).toMatch(/^blob:/);
+
+    // Y la segunda vez sale de la caché, también como data:.
+    fetcher.mockClear();
+    const again = await buildHydratedFiles(api, fetcher, PROXY);
+    expect(again.files.dice.dataURL).toMatch(/^data:image\/svg\+xml/);
+    expect(fetcher).not.toHaveBeenCalledWith('https://cdn/logo.svg');
+  });
+
   it('NO muta la escena viva', async () => {
     const api = fakeApi({ a: remoto('a', 'https://cdn/x.webp') });
     const src = (api as never as { _source: () => Record<string, { dataURL: string }> })._source();
