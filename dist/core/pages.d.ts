@@ -209,6 +209,34 @@ export declare function fitAllPages(api: ExcalidrawImperativeAPI, opts?: {
  */
 export declare function deletePage(api: ExcalidrawImperativeAPI, pageId: string): boolean;
 /**
+ * PURA: borra una selección que incluye páginas, como «Eliminar página» con
+ * cada una. Devuelve `null` si en la selección no hay ninguna página: entonces
+ * el borrado es cosa de Excalidraw.
+ *
+ * El borrado de Excalidraw trata un marco como un simple contenedor: borra el
+ * marco y DEJA lo que lleva dentro, suelto y seleccionado. En Studio una página
+ * es su marco más un papel bloqueado, así que seleccionar con el recuadro desde
+ * fuera y pulsar Supr dejaba los papeles como hojas blancas que no se pueden
+ * coger, las formas apuntando a una página que ya no existe (fuera de Capas y
+ * de toda exportación) y la tira de páginas vacía. Un segundo Supr dejaba el
+ * diseño SIN páginas, que es justo lo que `deletePage` no permite.
+ *
+ * Aquí cada página seleccionada se va con todo lo suyo (papel incluido), lo
+ * demás que estuviera seleccionado también se borra, y lo que queda se
+ * reempaqueta y renumera como al borrar una página. Si se seleccionan TODAS, se
+ * van todas, la primera también: decidido así el 18-12 (dejarla vacía, o en
+ * blanco, parecía que no se había borrado). Para seguir se añade una con
+ * «Añadir»; es el único camino que deja un diseño sin páginas, a diferencia de
+ * `deletePage`, que se niega con la última.
+ */
+export declare function deleteSelectionWithPagesInArray(elements: readonly SceneElement[], selectedIds: Readonly<Record<string, unknown>>): readonly SceneElement[] | null;
+/**
+ * Supr con páginas en la selección: borra con `deleteSelectionWithPagesInArray`
+ * en UN paso de deshacer y deja la selección vacía. Devuelve `false` sin tocar
+ * nada si no hay páginas seleccionadas (que borre Excalidraw).
+ */
+export declare function deleteSelectedPages(api: ExcalidrawImperativeAPI): boolean;
+/**
  * Deja la escena en su forma canónica: adopta los marcos que hayan entrado por
  * fuera, reempaqueta la fila (x, y y marca de orden) y renumera. Un solo commit,
  * y NINGUNO cuando ya estaba bien —de ahí que las tres primitivas devuelvan la

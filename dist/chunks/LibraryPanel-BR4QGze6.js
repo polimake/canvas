@@ -551,6 +551,39 @@ function deletePage(api, pageId) {
   commitElements(api, remaining);
   return true;
 }
+function deleteSelectionWithPagesInArray(elements, selectedIds) {
+  const live = elements.filter((e) => !e.isDeleted);
+  const pages = framesInArray(live);
+  const doomed = pages.filter((f) => selectedIds[f.id]);
+  if (doomed.length === 0) return null;
+  const pageIds = new Set(doomed.map((f) => f.id));
+  const gone = /* @__PURE__ */ new Set();
+  for (const e of live) {
+    if (pageIds.has(e.id) || e.frameId && pageIds.has(e.frameId)) gone.add(e.id);
+    else if (selectedIds[e.id] && !isPageBackground(e)) gone.add(e.id);
+  }
+  for (const e of live) {
+    const container = e.containerId;
+    if (container && gone.has(container)) gone.add(e.id);
+  }
+  let remaining = live.filter((e) => !gone.has(e.id));
+  const order = framesInArray(remaining).map((f) => f.id);
+  remaining = packPagesInArray(remaining, order);
+  remaining = renumberPagesInArray(remaining, order);
+  return remaining;
+}
+function deleteSelectedPages(api) {
+  const selected = api.getAppState().selectedElementIds ?? {};
+  const next = deleteSelectionWithPagesInArray(api.getSceneElements(), selected);
+  if (!next) return false;
+  commitElements(api, next, "undoable", {
+    selectedElementIds: {},
+    selectedGroupIds: {},
+    editingGroupId: null,
+    contextMenu: null
+  });
+  return true;
+}
 function relayoutPages(api, capture = "undoable", names) {
   const elements = api.getSceneElements();
   let next = adoptStrayFramesInArray(elements, names);
@@ -1144,6 +1177,11 @@ const GroupIcon = () => /* @__PURE__ */ jsxs(Svg, { children: [
 const DuplicateIcon = () => /* @__PURE__ */ jsxs(Svg, { children: [
   /* @__PURE__ */ jsx("rect", { x: "9", y: "9", width: "12", height: "12", rx: "1" }),
   /* @__PURE__ */ jsx("path", { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" })
+] });
+const ResizeIcon = () => /* @__PURE__ */ jsxs(Svg, { children: [
+  /* @__PURE__ */ jsx("rect", { x: "3", y: "6", width: "13", height: "15", rx: "1.5" }),
+  /* @__PURE__ */ jsx("path", { d: "M14 3h7v7" }),
+  /* @__PURE__ */ jsx("path", { d: "M21 3l-7 7" })
 ] });
 const LockIcon = () => /* @__PURE__ */ jsxs(Svg, { children: [
   /* @__PURE__ */ jsx("rect", { x: "3", y: "11", width: "18", height: "11", rx: "1" }),
@@ -3666,8 +3704,137 @@ function CanvasMenu({
     /* @__PURE__ */ jsx(MainMenu.DefaultItems.Help, {})
   ] });
 }
+const PAGE_SIZE_MIN = 100;
+const PAGE_SIZE_MAX = 8e3;
+function PageSizePicker({
+  api,
+  page,
+  theme = "light",
+  labels: L,
+  onResized
+}) {
+  const c = palette[theme];
+  const [scaleContent, setScaleContent] = useState(true);
+  const [customW, setCustomW] = useState("");
+  const [customH, setCustomH] = useState("");
+  useEffect(() => {
+    setCustomW(String(page.width));
+    setCustomH(String(page.height));
+  }, [page.id, page.width, page.height]);
+  const apply = (size) => {
+    resizePage(api, page.id, size, { scaleContent });
+    onResized == null ? void 0 : onResized(size);
+  };
+  const customSize = (() => {
+    const w = Number.parseInt(customW, 10);
+    const h = Number.parseInt(customH, 10);
+    const ok = Number.isInteger(w) && Number.isInteger(h) && w >= PAGE_SIZE_MIN && w <= PAGE_SIZE_MAX && h >= PAGE_SIZE_MIN && h <= PAGE_SIZE_MAX;
+    return ok ? { width: w, height: h } : null;
+  })();
+  const inputStyle = {
+    width: "100%",
+    minWidth: 0,
+    padding: "6px 10px",
+    borderRadius: 999,
+    border: "none",
+    background: c.hover,
+    color: c.fg,
+    fontSize: 12,
+    fontFamily: PANEL_FONT
+  };
+  const onFieldKey = (e) => {
+    if (e.key === "Enter" && customSize) apply(customSize);
+  };
+  return /* @__PURE__ */ jsxs("div", { "data-testid": "canvas2-page-size", style: { display: "flex", flexDirection: "column", gap: 7 }, children: [
+    /* @__PURE__ */ jsx("div", { style: { display: "flex", flexWrap: "wrap", gap: 4 }, children: PAGE_SIZE_PRESETS.map((preset) => {
+      const puesto = page.width === preset.width && page.height === preset.height;
+      return /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => apply(preset),
+          title: `${preset.width}×${preset.height}`,
+          "aria-pressed": puesto,
+          style: {
+            all: "unset",
+            cursor: "pointer",
+            // Píldoras rellenas, sin borde; la puesta, en tinta.
+            padding: "5px 10px",
+            borderRadius: 999,
+            fontSize: 11,
+            fontWeight: 600,
+            color: puesto ? c.activeFg : c.sub,
+            background: puesto ? c.active : c.hover
+          },
+          children: L.sizes[preset.key] ?? preset.label
+        },
+        preset.key
+      );
+    }) }),
+    /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
+      /* @__PURE__ */ jsx(
+        "input",
+        {
+          value: customW,
+          onChange: (e) => setCustomW(e.target.value),
+          onKeyDown: onFieldKey,
+          inputMode: "numeric",
+          "aria-label": L.menu.width,
+          placeholder: L.menu.width,
+          style: inputStyle
+        }
+      ),
+      /* @__PURE__ */ jsx("span", { style: { color: c.sub, fontSize: 12 }, children: "×" }),
+      /* @__PURE__ */ jsx(
+        "input",
+        {
+          value: customH,
+          onChange: (e) => setCustomH(e.target.value),
+          onKeyDown: onFieldKey,
+          inputMode: "numeric",
+          "aria-label": L.menu.height,
+          placeholder: L.menu.height,
+          style: inputStyle
+        }
+      ),
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => customSize && apply(customSize),
+          disabled: !customSize,
+          style: {
+            all: "unset",
+            flexShrink: 0,
+            cursor: customSize ? "pointer" : "default",
+            padding: "6px 12px",
+            borderRadius: 999,
+            fontSize: 11,
+            fontWeight: 600,
+            color: customSize ? c.activeFg : c.sub,
+            background: customSize ? c.active : c.hover,
+            opacity: customSize ? 1 : 0.6
+          },
+          children: L.menu.apply
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxs("label", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: c.sub, cursor: "pointer" }, children: [
+      /* @__PURE__ */ jsx(
+        "input",
+        {
+          type: "checkbox",
+          checked: scaleContent,
+          onChange: (e) => setScaleContent(e.target.checked),
+          style: { accentColor: c.fg }
+        }
+      ),
+      L.menu.scaleContent
+    ] })
+  ] });
+}
 const OFFSET_Y = 30;
-const ACTIONS_W = 132;
+const ACTIONS_W = 160;
 function withoutNumber(name) {
   return name.replace(/^\s*\d+\s*[.)·:-]\s*/, "").trim() || name;
 }
@@ -3682,6 +3849,8 @@ function PageActions({
   const c = palette[theme];
   const [placed, setPlaced] = useState([]);
   const [armedDelete, setArmedDelete] = useState(false);
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const sizeRef = useRef(null);
   const [renaming, setRenaming] = useState(null);
   const renameDone = useRef(false);
   const confirmRef = useRef(null);
@@ -3712,7 +3881,26 @@ function PageActions({
     const t = setTimeout(() => setArmedDelete(false), 2500);
     return () => clearTimeout(t);
   }, [armedDelete]);
-  useEffect(() => setArmedDelete(false), [activePageId]);
+  useEffect(() => {
+    setArmedDelete(false);
+    setSizeOpen(false);
+  }, [activePageId]);
+  useEffect(() => {
+    if (!sizeOpen) return;
+    const onDown = (e) => {
+      var _a;
+      if (!((_a = sizeRef.current) == null ? void 0 : _a.contains(e.target))) setSizeOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") setSizeOpen(false);
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [sizeOpen]);
   if (placed.length === 0) return null;
   const pageCount = placed.length;
   const active = placed.find((p) => p.page.id === activePageId) ?? null;
@@ -3865,6 +4053,7 @@ function PageActions({
     active && /* @__PURE__ */ jsxs(
       "div",
       {
+        ref: sizeRef,
         "data-testid": "canvas2-page-actions",
         style: {
           position: "absolute",
@@ -3883,6 +4072,7 @@ function PageActions({
         children: [
           active.page.index > 0 && iconButton(L.pages.moveLeft, () => movePage(api, active.page.id, -1), /* @__PURE__ */ jsx(ChevronLeftIcon, {})),
           active.page.index < pageCount - 1 && iconButton(L.pages.moveRight, () => movePage(api, active.page.id, 1), /* @__PURE__ */ jsx(ChevronRightIcon, {})),
+          iconButton(L.menu.size, active.page.locked ? null : () => setSizeOpen((open) => !open), /* @__PURE__ */ jsx(ResizeIcon, {})),
           iconButton(L.pages.duplicate, () => {
             const id = duplicatePage(api, active.page.id, L.pages);
             if (id) select(id);
@@ -3923,7 +4113,38 @@ function PageActions({
                 children: L.pages.confirmDelete
               }
             )
-          ) : iconButton(L.pages.delete, () => setArmedDelete(true), /* @__PURE__ */ jsx(TrashIcon, {}), true))
+          ) : iconButton(L.pages.delete, () => setArmedDelete(true), /* @__PURE__ */ jsx(TrashIcon, {}), true)),
+          sizeOpen && !active.page.locked && /* @__PURE__ */ jsx(
+            "div",
+            {
+              role: "dialog",
+              "aria-label": L.menu.size,
+              "data-testid": "canvas2-page-size-popover",
+              style: {
+                position: "absolute",
+                top: "calc(100% + 6px)",
+                right: 0,
+                width: 280,
+                padding: 12,
+                boxSizing: "border-box",
+                borderRadius: 14,
+                background: c.bg,
+                boxShadow: ISLAND_SHADOW[theme],
+                color: c.fg,
+                fontSize: 12
+              },
+              children: /* @__PURE__ */ jsx(
+                PageSizePicker,
+                {
+                  api,
+                  page: active.page,
+                  theme,
+                  labels: L,
+                  onResized: () => goToPage(api, active.page.id)
+                }
+              )
+            }
+          )
         ]
       }
     )
@@ -4274,8 +4495,6 @@ function BrandGallery({
     }
   );
 }
-const SIZE_MIN = 100;
-const SIZE_MAX = 8e3;
 const BG_NEUTROS = ["#ffffff", "#1e1e1e"];
 function DesignPanel({
   api,
@@ -4288,9 +4507,6 @@ function DesignPanel({
   const L = mergeLabels(labelsProp);
   const c = palette[theme];
   const [pages, setPages] = useState(() => listPages(api));
-  const [scaleContent, setScaleContent] = useState(true);
-  const [customW, setCustomW] = useState("");
-  const [customH, setCustomH] = useState("");
   const activePage = pages.find((p) => p.id === activePageId) ?? null;
   const bgSwatches = useMemo(() => {
     const out = [];
@@ -4304,39 +4520,12 @@ function DesignPanel({
     refresh();
     return api.onChange(refresh);
   }, [api]);
-  useEffect(() => {
-    if (!activePage) return;
-    setCustomW(String(activePage.width));
-    setCustomH(String(activePage.height));
-  }, [activePage == null ? void 0 : activePage.id, activePage == null ? void 0 : activePage.width, activePage == null ? void 0 : activePage.height]);
-  const applyResize = (size) => {
-    if (!activePageId) return;
-    resizePage(api, activePageId, size, { scaleContent });
-    goToPage(api, activePageId);
-  };
-  const customSize = (() => {
-    const w = Number.parseInt(customW, 10);
-    const h = Number.parseInt(customH, 10);
-    const ok = Number.isInteger(w) && Number.isInteger(h) && w >= SIZE_MIN && w <= SIZE_MAX && h >= SIZE_MIN && h <= SIZE_MAX;
-    return ok ? { width: w, height: h } : null;
-  })();
   const rotulo = {
     fontSize: 10,
     fontWeight: 700,
     letterSpacing: "0.06em",
     textTransform: "uppercase",
     color: c.sub
-  };
-  const inputStyle = {
-    width: "100%",
-    minWidth: 0,
-    padding: "6px 10px",
-    borderRadius: 999,
-    border: "none",
-    background: c.hover,
-    color: c.fg,
-    fontSize: 12,
-    fontFamily: PANEL_FONT
   };
   return /* @__PURE__ */ jsxs(
     "div",
@@ -4367,101 +4556,14 @@ function DesignPanel({
         ),
         !viewMode && activePage && /* @__PURE__ */ jsxs("div", { style: { display: "flex", flexDirection: "column", gap: 7 }, children: [
           /* @__PURE__ */ jsx("div", { style: rotulo, children: L.dock.page }),
-          /* @__PURE__ */ jsx("div", { style: { display: "flex", flexWrap: "wrap", gap: 4 }, children: PAGE_SIZE_PRESETS.map((preset) => {
-            const puesto = activePage.width === preset.width && activePage.height === preset.height;
-            return /* @__PURE__ */ jsx(
-              "button",
-              {
-                type: "button",
-                onClick: () => applyResize(preset),
-                title: `${preset.width}×${preset.height}`,
-                style: {
-                  all: "unset",
-                  cursor: "pointer",
-                  // Píldoras rellenas, sin borde; la puesta, en tinta.
-                  padding: "5px 10px",
-                  borderRadius: 999,
-                  fontSize: 11,
-                  fontWeight: 600,
-                  color: puesto ? c.activeFg : c.sub,
-                  background: puesto ? c.active : c.hover
-                },
-                children: L.sizes[preset.key] ?? preset.label
-              },
-              preset.key
-            );
-          }) }),
-          /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
-            /* @__PURE__ */ jsx(
-              "input",
-              {
-                value: customW,
-                onChange: (e) => setCustomW(e.target.value),
-                onKeyDown: (e) => e.key === "Enter" && customSize && applyResize(customSize),
-                inputMode: "numeric",
-                "aria-label": L.menu.width,
-                placeholder: L.menu.width,
-                style: inputStyle
-              }
-            ),
-            /* @__PURE__ */ jsx("span", { style: { color: c.sub, fontSize: 12 }, children: "×" }),
-            /* @__PURE__ */ jsx(
-              "input",
-              {
-                value: customH,
-                onChange: (e) => setCustomH(e.target.value),
-                onKeyDown: (e) => e.key === "Enter" && customSize && applyResize(customSize),
-                inputMode: "numeric",
-                "aria-label": L.menu.height,
-                placeholder: L.menu.height,
-                style: inputStyle
-              }
-            ),
-            /* @__PURE__ */ jsx(
-              "button",
-              {
-                type: "button",
-                onClick: () => customSize && applyResize(customSize),
-                disabled: !customSize,
-                style: {
-                  all: "unset",
-                  flexShrink: 0,
-                  cursor: customSize ? "pointer" : "default",
-                  padding: "6px 12px",
-                  borderRadius: 999,
-                  fontSize: 11,
-                  fontWeight: 600,
-                  color: customSize ? c.activeFg : c.sub,
-                  background: customSize ? c.active : c.hover,
-                  opacity: customSize ? 1 : 0.6
-                },
-                children: L.menu.apply
-              }
-            )
-          ] }),
-          /* @__PURE__ */ jsxs(
-            "label",
+          /* @__PURE__ */ jsx(
+            PageSizePicker,
             {
-              style: {
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                fontSize: 11,
-                color: c.sub,
-                cursor: "pointer"
-              },
-              children: [
-                /* @__PURE__ */ jsx(
-                  "input",
-                  {
-                    type: "checkbox",
-                    checked: scaleContent,
-                    onChange: (e) => setScaleContent(e.target.checked),
-                    style: { accentColor: c.fg }
-                  }
-                ),
-                L.menu.scaleContent
-              ]
+              api,
+              page: activePage,
+              theme,
+              labels: L,
+              onResized: () => goToPage(api, activePage.id)
             }
           ),
           /* @__PURE__ */ jsx("div", { style: { ...rotulo, marginTop: 3 }, children: L.menu.background }),
@@ -8313,11 +8415,11 @@ function nudgeSelection(elements, selectedElementIds, dx, dy) {
   };
   return elements.map((el) => moves(el) ? newElementWith(el, { x: el.x + dx, y: el.y + dy }) : el);
 }
-const isMac = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-const ctrlOrCmd = (e) => isMac ? e.metaKey : e.ctrlKey;
+const isMac$1 = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+const ctrlOrCmd = (e) => isMac$1 ? e.metaKey : e.ctrlKey;
 const matchLetter = (e, letter) => e.key.toLowerCase() === letter || !/^[a-z]$/i.test(e.key) && e.code === `Key${letter.toUpperCase()}`;
 const isUndoKey = (e) => ctrlOrCmd(e) && !e.shiftKey && !e.altKey && matchLetter(e, "z");
-const isRedoKey = (e) => ctrlOrCmd(e) && e.shiftKey && !e.altKey && matchLetter(e, "z") || !isMac && e.ctrlKey && !e.shiftKey && !e.altKey && matchLetter(e, "y");
+const isRedoKey = (e) => ctrlOrCmd(e) && e.shiftKey && !e.altKey && matchLetter(e, "z") || !isMac$1 && e.ctrlKey && !e.shiftKey && !e.altKey && matchLetter(e, "y");
 const ICON_PATH = {
   undo: "M7.5 10.833 4.167 7.5 7.5 4.167M4.167 7.5h9.166a3.333 3.333 0 0 1 0 6.667H12.5",
   redo: "M12.5 10.833 15.833 7.5 12.5 4.167M15.833 7.5H6.667a3.333 3.333 0 1 0 0 6.667H7.5"
@@ -8405,6 +8507,54 @@ function canvaGestureActions() {
 }
 function installCanvaGestures(api) {
   for (const action of canvaGestureActions()) api.registerAction(action);
+}
+const isMac = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+function isDeleteKey(event) {
+  return (event.key === "Delete" || event.key === "Backspace") && !(isMac ? event.metaKey : event.ctrlKey);
+}
+function isDeleteControl(target, deleteLabel) {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('li[data-testid="deleteSelectedElements"]')) return true;
+  const button = target.closest("button");
+  return Boolean(
+    button && deleteLabel && button.getAttribute("aria-label") === deleteLabel && button.closest(".selected-shape-actions")
+  );
+}
+function editingSomething(api) {
+  const state = api.getAppState();
+  return Boolean(state.editingTextElement || state.editingLinearElement);
+}
+function PageDeleteGuard({ api, enabled }) {
+  const { t } = useI18n();
+  const deleteLabel = t("labels.delete");
+  const anchor = useRef(null);
+  useEffect(() => {
+    var _a;
+    if (!api || !enabled) return;
+    const container = ((_a = anchor.current) == null ? void 0 : _a.closest(".excalidraw")) ?? null;
+    if (!container) return;
+    const inside2 = (target) => target instanceof Node && container.contains(target);
+    const take = (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const onKey = (event) => {
+      if (!isDeleteKey(event) || event.defaultPrevented || event.isComposing) return;
+      if (!inside2(event.target) || isTypingTarget(event.target) || editingSomething(api)) return;
+      if (deleteSelectedPages(api)) take(event);
+    };
+    const onClick = (event) => {
+      if (!inside2(event.target) || !isDeleteControl(event.target, deleteLabel)) return;
+      if (deleteSelectedPages(api)) take(event);
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("click", onClick, true);
+    };
+  }, [api, enabled, deleteLabel]);
+  return /* @__PURE__ */ jsx("span", { ref: anchor, hidden: true });
 }
 const HANDLE_ZONE_PX = 16;
 function boxOf(el) {
@@ -9584,7 +9734,7 @@ ${css}` : css;
             onMediaDrop(payload, at, hit ? { replaceElementId: hit.id } : void 0);
           },
           children: [
-            /* @__PURE__ */ jsx(
+            /* @__PURE__ */ jsxs(
               Excalidraw,
               {
                 initialData,
@@ -9640,25 +9790,28 @@ ${css}` : css;
                     files: prunedFiles
                   }, opensInSlidesRef.current));
                 },
-                children: /* @__PURE__ */ jsx(
-                  CanvasMenu,
-                  {
-                    pages,
-                    workspace,
-                    onWorkspaceChange: changeWorkspace,
-                    api,
-                    activePageId,
-                    viewMode,
-                    hydrateFiles,
-                    fontFaces: fuentes.faces,
-                    onSaveComponent,
-                    themeChoice,
-                    labels: L,
-                    lang: langCode,
-                    title: slidesHost == null ? void 0 : slidesHost.title,
-                    onExported
-                  }
-                )
+                children: [
+                  /* @__PURE__ */ jsx(
+                    CanvasMenu,
+                    {
+                      pages,
+                      workspace,
+                      onWorkspaceChange: changeWorkspace,
+                      api,
+                      activePageId,
+                      viewMode,
+                      hydrateFiles,
+                      fontFaces: fuentes.faces,
+                      onSaveComponent,
+                      themeChoice,
+                      labels: L,
+                      lang: langCode,
+                      title: slidesHost == null ? void 0 : slidesHost.title,
+                      onExported
+                    }
+                  ),
+                  /* @__PURE__ */ jsx(PageDeleteGuard, { api, enabled: Boolean(pages) && !viewMode })
+                ]
               }
             ),
             swapTarget && api ? (() => {
@@ -10020,4 +10173,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-DHo5ZXlT.js.map
+//# sourceMappingURL=LibraryPanel-BR4QGze6.js.map

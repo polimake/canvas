@@ -1,6 +1,6 @@
 "use client";
-import { h as pageElementsInOrder, i as buildPersistableFiles, j as mesaGuardada, k as packPagesInArray, r as renumberPagesInArray, n as commitElements, o as goToPage } from "./chunks/LibraryPanel-DHo5ZXlT.js";
-import { B, C, a, b, D, q, c, d, s, E, I, L, e, t, u, v, w, P, f, g, S, T, x, y, z, A, F, G, H, J, K, N, O, Q, a as a2, R, U, W, X, Y, Z, _, $, a0, a1, a2 as a22, a3, a4, a5, a6, a7, a8, a9, aa, ab, ac, ad, ae, af, ag, ah, ai, aj, ak, al, am, an, ao, ap, aq, l, ar, as, m, at, au, av, p, aw, ax, ay, az, aA, aB, aC, aD, aE, aF, aG, aH, aI, aJ, aK, aL, aM, aN, aO, aP, aQ, aR, aS, aT, aU } from "./chunks/LibraryPanel-DHo5ZXlT.js";
+import { h as pageElementsInOrder, i as buildPersistableFiles, j as mesaGuardada, k as packPagesInArray, r as renumberPagesInArray, n as commitElements, o as goToPage } from "./chunks/LibraryPanel-BR4QGze6.js";
+import { B, C, a, b, D, q, c, d, s, E, I, L, e, t, u, v, w, P, f, g, S, T, x, y, z, A, F, G, H, J, K, N, O, Q, a as a2, R, U, W, X, Y, Z, _, $, a0, a1, a2 as a22, a3, a4, a5, a6, a7, a8, a9, aa, ab, ac, ad, ae, af, ag, ah, ai, aj, ak, al, am, an, ao, ap, aq, l, ar, as, m, at, au, av, p, aw, ax, ay, az, aA, aB, aC, aD, aE, aF, aG, aH, aI, aJ, aK, aL, aM, aN, aO, aP, aQ, aR, aS, aT, aU } from "./chunks/LibraryPanel-BR4QGze6.js";
 import { d as d2 } from "./chunks/pageNames-CYq2eAyB.js";
 import { P as P2 } from "./chunks/layout-BEpoNps2.js";
 import "@excalidraw/excalidraw/index.css";
@@ -18,6 +18,9 @@ async function blobToDataUrl(blob, fallbackMime) {
     binary += String.fromCharCode(...bytes.subarray(i2, i2 + CHUNK));
   }
   return `data:${blob.type || fallbackMime};base64,${btoa(binary)}`;
+}
+function isSvg(mimeType) {
+  return (mimeType ?? "").toLowerCase().split(";")[0].trim() === "image/svg+xml";
 }
 function needsHydration(value) {
   return typeof value === "string" && !value.startsWith("data:") && !value.startsWith("blob:");
@@ -97,8 +100,8 @@ async function buildHydratedFiles(api, fetcher, { output = "blob", preferProxy =
   await Promise.all(
     pending.map(async (file) => {
       const remota = file.dataURL;
-      const key = cacheKey(remota, output);
-      const cached = cacheGet(key);
+      const asked = isSvg(file.mimeType) ? "dataurl" : output;
+      const cached = cacheGet(cacheKey(remota, asked));
       if (cached) {
         files[file.id] = { ...file, dataURL: cached.url, mimeType: cached.mimeType };
         hydrated += 1;
@@ -107,7 +110,9 @@ async function buildHydratedFiles(api, fetcher, { output = "blob", preferProxy =
       try {
         const blob = await fetchBytes(remota, fetcher, preferProxy);
         const mimeType = blob.type || file.mimeType;
-        const entry = output === "blob" ? { url: URL.createObjectURL(blob), mimeType, bytes: blob.size, revocable: true } : await (async () => {
+        const mode = isSvg(mimeType) ? "dataurl" : asked;
+        const key = cacheKey(remota, mode);
+        const entry = mode === "blob" ? { url: URL.createObjectURL(blob), mimeType, bytes: blob.size, revocable: true } : await (async () => {
           const dataURL = await blobToDataUrl(blob, file.mimeType);
           return { url: dataURL, mimeType, bytes: dataURL.length, revocable: false };
         })();

@@ -4,6 +4,8 @@ export declare const ChevronDownIcon: () => import("react").JSX.Element;
 /** Un grupo en la lista de capas: dos piezas solapadas. */
 export declare const GroupIcon: () => import("react").JSX.Element;
 export declare const DuplicateIcon: () => import("react").JSX.Element;
+/** Tamaño y proporción de la página: un marco con una esquina que se estira. */
+export declare const ResizeIcon: () => import("react").JSX.Element;
 export declare const LockIcon: () => import("react").JSX.Element;
 export declare const UnlockIcon: () => import("react").JSX.Element;
 export declare const TrashIcon: () => import("react").JSX.Element;
