@@ -42,6 +42,7 @@ const MainMenu = Object.assign(
                   openMenu: appState.openMenu === "canvas" ? null : "canvas",
                 });
               }}
+              aria-label={t("buttons.menu")}
               data-testid="main-menu-trigger"
               className="main-menu-trigger"
             >
