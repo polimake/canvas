@@ -39,6 +39,8 @@ export const excalMock = {
     };
   },
   getNonDeletedElements: (els: any[]) => els.filter((e) => !e.isDeleted),
+  // Los textos de Excalidraw (la papelera de pageDeleteGuard, los botones de deshacer): la clave tal cual.
+  useI18n: () => ({ t: (k: string) => k }),
   getVisibleSceneBounds: () => [0, 0, 1000, 1000] as const,
   Excalidraw: () => null,
   exportToBlob: vi.fn(),

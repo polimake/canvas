@@ -41,6 +41,7 @@ import { copyDropEffect } from '../shared/dropEffect';
 import { imageAtScenePoint, type ImageHit } from '../../core/media';
 import { palette } from '../shared/theme';
 import { installCanvaGestures } from './canvaGestures';
+import { PageDeleteGuard } from './pageDeleteGuard';
 import { installKeyRouting } from './keyRouting';
 import { installCanvaPick } from './canvaPick';
 import { installCanvaDrag } from './canvaDrag';
@@ -1373,6 +1374,8 @@ export function Canvas2Editor({
             title={slidesHost?.title}
             onExported={onExported}
           />
+          {/* Supr con páginas en la selección: las borra enteras (ver pageDeleteGuard). */}
+          <PageDeleteGuard api={api} enabled={Boolean(pages) && !viewMode} />
       </Excalidraw>
       {/* Marco de «suelta aquí y sustituyo esta». Es lo ÚNICO que anuncia que
           Mayúsculas + soltar hace algo distinto: un modificador sin señal en
