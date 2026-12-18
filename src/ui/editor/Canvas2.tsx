@@ -25,6 +25,7 @@ import { WorkspaceLayout } from '../workspaces/WorkspaceLayout';
 import { CANVAS_WORKSPACES, type CanvasWorkspace, type WorkspacePanel } from '../workspaces/types';
 import { SlidesWorkspace, type SlidesHostOptions } from '../workspaces/slides/SlidesWorkspace';
 import { readWorkspace, saveWorkspace } from '../workspaces/preference';
+import { sceneOpensInSlides, withSceneWorkspace } from '../../core/workspace';
 import { useIsNarrow } from '../hooks/narrow';
 import { ToolbarSlot } from './ToolbarSlot';
 import type { FilesMap } from '../hooks/pageThumbnails';
@@ -60,14 +61,29 @@ export type Canvas2Api = ExcalidrawImperativeAPI;
 export interface Canvas2Controls {
   /** Suelta ya el `onSceneChange` pendiente, si lo hay. */
   flushSceneChange: () => void;
+  /**
+   * ¿El diseño se abre en Presentación? Lo que traía la escena, cambiado por
+   * quien elige o deja Presentación o importa diapositivas (`core/workspace.ts`).
+   */
+  opensInSlides: () => boolean;
+  /** La escena dada con esa marca puesta o quitada: para el host que guarda la suya. */
+  withWorkspace: <T extends object>(scene: T) => T;
 }
 
 export interface Canvas2EditorProps {
   /** Controlled workspace. Switching changes only the surrounding UI. */
   workspace?: CanvasWorkspace;
-  /** Initial workspace when no saved preference exists. Defaults to `excalidraw`. */
+  /**
+   * Initial workspace when no saved preference exists. Defaults to `excalidraw`.
+   * Una escena marcada como presentación (`workspace: 'slides'`) abre en
+   * Presentación por encima de los dos.
+   */
   defaultWorkspace?: CanvasWorkspace;
-  /** The host may persist this UI preference separately from the document. */
+  /**
+   * Alguien eligió un espacio. Si era Presentación, o la dejó, la marca del
+   * diseño ya cambió (`Canvas2Controls.opensInSlides`) y sale en el siguiente
+   * `onSceneChange`: el host que guarde aparte puede hacerlo ya.
+   */
   onWorkspaceChange?: (workspace: CanvasWorkspace) => void;
   /** Optional className for the wrapper. The wrapper fills its parent (100% ×
    *  100%), so the parent MUST establish a concrete height. */
@@ -515,7 +531,16 @@ export function Canvas2Editor({
   modeControl,
   toolbarActions,
 }: Canvas2EditorProps) {
-  const [localWorkspace, setLocalWorkspace] = useState(() => readWorkspace(defaultWorkspace));
+  /**
+   * La marca del documento (`core/workspace.ts`): la de la escena al abrir, y
+   * luego lo que elija quien edita. Ref: no repinta nada, va con lo que se guarda.
+   */
+  const opensInSlidesRef = useRef(sceneOpensInSlides(initialScene));
+  // Un diseño que es una presentación abre en Presentación aunque este navegador
+  // recuerde otro espacio; ese gusto no se toca (ver `changeWorkspace`).
+  const [localWorkspace, setLocalWorkspace] = useState(() =>
+    opensInSlidesRef.current ? 'slides' : readWorkspace(defaultWorkspace),
+  );
   /** Panel abierto en la vista Excalidraw (flecha, pestañas o píldora); el host puede llevarlo. */
   const [localOpenPanel, setLocalOpenPanel] = useState<string | null>(null);
   const openPanel = openPanelProp !== undefined ? openPanelProp : localOpenPanel;
@@ -545,14 +570,34 @@ export function Canvas2Editor({
    * fotos se quedarían con la contrainversión y saldrían en negativo.
    */
   const sceneTheme = pages && theme === 'dark' ? 'light' : theme;
-  // Solo lo que elige quien edita: si el host abre un diseño en Presentación
-  // porque el diseño lo dice, eso no pasa a ser el gusto de este navegador.
+  // Solo lo que elige quien edita: si el diseño se abre en Presentación porque
+  // lo dice él (o el host), eso no pasa a ser el gusto de este navegador. Lo
+  // elegido sí cambia la marca del diseño: elegir Presentación lo hace una
+  // presentación, y elegir otro espacio deja de serlo.
   const changeWorkspace = (next: CanvasWorkspace) => {
     if (next === workspace) return;
     saveWorkspace(next);
+    opensInSlidesRef.current = next === 'slides';
     if (workspaceProp === undefined) setLocalWorkspace(next);
     onWorkspaceChange?.(next);
   };
+  // Importar diapositivas hace del diseño una presentación: la marca se pone en
+  // cuanto llegan las páginas, aunque se estuviera en Presentación solo por gusto.
+  const slidesHostMarked = useMemo<SlidesHostOptions | undefined>(() => {
+    const importSlides = slidesHost?.importSlides;
+    if (!importSlides) return slidesHost;
+    return {
+      ...slidesHost,
+      importSlides: {
+        ...importSlides,
+        load: async (file) => {
+          const result = await importSlides.load(file);
+          if (result) opensInSlidesRef.current = true;
+          return result;
+        },
+      },
+    };
+  }, [slidesHost]);
   const brand = useMemo(() => resolveBrandKit(brandKit), [brandKit]);
   // Los textos propios, en el idioma de Excalidraw: los de serie de `langCode`
   // con los del host encima. A los paneles va ESTE juego completo y no el
@@ -1246,7 +1291,11 @@ export function Canvas2Editor({
         excalidrawAPI={(instance) => {
           apiRef.current = instance;
           setApi(instance);
-          onReady?.(instance, { flushSceneChange: emitScene.flush });
+          onReady?.(instance, {
+            flushSceneChange: emitScene.flush,
+            opensInSlides: () => opensInSlidesRef.current,
+            withWorkspace: (scene) => withSceneWorkspace(scene, opensInSlidesRef.current),
+          });
         }}
         onChange={(elements, appState, files) => {
           // Selection-following (pages mode): selecting an element activates
@@ -1292,11 +1341,11 @@ export function Canvas2Editor({
           const prunedFiles = files
             ? Object.fromEntries(Object.entries(files).filter(([id]) => referenced.has(id)))
             : files;
-          emitScene({
+          emitScene(withSceneWorkspace({
             elements: live,
             appState: { viewBackgroundColor: bg },
             files: prunedFiles,
-          } as Canvas2Scene);
+          } as Canvas2Scene, opensInSlidesRef.current));
         }}
       >
         {/* Fondo de página, tamaño, insertar texto y exportación.
@@ -1433,7 +1482,7 @@ export function Canvas2Editor({
           workspaces={CANVAS_WORKSPACES}
           mesa={mesaDelTema(theme)}
           onSaveComponent={onSaveComponent}
-          host={slidesHost}
+          host={slidesHostMarked}
           onExported={onExported}
           lang={langCode}
           openPanel={openPanel}
