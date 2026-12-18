@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { ExcalidrawImperativeAPI } from '../../core/excal';
 import { BrandGallery } from './BrandGallery';
-import { PAGE_SIZE_PRESETS, listPages, resizePage, goToPage, type PageInfo, type PageSize } from '../../core/pages';
+import { listPages, goToPage, type PageInfo } from '../../core/pages';
 import { getPageBackground, setPageBackgroundColor } from '../../core/background';
 import { resolveBrandKit, type BrandKitInput } from '../../core/brand';
 import { PANEL_FONT, palette } from '../shared/theme';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
+import { PageSizePicker } from '../shared/PageSizePicker';
 
 /**
  * Pestaña «Diseño» del dock: la marca del cliente y los ajustes de la PÁGINA
@@ -19,10 +20,6 @@ import { mergeLabels, type PartialLabels } from '../shared/labels';
  * Aquí están donde ya se mira para tocar la marca, y con el mismo alcance que el
  * resto del dock — la página activa.
  */
-
-/** Ancho de página admitido, en píxeles. */
-const SIZE_MIN = 100;
-const SIZE_MAX = 8000;
 
 /** Cierran la fila de fondos a un clic, detrás de los colores del cliente: son
  *  los dos que valen para cualquier marca. El selector cubre el resto. */
@@ -50,9 +47,6 @@ export function DesignPanel({
   const L = mergeLabels(labelsProp);
   const c = palette[theme];
   const [pages, setPages] = useState<PageInfo[]>(() => listPages(api));
-  const [scaleContent, setScaleContent] = useState(true);
-  const [customW, setCustomW] = useState('');
-  const [customH, setCustomH] = useState('');
 
   const activePage = pages.find((p) => p.id === activePageId) ?? null;
 
@@ -76,47 +70,12 @@ export function DesignPanel({
     return api.onChange(refresh);
   }, [api]);
 
-  // Los campos arrancan con las medidas de la página activa, para que ajustar
-  // 20px no obligue a teclear las dos cifras.
-  useEffect(() => {
-    if (!activePage) return;
-    setCustomW(String(activePage.width));
-    setCustomH(String(activePage.height));
-  }, [activePage?.id, activePage?.width, activePage?.height]);
-
-  const applyResize = (size: PageSize) => {
-    if (!activePageId) return;
-    resizePage(api, activePageId, size, { scaleContent });
-    goToPage(api, activePageId);
-  };
-
-  const customSize = (() => {
-    const w = Number.parseInt(customW, 10);
-    const h = Number.parseInt(customH, 10);
-    const ok =
-      Number.isInteger(w) && Number.isInteger(h) &&
-      w >= SIZE_MIN && w <= SIZE_MAX && h >= SIZE_MIN && h <= SIZE_MAX;
-    return ok ? { width: w, height: h } : null;
-  })();
-
   const rotulo: CSSProperties = {
     fontSize: 10,
     fontWeight: 700,
     letterSpacing: '0.06em',
     textTransform: 'uppercase',
     color: c.sub,
-  };
-
-  const inputStyle: CSSProperties = {
-    width: '100%',
-    minWidth: 0,
-    padding: '6px 10px',
-    borderRadius: 999,
-    border: 'none',
-    background: c.hover,
-    color: c.fg,
-    fontSize: 12,
-    fontFamily: PANEL_FONT,
   };
 
   return (
@@ -148,93 +107,13 @@ export function DesignPanel({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
           <div style={rotulo}>{L.dock.page}</div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-            {PAGE_SIZE_PRESETS.map((preset) => {
-              const puesto =
-                activePage.width === preset.width && activePage.height === preset.height;
-              return (
-                <button
-                  key={preset.key}
-                  type="button"
-                  onClick={() => applyResize(preset)}
-                  title={`${preset.width}×${preset.height}`}
-                  style={{
-                    all: 'unset',
-                    cursor: 'pointer',
-                    // Píldoras rellenas, sin borde; la puesta, en tinta.
-                    padding: '5px 10px',
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: puesto ? c.activeFg : c.sub,
-                    background: puesto ? c.active : c.hover,
-                  }}
-                >
-                  {L.sizes[preset.key] ?? preset.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <input
-              value={customW}
-              onChange={(e) => setCustomW(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && customSize && applyResize(customSize)}
-              inputMode="numeric"
-              aria-label={L.menu.width}
-              placeholder={L.menu.width}
-              style={inputStyle}
-            />
-            <span style={{ color: c.sub, fontSize: 12 }}>×</span>
-            <input
-              value={customH}
-              onChange={(e) => setCustomH(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && customSize && applyResize(customSize)}
-              inputMode="numeric"
-              aria-label={L.menu.height}
-              placeholder={L.menu.height}
-              style={inputStyle}
-            />
-            <button
-              type="button"
-              onClick={() => customSize && applyResize(customSize)}
-              disabled={!customSize}
-              style={{
-                all: 'unset',
-                flexShrink: 0,
-                cursor: customSize ? 'pointer' : 'default',
-                padding: '6px 12px',
-                borderRadius: 999,
-                fontSize: 11,
-                fontWeight: 600,
-                color: customSize ? c.activeFg : c.sub,
-                background: customSize ? c.active : c.hover,
-                opacity: customSize ? 1 : 0.6,
-              }}
-            >
-              {L.menu.apply}
-            </button>
-          </div>
-
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 11,
-              color: c.sub,
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={scaleContent}
-              onChange={(e) => setScaleContent(e.target.checked)}
-              style={{ accentColor: c.fg }}
-            />
-            {L.menu.scaleContent}
-          </label>
+          <PageSizePicker
+            api={api}
+            page={activePage}
+            theme={theme}
+            labels={L}
+            onResized={() => goToPage(api, activePage.id)}
+          />
 
           <div style={{ ...rotulo, marginTop: 3 }}>{L.menu.background}</div>
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}>

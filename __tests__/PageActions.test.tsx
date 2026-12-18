@@ -135,6 +135,30 @@ describe('PageActions', () => {
     expect(screen.queryByText('¿Eliminar?')).toBeNull();
   });
 
+  it('junto a duplicar, el tamaño: abre los formatos y cambia la página activa', () => {
+    const { api } = tres();
+    render(<PageActions api={api as never} activePageId="b" />);
+    const boton = screen.getByRole('button', { name: 'Tamaño de la página' });
+    // Va justo antes de duplicar.
+    expect(boton.nextElementSibling?.getAttribute('aria-label')).toBe('Duplicar página');
+    fireEvent.click(boton);
+    fireEvent.click(screen.getByRole('button', { name: /Story/ }));
+    expect(api.getSceneElements().find((e: { id: string }) => e.id === 'b')).toMatchObject({ width: 1080, height: 1920 });
+    // Las otras no cambian.
+    expect(api.getSceneElements().find((e: { id: string }) => e.id === 'a')).toMatchObject({ height: 1350 });
+  });
+
+  it('el tamaño se cierra con Esc, y en una página bloqueada no se ofrece', () => {
+    const { api } = fakeApi([frame('a', 0, 0, 1080, 1350), frame('b', 1128, 0, 1080, 1350, { locked: true })]);
+    const { rerender } = render(<PageActions api={api as never} activePageId="a" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tamaño de la página' }));
+    expect(screen.getByTestId('canvas2-page-size-popover')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('canvas2-page-size-popover')).toBeNull();
+    rerender(<PageActions api={api as never} activePageId="b" />);
+    expect((screen.getByRole('button', { name: 'Tamaño de la página' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('una página bloqueada no ofrece borrarse', () => {
     const { api } = fakeApi([
       frame('a', 0, 0, 1080, 1350),
