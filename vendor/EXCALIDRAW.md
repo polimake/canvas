@@ -66,6 +66,7 @@ la de npm. Encima:
 | `polimake.2` | Radio pedido: con `roundness` de tipo 3 y `value`, el radio es `min(value, medio lado menor)` y las esquinas son arcos (uno grande hace una píldora). Sin `value`, igual que siempre. | `shapes.tsx`, `scene/Shape.ts` |
 | `polimake.2` | Foto redondeada en el SVG: el redondeo cae sobre el trozo visible si está recortada, y `clip-path` va sin espacio de nombres (al guardar el fichero se perdía y salía con esquinas rectas). | `renderer/staticSvgScene.ts` |
 | `polimake.2` (sin recompilar) | Español completo: las 106 claves de `en.json` que `es-ES.json` no tenía o tenía vacías (salían en inglés con el lienzo en español). Rehecho a mano solo `excalidraw-dist/dist/prod/locales/es-ES-U4NZUMDT.js` con el esbuild del repo (`esbuild es-ES.json --format=esm --minify --target=es2020`, delante el mismo `import"../chunk-SRAX5OIU.js";`): con el `es-ES.json` anterior sale idéntico byte a byte al que había. `__tests__/excalidrawEspanol.test.ts` pide todas las claves de `en.json` y que el dist lleve lo del fuente. Al traer lo suyo, su Crowdin cambia este fichero a menudo: el conflicto se resuelve quedándose con lo traducido. | `locales/es-ES.json` |
+| `polimake.2` (sin recompilar) | El botón ☰ tiene nombre para el lector de pantalla (`buttons.menu`: «Menú»); solo era un icono. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js`; la próxima compilación lo deja idéntico desde el fuente. | `components/main-menu/MainMenu.tsx` |
 
 Candidatos, de más a menos código que nos ahorran:
 
