@@ -625,6 +625,14 @@
 [data-canvas2] :is(.layer-ui__wrapper__footer, [data-canvas2-pages], .canvas2-mode-tools) {
   margin-bottom: var(--canvas2-host-inset-bottom, 0px);
 }
+/* En la misma fila va la píldora de deshacer y zoom (hasta 250 px a la izquierda). La tira
+   centrada deja ese hueco a los dos lados; por debajo de 1000 px no cabe y sube por encima
+   (una tableta de pie tiene alto de sobra). El `* 999` hace de «si»: los porcentajes son del
+   ancho del lienzo, y así no hay que volverlo contenedor de consultas. */
+[data-canvas2]:not([data-canvas2-narrow]) [data-canvas2-pages] {
+  max-width: min(920px, 94%, max(100% - 500px, (1000px - 100%) * 999));
+  margin-bottom: calc(var(--canvas2-host-inset-bottom, 0px) + clamp(0px, (1000px - 100%) * 999, 56px));
+}
 [data-canvas2-narrow] [data-canvas2-pages] {
   bottom: 8px;
   /* Entre el menú (izquierda) y deshacer/rehacer (derecha). */

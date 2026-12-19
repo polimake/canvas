@@ -12,6 +12,7 @@ import {
   renamePage,
   type PageInfo,
 } from '../../core/pages';
+import { MOBILE_TOOLBAR_HEIGHT } from '../../core/mobile';
 import { displayPageName, isDefaultPageName } from '../../core/pageNames';
 import { ISLAND_SHADOW, PANEL_FONT, palette } from '../shared/theme';
 import { PageSizePicker } from '../shared/PageSizePicker';
@@ -52,6 +53,11 @@ export interface PageActionsProps {
   activePageId?: string | null;
   theme?: 'light' | 'dark';
   onActiveChange?: (id: string) => void;
+  /**
+   * Excalidraw está en su modo móvil (ver `narrow.ts`): su barra va arriba, y lo
+   * que quede debajo de ella no se pinta. «Eliminar página» caía sobre «Texto».
+   */
+  narrow?: boolean;
   /** Textos, inyectados por el host (ver labels.ts). */
   labels?: PartialLabels;
 }
@@ -73,6 +79,7 @@ export function PageActions({
   activePageId,
   theme = 'light',
   onActiveChange,
+  narrow = false,
   labels: labelsProp,
 }: PageActionsProps) {
   const L = mergeLabels(labelsProp);
@@ -151,7 +158,9 @@ export function PageActions({
 
   if (placed.length === 0) return null;
   const pageCount = placed.length;
-  const active = placed.find((p) => p.page.id === activePageId) ?? null;
+  // Debajo de la barra de herramientas del móvil no se pinta nada (ver `narrow`).
+  const visible = narrow ? placed.filter((p) => p.top >= MOBILE_TOOLBAR_HEIGHT) : placed;
+  const active = visible.find((p) => p.page.id === activePageId) ?? null;
 
   const select = (id: string) => {
     onActiveChange?.(id);
@@ -198,7 +207,7 @@ export function PageActions({
   return (
     <>
       <div data-testid="canvas2-page-labels" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 90 }}>
-        {placed.map(({ left, top, width, page }) => {
+        {visible.map(({ left, top, width, page }) => {
           const isActive = page.id === activePageId;
           const custom = !isDefaultPageName(page.name);
           const editing = renaming?.id === page.id;

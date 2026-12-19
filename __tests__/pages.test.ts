@@ -18,6 +18,7 @@ const {
   setPageLocked,
   isPageLocked,
   focusLayer,
+  goToPage,
   deleteSelectedPages,
 } = await import('../src/core/pages.js');
 
@@ -377,6 +378,22 @@ describe('single-undo + ordering guarantees', () => {
     const f = api.getSceneElements().find((e: any) => e.id === 'a');
     expect(f.name).toBe('Portada');
     expect(f.version).toBe(1);
+  });
+
+  describe('goToPage', () => {
+    it.each([
+      ['en escritorio', 1366, 720, { viewportZoomFactor: 0.72 }],
+      ['con el teléfono de pie', 375, 619, { viewportZoomFactor: 0.72 }],
+      // Debajo de la barra de herramientas y del rótulo de la página.
+      ['con el teléfono tumbado', 932, 382, { viewportZoomFactor: 1, canvasOffsets: { top: 96 } }],
+    ])('%s', (_donde, width, height, esperado) => {
+      const { api } = fakeApi([frame('p1', 0, 0, 1080, 1350)]);
+      api.updateScene({ appState: { width, height } as never });
+      const scroll = vi.spyOn(api, 'scrollToContent');
+      goToPage(api as any, 'p1');
+      const opciones = (scroll.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
+      expect(opciones).toEqual({ fitToViewport: true, animate: true, duration: 300, ...esperado });
+    });
   });
 
   describe('focusLayer', () => {

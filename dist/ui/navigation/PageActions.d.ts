@@ -5,8 +5,13 @@ export interface PageActionsProps {
     activePageId?: string | null;
     theme?: 'light' | 'dark';
     onActiveChange?: (id: string) => void;
+    /**
+     * Excalidraw está en su modo móvil (ver `narrow.ts`): su barra va arriba, y lo
+     * que quede debajo de ella no se pinta. «Eliminar página» caía sobre «Texto».
+     */
+    narrow?: boolean;
     /** Textos, inyectados por el host (ver labels.ts). */
     labels?: PartialLabels;
 }
-export declare function PageActions({ api, activePageId, theme, onActiveChange, labels: labelsProp, }: PageActionsProps): import("react").JSX.Element | null;
+export declare function PageActions({ api, activePageId, theme, onActiveChange, narrow, labels: labelsProp, }: PageActionsProps): import("react").JSX.Element | null;
 //# sourceMappingURL=PageActions.d.ts.map

@@ -8,6 +8,7 @@ import { asSceneElements, commitElements, patchElement, type CaptureMode } from 
 import { buildPageBackground, isPageBackground } from './background';
 import { cloneSceneElements } from './components';
 import { PAGE_GAP } from './layout';
+import { EXCALIDRAW_MOBILE, isExcalidrawMobile, MOBILE_TOOLBAR_HEIGHT } from './mobile';
 import { renumberedPageName, resolvePageNames, type PageNames } from './pageNames';
 import { framesInDocumentOrder, PAGE_MARKER, pageOrderOf } from './pageModel';
 
@@ -460,6 +461,22 @@ export function pageInView(
  */
 const PAGE_VIEWPORT_COVERAGE = 0.72;
 
+/** Lo que ocupa el rótulo de la página sobre su marco. */
+const PAGE_LABEL_HEIGHT = 34;
+
+/**
+ * Con el teléfono tumbado no sobra alto: el 72 % centrado dejaba el rótulo y los
+ * botones de la página debajo de la barra de herramientas. Ahí la página se
+ * encuadra en lo que queda por debajo de los dos.
+ */
+function pageViewport(api: ExcalidrawImperativeAPI, coverage = PAGE_VIEWPORT_COVERAGE) {
+  const { width, height } = api.getAppState();
+  if (height < EXCALIDRAW_MOBILE.landscapeHeight && isExcalidrawMobile(width, height)) {
+    return { viewportZoomFactor: 1, canvasOffsets: { top: MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT } };
+  }
+  return { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage)) };
+}
+
 export function goToPage(
   api: ExcalidrawImperativeAPI,
   pageId: string,
@@ -469,7 +486,7 @@ export function goToPage(
   if (!frame) return;
   api.scrollToContent(frame, {
     fitToViewport: true,
-    viewportZoomFactor: Math.min(1, Math.max(0.1, opts?.coverage ?? PAGE_VIEWPORT_COVERAGE)),
+    ...pageViewport(api, opts?.coverage),
     animate: true,
     duration: 300,
   });

@@ -1502,6 +1502,7 @@ export function Canvas2Editor({
           activePageId={activePageId}
           theme={theme}
           onActiveChange={setActivePageId}
+          narrow={narrow}
           labels={L}
         />
       )}

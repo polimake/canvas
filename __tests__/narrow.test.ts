@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EXCALIDRAW_MOBILE, isExcalidrawMobile } from '../src/ui/hooks/narrow';
+import { EXCALIDRAW_MOBILE, isExcalidrawMobile } from '../src/core/mobile';
 
 describe('el modo móvil del lienzo', () => {
   it('cambia en los mismos números que Excalidraw', () => {
