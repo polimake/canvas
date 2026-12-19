@@ -9504,10 +9504,8 @@ ${css}` : css;
       const next = root.clientWidth;
       const delta = next - width;
       if (!delta || !next || !width || slidesActiveRef.current) {
-        if (next) {
-          width = next;
-          low = isLow();
-        }
+        if (next) width = next;
+        if (next && !timer) low = isLow();
         return;
       }
       fitted ?? (fitted = fits(width));
@@ -9519,6 +9517,7 @@ ${css}` : css;
       });
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
+        timer = null;
         const was = fitted;
         fitted = null;
         const turned = low !== isLow();
@@ -10211,4 +10210,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-CY8k5Iuv.js.map
+//# sourceMappingURL=LibraryPanel-CS0Cs6X-.js.map

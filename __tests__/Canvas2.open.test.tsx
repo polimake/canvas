@@ -233,3 +233,28 @@ describe('RePág y AvPág', () => {
     expect(saltos).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('girar el teléfono', () => {
+  it('vuelve a encuadrar la página aunque siga cabiendo a lo ancho', () => {
+    const avisar: Array<() => void> = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { avisar.push(cb); } observe() {} disconnect() {} });
+    const ancho = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(430);
+    const alto = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(884);
+    const girar = (w: number, h: number) => act(() => { ancho.mockReturnValue(w); alto.mockReturnValue(h); avisar.forEach((cb) => cb()); });
+    vi.useFakeTimers();
+    abrir(dosPaginas());
+    act(() => engine.api.updateScene({ appState: { scrollX: 50, scrollY: 400, zoom: { value: 0.3 } } }));
+    saltos = [];
+    // Llega en dos avisos: primero el ancho y luego el alto.
+    girar(932, 884);
+    girar(932, 382);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(saltos).toEqual(['a']);
+
+    // El teclado solo cambia el alto: la vista no se mueve.
+    saltos = [];
+    girar(932, 200);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(saltos).toEqual([]);
+  });
+});

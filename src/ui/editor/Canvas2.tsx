@@ -941,7 +941,9 @@ export function Canvas2Editor({
       const delta = next - width;
       // A cero es que se ha escondido, no que se haya estrechado.
       if (!delta || !next || !width || slidesActiveRef.current) {
-        if (next) { width = next; low = isLow(); }
+        if (next) width = next;
+        // Al girar llegan varios avisos, y alguno solo de alto: con uno en espera, no se toca.
+        if (next && !timer) low = isLow();
         return;
       }
       fitted ??= fits(width);
@@ -953,6 +955,7 @@ export function Canvas2Editor({
       });
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
+        timer = null;
         const was = fitted;
         fitted = null;
         const turned = low !== isLow();
