@@ -14,7 +14,9 @@ export function useIsNarrow(
   ref: RefObject<HTMLElement | null>,
   test: (width: number, height: number) => boolean = isExcalidrawMobile,
 ): boolean {
-  const [narrow, setNarrow] = useState(false);
+  // De salida, la ventana: en el teléfono el lienzo la ocupa entera y acertar evita
+  // montar el editor dos veces (studio#590). El efecto lo corrige con la caja de verdad.
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && test(window.innerWidth, window.innerHeight));
 
   useEffect(() => {
     const el = ref.current;

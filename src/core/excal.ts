@@ -16,6 +16,12 @@
 // this file mentions @excalidraw/*".
 import '@excalidraw/excalidraw/index.css';
 
+// Pinta una vez por fotograma, no en cada cambio de estado; es lo que hace
+// excalidraw.com. Al abrir un diseño eran varios dibujos seguidos (studio#590).
+if (typeof window !== 'undefined') {
+  (window as { EXCALIDRAW_THROTTLE_RENDER?: boolean }).EXCALIDRAW_THROTTLE_RENDER ??= true;
+}
+
 // ─── Values ───────────────────────────────────────────────────────────────────
 export {
   Excalidraw,

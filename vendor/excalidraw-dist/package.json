@@ -17,6 +17,10 @@
       "production": "./dist/prod/index.css",
       "default": "./dist/prod/index.css"
     },
+    "./base": {
+      "types": "./dist/types/excalidraw/base.d.ts",
+      "default": "./dist/prod/chunk-NXJHMEBY.js"
+    },
     ".": {
       "types": "./dist/types/excalidraw/index.d.ts",
       "development": "./dist/prod/index.js",

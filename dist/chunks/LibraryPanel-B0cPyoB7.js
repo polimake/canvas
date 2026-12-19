@@ -1,6 +1,6 @@
 import { jsxs, jsx, Fragment as Fragment$1 } from "react/jsx-runtime";
 import { useState, useRef, useEffect, Fragment, useMemo, useCallback, useId, useLayoutEffect, useReducer } from "react";
-import "@excalidraw/excalidraw/index.css";
+import "./excal-B9VCWE94.js";
 import { CaptureUpdateAction, newElementWith, convertToExcalidrawElements, restore, serializeAsJSON, exportToCanvas, exportToBlob, exportToSvg, FONT_FAMILY, MainMenu, viewportCoordsToSceneCoords, useI18n, getVisibleSceneBounds, Excalidraw, getNonDeletedElements } from "@excalidraw/excalidraw";
 import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CMWe-xWo.js";
 import { cloneSceneElements } from "../components.js";
@@ -2068,9 +2068,12 @@ function PageNavigator({
     return unsubscribe;
   }, [api]);
   useEffect(() => {
-    var _a;
     if (!activeId) return;
-    (_a = chipRefs.current.get(activeId)) == null ? void 0 : _a.scrollIntoView({ inline: "nearest", block: "nearest" });
+    const frame = requestAnimationFrame(() => {
+      var _a;
+      (_a = chipRefs.current.get(activeId)) == null ? void 0 : _a.scrollIntoView({ inline: "nearest", block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [activeId]);
   const select = (id) => {
     setLocalActiveId(id);
@@ -8293,7 +8296,7 @@ function withSceneWorkspace(scene, opensInSlides) {
   return opensInSlides ? { ...rest, workspace: SLIDES_WORKSPACE } : rest;
 }
 function useIsNarrow(ref, test = isExcalidrawMobile) {
-  const [narrow, setNarrow] = useState(false);
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && test(window.innerWidth, window.innerHeight));
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -9418,6 +9421,9 @@ ${css}` : css;
       }
     };
   });
+  const [sceneAfterMount] = useState(
+    () => () => new Promise((resolve) => setTimeout(() => resolve(initialData), 0))
+  );
   const pendingHydration = useRef((((_a = initialData == null ? void 0 : initialData.elements) == null ? void 0 : _a.length) ?? 0) > 0);
   const emitScene = useDebouncedCallback(
     (scene) => {
@@ -9486,11 +9492,26 @@ ${css}` : css;
     goToPage(live, openingPageId);
   }, [openingPageId]);
   useEffect(() => {
+    if (!api) return;
+    let timer;
+    const onScroll = (event) => {
+      const root = rootRef.current;
+      if (!root || event.target === root || !event.target.contains(root)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => api.refresh(), 100);
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("scroll", onScroll, { capture: true });
+    };
+  }, [api]);
+  useEffect(() => {
     const root = rootRef.current;
     if (!api || !pages || !root || typeof ResizeObserver === "undefined") return;
-    let width = root.clientWidth;
+    let width = 0;
     const isLow = () => root.clientHeight < EXCALIDRAW_MOBILE.landscapeHeight;
-    let low = isLow();
+    let low = false;
     let fitted = null;
     let timer = null;
     const fits = (viewWidth) => {
@@ -9773,7 +9794,8 @@ ${css}` : css;
             /* @__PURE__ */ jsxs(
               Excalidraw,
               {
-                initialData,
+                initialData: sceneAfterMount,
+                detectScroll: false,
                 viewModeEnabled: viewMode,
                 autoFocus: !viewMode,
                 gridModeEnabled: layoutWorkspace === "advanced" || slidesActive ? false : void 0,
@@ -10210,4 +10232,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-CS0Cs6X-.js.map
+//# sourceMappingURL=LibraryPanel-B0cPyoB7.js.map

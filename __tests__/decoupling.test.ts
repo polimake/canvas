@@ -13,9 +13,10 @@ const files = walk(SRC);
 const relative = (file: string) => path.relative(SRC, file).replaceAll('\\', '/');
 
 describe('package boundaries', () => {
-  it('only core/excal.ts imports Excalidraw', () => {
-    expect(files.filter(file => relative(file) !== 'core/excal.ts' &&
-      /(?:from\s+|import\s+)['"]@excalidraw\//.test(fs.readFileSync(file, 'utf8'))).map(relative)).toEqual([]);
+  // load.ts solo adelanta la descarga de su trozo común: no usa nada de él.
+  it('only core/excal.ts (and the loader) imports Excalidraw', () => {
+    expect(files.filter(file => !['core/excal.ts', 'load.ts'].includes(relative(file)) &&
+      /(?:from\s+|import\s*\(?\s*)['"]@excalidraw\//.test(fs.readFileSync(file, 'utf8'))).map(relative)).toEqual([]);
     expect(fs.readFileSync(path.join(SRC, 'core/excal.ts'), 'utf8')).toContain('@excalidraw/excalidraw');
   });
 

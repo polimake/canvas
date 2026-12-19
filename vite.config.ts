@@ -19,6 +19,7 @@ export default defineConfig({
 		lib: {
 			entry: {
 				index: resolve(__dirname, 'src/index.ts'),
+				load: resolve(__dirname, 'src/load.ts'),
 				components: resolve(__dirname, 'src/components.ts'),
 				fonts: resolve(__dirname, 'src/fonts.ts'),
 				ui: resolve(__dirname, 'src/ui/index.ts'),

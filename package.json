@@ -14,6 +14,7 @@
   "sideEffects": [
     "*.css",
     "src/core/excal.ts",
+    "./dist/chunks/excal-*.js",
     "./dist/index.js",
     "./dist/ui.js"
   ],
@@ -22,6 +23,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./load": {
+      "types": "./dist/load.d.ts",
+      "import": "./dist/load.js"
     },
     "./components": {
       "types": "./dist/components.d.ts",
