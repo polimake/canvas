@@ -3863,7 +3863,11 @@ class App extends React.Component<AppProps, AppState> {
       addedFiles[fileData.id] = fileData;
       nextFiles[fileData.id] = fileData;
 
-      if (fileData.mimeType === MIME_TYPES.svg) {
+      // a remote SVG (its dataURL is a URL) has nothing to normalize here
+      if (
+        fileData.mimeType === MIME_TYPES.svg &&
+        /^data:[^,]*;base64,/.test(fileData.dataURL)
+      ) {
         try {
           const restoredDataURL = getDataURL_sync(
             normalizeSVG(dataURLToString(fileData.dataURL)),
