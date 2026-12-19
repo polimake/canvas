@@ -8265,13 +8265,17 @@ function withSceneWorkspace(scene, opensInSlides) {
   delete rest.workspace;
   return opensInSlides ? { ...rest, workspace: SLIDES_WORKSPACE } : rest;
 }
-const EXCALIDRAW_MOBILE_BREAKPOINT = 861;
+const EXCALIDRAW_MOBILE = { width: 730, landscapeWidth: 1e3, landscapeHeight: 500 };
+const isExcalidrawMobile = (width, height) => width < EXCALIDRAW_MOBILE.width || height < EXCALIDRAW_MOBILE.landscapeHeight && width < EXCALIDRAW_MOBILE.landscapeWidth;
 function useIsNarrow(ref) {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setNarrow(el.getBoundingClientRect().width < EXCALIDRAW_MOBILE_BREAKPOINT);
+    const measure = () => {
+      const { width, height } = el.getBoundingClientRect();
+      setNarrow(isExcalidrawMobile(width, height));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -10173,4 +10177,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-BR4QGze6.js.map
+//# sourceMappingURL=LibraryPanel-Ca1YdDij.js.map

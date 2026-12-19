@@ -15,6 +15,8 @@ export declare class LaserTrails implements Trail {
     endPath(): void;
     start(container: SVGSVGElement): void;
     stop(): void;
-    onFrame(): void;
+    /** The collaborators changed: look at them on the next frame. */
+    wake(): void;
+    onFrame(): boolean;
     private updateCollabTrails;
 }
