@@ -19,3 +19,11 @@ export const isExcalidrawMobile = (width: number, height: number): boolean =>
  * que pintemos por debajo de esa línea no se pisa con ella.
  */
 export const MOBILE_TOOLBAR_HEIGHT = 62;
+
+/**
+ * Presentación pone su tira, su barra y su panel alrededor de la diapositiva:
+ * por debajo de este ancho no le queda sitio, aunque Excalidraw no esté en móvil.
+ */
+export const SLIDES_MIN_WIDTH = 861;
+export const lacksRoomForSlides = (width: number, height: number): boolean =>
+  width < SLIDES_MIN_WIDTH || isExcalidrawMobile(width, height);

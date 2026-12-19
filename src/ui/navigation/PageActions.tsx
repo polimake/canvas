@@ -156,10 +156,20 @@ export function PageActions({
     };
   }, [sizeOpen]);
 
+  // Un nombre a medio escribir no sobrevive a que su rótulo se esconda: volvería a
+  // salir solo, con el teclado abierto.
+  const hidden = (p: Placed) => narrow && p.top < MOBILE_TOOLBAR_HEIGHT;
+  const renamingHidden = Boolean(renaming && placed.some((p) => p.page.id === renaming.id && hidden(p)));
+  useEffect(() => {
+    if (!renamingHidden) return;
+    renameDone.current = true;
+    setRenaming(null);
+  }, [renamingHidden]);
+
   if (placed.length === 0) return null;
   const pageCount = placed.length;
   // Debajo de la barra de herramientas del móvil no se pinta nada (ver `narrow`).
-  const visible = narrow ? placed.filter((p) => p.top >= MOBILE_TOOLBAR_HEIGHT) : placed;
+  const visible = placed.filter((p) => !hidden(p));
   const active = visible.find((p) => p.page.id === activePageId) ?? null;
 
   const select = (id: string) => {

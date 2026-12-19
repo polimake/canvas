@@ -386,10 +386,11 @@ describe('single-undo + ordering guarantees', () => {
       ['con el teléfono de pie', 375, 619, { viewportZoomFactor: 0.72 }],
       // Debajo de la barra de herramientas y del rótulo de la página.
       ['con un teléfono grande tumbado', 932, 382, { viewportZoomFactor: 1, canvasOffsets: { top: 96, bottom: 0 } }],
-      // Aquí la hoja sale igual de grande: también libre de la tira de páginas.
-      ['con un teléfono pequeño tumbado', 667, 327, { viewportZoomFactor: 1, canvasOffsets: { top: 96, bottom: 60 } }],
-    ])('%s', (_donde, width, height, esperado) => {
-      const { api } = fakeApi([frame('p1', 0, 0, 1080, 1350)]);
+      // Aquí la hoja sale pequeña y centrada ya queda libre.
+      ['con un teléfono pequeño tumbado', 667, 327, { viewportZoomFactor: 0.72 }],
+      ['con una historia en un teléfono de pie y bajo', 375, 553, { viewportZoomFactor: 1, canvasOffsets: { top: 96, bottom: 60 } }, 1920],
+    ])('%s', (_donde, width, height, esperado, alto = 1350) => {
+      const { api } = fakeApi([frame('p1', 0, 0, 1080, alto)]);
       api.updateScene({ appState: { width, height } as never });
       const scroll = vi.spyOn(api, 'scrollToContent');
       goToPage(api as any, 'p1');

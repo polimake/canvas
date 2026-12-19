@@ -239,6 +239,7 @@
    esquina, y con la barra anclada lo que hay debajo es la barra, no el diseño. */
 [data-canvas2]:has(.sidebar--docked) [data-canvas2-pages] {
   left: calc(50% - var(--right-sidebar-width, 302px) / 2);
+  --canvas2-docked: var(--right-sidebar-width, 302px);
 }
 
 /* Insertar página en la juntura entre dos miniaturas de la tira. El "+" está
@@ -630,8 +631,9 @@
    (una tableta de pie tiene alto de sobra). El `* 999` hace de «si»: los porcentajes son del
    ancho del lienzo, y así no hay que volverlo contenedor de consultas. */
 [data-canvas2]:not([data-canvas2-narrow]) [data-canvas2-pages] {
-  max-width: min(920px, 94%, max(100% - 500px, (1000px - 100%) * 999));
-  margin-bottom: calc(var(--canvas2-host-inset-bottom, 0px) + clamp(0px, (1000px - 100%) * 999, 56px));
+  --canvas2-free: calc(100% - var(--canvas2-docked, 0px));
+  max-width: min(920px, 94%, max(var(--canvas2-free) - 500px, (1000px - var(--canvas2-free)) * 999));
+  margin-bottom: calc(var(--canvas2-host-inset-bottom, 0px) + clamp(0px, (1000px - var(--canvas2-free)) * 999, 56px));
 }
 [data-canvas2-narrow] [data-canvas2-pages] {
   bottom: 8px;

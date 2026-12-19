@@ -303,6 +303,8 @@ function setPageBackgroundColor(api, pageId, color2, opts = {}) {
 const EXCALIDRAW_MOBILE = { width: 730, landscapeWidth: 1e3, landscapeHeight: 500 };
 const isExcalidrawMobile = (width, height) => width < EXCALIDRAW_MOBILE.width || height < EXCALIDRAW_MOBILE.landscapeHeight && width < EXCALIDRAW_MOBILE.landscapeWidth;
 const MOBILE_TOOLBAR_HEIGHT = 62;
+const SLIDES_MIN_WIDTH = 861;
+const lacksRoomForSlides = (width, height) => width < SLIDES_MIN_WIDTH || isExcalidrawMobile(width, height);
 const DEFAULT_PAGE_SIZE = { width: 1080, height: 1350 };
 const PAGE_SIZE_PRESETS = [
   { key: "ig-post", label: "Post 4:5", width: 1080, height: 1350 },
@@ -506,14 +508,15 @@ const PAGE_VIEWPORT_COVERAGE = 0.72;
 const PAGE_LABEL_HEIGHT = 34;
 const PAGE_STRIP_HEIGHT = 60;
 function pageViewport(api, page, coverage = PAGE_VIEWPORT_COVERAGE) {
-  const { width, height } = api.getAppState();
-  if (height < EXCALIDRAW_MOBILE.landscapeHeight && isExcalidrawMobile(width, height)) {
-    const top = MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT;
-    const zoom = (free) => Math.floor(Math.min(width / page.width, free / page.height) * 10);
-    const bottom = zoom(height - top - PAGE_STRIP_HEIGHT) === zoom(height - top) ? PAGE_STRIP_HEIGHT : 0;
-    return { viewportZoomFactor: 1, canvasOffsets: { top, bottom } };
-  }
-  return { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage)) };
+  const { width, height, viewModeEnabled } = api.getAppState();
+  const centered = { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage)) };
+  if (viewModeEnabled || !isExcalidrawMobile(width, height)) return centered;
+  const top = MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT;
+  const zoom = (free, factor = 1) => Math.max(1, Math.floor(Math.min(width / page.width, free / page.height) * factor * 10));
+  const centeredTop = (height - page.height * zoom(height, centered.viewportZoomFactor) / 10) / 2;
+  if (centeredTop >= top) return centered;
+  const bottom = zoom(height - top - PAGE_STRIP_HEIGHT) === zoom(height - top) ? PAGE_STRIP_HEIGHT : 0;
+  return { viewportZoomFactor: 1, canvasOffsets: { top, bottom } };
 }
 function goToPage(api, pageId, opts) {
   const frame = api.getSceneElements().find((e) => e.id === pageId);
@@ -3917,9 +3920,16 @@ function PageActions({
       window.removeEventListener("keydown", onKey, true);
     };
   }, [sizeOpen]);
+  const hidden = (p) => narrow && p.top < MOBILE_TOOLBAR_HEIGHT;
+  const renamingHidden = Boolean(renaming && placed.some((p) => p.page.id === renaming.id && hidden(p)));
+  useEffect(() => {
+    if (!renamingHidden) return;
+    renameDone.current = true;
+    setRenaming(null);
+  }, [renamingHidden]);
   if (placed.length === 0) return null;
   const pageCount = placed.length;
-  const visible = narrow ? placed.filter((p) => p.top >= MOBILE_TOOLBAR_HEIGHT) : placed;
+  const visible = placed.filter((p) => !hidden(p));
   const active = visible.find((p) => p.page.id === activePageId) ?? null;
   const select = (id) => {
     onActiveChange == null ? void 0 : onActiveChange(id);
@@ -8282,20 +8292,20 @@ function withSceneWorkspace(scene, opensInSlides) {
   delete rest.workspace;
   return opensInSlides ? { ...rest, workspace: SLIDES_WORKSPACE } : rest;
 }
-function useIsNarrow(ref) {
+function useIsNarrow(ref, test = isExcalidrawMobile) {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const measure = () => {
       const { width, height } = el.getBoundingClientRect();
-      setNarrow(isExcalidrawMobile(width, height));
+      setNarrow(test(width, height));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [ref, test]);
   return narrow;
 }
 const TOOLBAR_ROW = ".App-toolbar > .Stack_horizontal";
@@ -9345,7 +9355,8 @@ ${css}` : css;
   }, [api, pages, theme]);
   const rootRef = useRef(null);
   const narrow = useIsNarrow(rootRef);
-  const slidesActive = workspace === "slides" && Boolean(pages) && !narrow;
+  const tightForSlides = useIsNarrow(rootRef, lacksRoomForSlides);
+  const slidesActive = workspace === "slides" && Boolean(pages) && !tightForSlides;
   const layoutWorkspace = workspace === "slides" && !slidesActive ? "design" : workspace;
   const slidesActiveRef = useRef(slidesActive);
   slidesActiveRef.current = slidesActive;
@@ -9478,6 +9489,8 @@ ${css}` : css;
     const root = rootRef.current;
     if (!api || !pages || !root || typeof ResizeObserver === "undefined") return;
     let width = root.clientWidth;
+    const isLow = () => root.clientHeight < EXCALIDRAW_MOBILE.landscapeHeight;
+    let low = isLow();
     let fitted = null;
     let timer = null;
     const fits = (viewWidth) => {
@@ -9491,7 +9504,10 @@ ${css}` : css;
       const next = root.clientWidth;
       const delta = next - width;
       if (!delta || !next || !width || slidesActiveRef.current) {
-        if (next) width = next;
+        if (next) {
+          width = next;
+          low = isLow();
+        }
         return;
       }
       fitted ?? (fitted = fits(width));
@@ -9505,7 +9521,9 @@ ${css}` : css;
       timer = setTimeout(() => {
         const was = fitted;
         fitted = null;
-        if (was && !fits(root.clientWidth) && activePageIdRef.current) goToPage(api, activePageIdRef.current);
+        const turned = low !== isLow();
+        low = isLow();
+        if (was && (turned || !fits(root.clientWidth)) && activePageIdRef.current) goToPage(api, activePageIdRef.current);
       }, 150);
     });
     observer.observe(root);
@@ -10193,4 +10211,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-BU8s_2fT.js.map
+//# sourceMappingURL=LibraryPanel-CY8k5Iuv.js.map
