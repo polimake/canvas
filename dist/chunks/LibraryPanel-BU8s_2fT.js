@@ -504,10 +504,14 @@ function pageInView(elements, bounds, currentId) {
 }
 const PAGE_VIEWPORT_COVERAGE = 0.72;
 const PAGE_LABEL_HEIGHT = 34;
-function pageViewport(api, coverage = PAGE_VIEWPORT_COVERAGE) {
+const PAGE_STRIP_HEIGHT = 60;
+function pageViewport(api, page, coverage = PAGE_VIEWPORT_COVERAGE) {
   const { width, height } = api.getAppState();
   if (height < EXCALIDRAW_MOBILE.landscapeHeight && isExcalidrawMobile(width, height)) {
-    return { viewportZoomFactor: 1, canvasOffsets: { top: MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT } };
+    const top = MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT;
+    const zoom = (free) => Math.floor(Math.min(width / page.width, free / page.height) * 10);
+    const bottom = zoom(height - top - PAGE_STRIP_HEIGHT) === zoom(height - top) ? PAGE_STRIP_HEIGHT : 0;
+    return { viewportZoomFactor: 1, canvasOffsets: { top, bottom } };
   }
   return { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage)) };
 }
@@ -516,7 +520,7 @@ function goToPage(api, pageId, opts) {
   if (!frame) return;
   api.scrollToContent(frame, {
     fitToViewport: true,
-    ...pageViewport(api, opts == null ? void 0 : opts.coverage),
+    ...pageViewport(api, frame, opts == null ? void 0 : opts.coverage),
     animate: true,
     duration: 300
   });
@@ -10189,4 +10193,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-BOsRB6GZ.js.map
+//# sourceMappingURL=LibraryPanel-BU8s_2fT.js.map

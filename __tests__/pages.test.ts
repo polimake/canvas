@@ -385,7 +385,9 @@ describe('single-undo + ordering guarantees', () => {
       ['en escritorio', 1366, 720, { viewportZoomFactor: 0.72 }],
       ['con el teléfono de pie', 375, 619, { viewportZoomFactor: 0.72 }],
       // Debajo de la barra de herramientas y del rótulo de la página.
-      ['con el teléfono tumbado', 932, 382, { viewportZoomFactor: 1, canvasOffsets: { top: 96 } }],
+      ['con un teléfono grande tumbado', 932, 382, { viewportZoomFactor: 1, canvasOffsets: { top: 96, bottom: 0 } }],
+      // Aquí la hoja sale igual de grande: también libre de la tira de páginas.
+      ['con un teléfono pequeño tumbado', 667, 327, { viewportZoomFactor: 1, canvasOffsets: { top: 96, bottom: 60 } }],
     ])('%s', (_donde, width, height, esperado) => {
       const { api } = fakeApi([frame('p1', 0, 0, 1080, 1350)]);
       api.updateScene({ appState: { width, height } as never });
