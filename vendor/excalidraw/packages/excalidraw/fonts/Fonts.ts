@@ -203,18 +203,27 @@ export class Fonts {
     fontFamilies: Array<ExcalidrawTextElement["fontFamily"]>,
     charsPerFamily: Record<number, Set<string>>,
   ) {
+    const needsCJK = Object.values(charsPerFamily).some((chars) =>
+      containsCJK(Array.from(chars).join("")),
+    );
+
     // add all registered font faces into the `document.fonts` (if not added already)
-    for (const { fontFaces, metadata } of Fonts.registered.values()) {
+    for (const [family, { fontFaces, metadata }] of Fonts.registered) {
       // skip registering font faces for local fonts (i.e. Helvetica)
       if (metadata.local) {
         continue;
       }
 
-      for (const { fontFace } of fontFaces) {
-        if (!window.document.fonts.has(fontFace)) {
-          window.document.fonts.add(fontFace);
-        }
+      // hundreds of font faces: if the scene does not need them yet, they can wait
+      if (
+        !needsCJK &&
+        family === FONT_FAMILY_FALLBACKS[CJK_HAND_DRAWN_FALLBACK_FONT]
+      ) {
+        Fonts.addFontFacesLater(fontFaces);
+        continue;
       }
+
+      Fonts.addFontFaces(fontFaces);
     }
 
     // loading 10 font faces at a time, in a controlled manner
@@ -222,6 +231,40 @@ export class Fonts {
     const concurrency = 10;
     const fontFaces = await new PromisePool(iterator, concurrency).all();
     return fontFaces.flat().filter(Boolean);
+  }
+
+  private static addFontFaces(fontFaces: readonly ExcalidrawFontFace[]) {
+    for (const { fontFace } of fontFaces) {
+      if (!window.document.fonts.has(fontFace)) {
+        window.document.fonts.add(fontFace);
+      }
+    }
+  }
+
+  private static fontFacesLaterScheduled = false;
+
+  /**
+   * Create the font faces a few at a time, without blocking the main thread, and
+   * add them all at once (each addition to `document.fonts` invalidates styles).
+   */
+  private static addFontFacesLater(fontFaces: readonly ExcalidrawFontFace[]) {
+    // every export (i.e. each thumbnail) comes through here: once is enough
+    if (Fonts.fontFacesLaterScheduled) {
+      return;
+    }
+    Fonts.fontFacesLaterScheduled = true;
+    let created = 0;
+    const createSome = () => {
+      for (const end = created + 8; created < end; created++) {
+        if (created >= fontFaces.length) {
+          Fonts.addFontFaces(fontFaces);
+          return;
+        }
+        void fontFaces[created].fontFace;
+      }
+      window.setTimeout(createSome, 16);
+    };
+    window.setTimeout(createSome, 2000);
   }
 
   private static *fontFacesLoader(

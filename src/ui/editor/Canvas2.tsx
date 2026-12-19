@@ -791,6 +791,13 @@ export function Canvas2Editor({
     } as Canvas2Scene;
   });
 
+  // Excalidraw monta y mete la escena del tirón, en la misma tarea: en un móvil
+  // lento la pantalla se congelaba 1,5 s al abrir un diseño (studio#590). Con una
+  // tarea en medio, el editor se ve primero y las páginas después.
+  const [sceneAfterMount] = useState(
+    () => () => new Promise<Canvas2Scene | null>((resolve) => setTimeout(() => resolve(initialData), 0)),
+  );
+
   /**
    * ¿Queda por entrar la escena del host?
    *
@@ -917,6 +924,25 @@ export function Canvas2Editor({
     // el salto.
   }, [openingPageId]);
 
+  // Si se desplaza algo que contiene el lienzo, el puntero ya no cae donde parece.
+  // Lo hace Excalidraw con `detectScroll`, pero busca al montar qué panel se
+  // desplaza y para eso recoloca la página entera; escuchar a todos no cuesta nada.
+  useEffect(() => {
+    if (!api) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = (event: Event) => {
+      const root = rootRef.current;
+      if (!root || event.target === root || !(event.target as Node).contains(root)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => api.refresh(), 100);
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('scroll', onScroll, { capture: true });
+    };
+  }, [api]);
+
   // Al abrirse o cerrarse un panel del host al lado, el lienzo cambia de ancho y
   // Excalidraw deja la escena donde estaba: el panel tapaba media página. Se
   // mantiene el centro y, si la página activa cabía entera y ya no, se encuadra.
@@ -924,9 +950,11 @@ export function Canvas2Editor({
   useEffect(() => {
     const root = rootRef.current;
     if (!api || !pages || !root || typeof ResizeObserver === 'undefined') return;
-    let width = root.clientWidth;
+    // Las medidas de salida llegan con el primer aviso del observador: pedirlas aquí
+    // obligaba a recolocar la página entera al montar.
+    let width = 0;
     const isLow = () => root.clientHeight < EXCALIDRAW_MOBILE.landscapeHeight;
-    let low = isLow();
+    let low = false;
     let fitted: boolean | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const fits = (viewWidth: number) => {
@@ -1045,13 +1073,14 @@ export function Canvas2Editor({
   // pone `PageActions` en HTML y al mirar no va ninguno (la pieza se lee como
   // pieza). Es estado de vista (no se guarda: `onSceneChange` solo lleva el
   // fondo) y no entra en el historial. Se reafirma porque un `initialData` que
-  // traiga su propio `frameRendering` lo pisaría.
+  // traiga su propio `frameRendering` lo pisaría. El contorno va escrito, no
+  // copiado: si la escena aún está entrando, lo leído es el de fábrica.
   useEffect(() => {
     if (!pages || !api) return;
     const current = api.getAppState()?.frameRendering;
     if (!current || current.name === false) return;
     api.updateScene({
-      appState: { frameRendering: { ...current, name: false } },
+      appState: { frameRendering: { ...current, name: false, outline: false } },
       captureUpdate: CaptureUpdateAction.NEVER,
     });
   }, [pages, api, viewMode]);
@@ -1282,7 +1311,8 @@ export function Canvas2Editor({
       }}
     >
       <Excalidraw
-        initialData={initialData}
+        initialData={sceneAfterMount}
+        detectScroll={false}
         viewModeEnabled={viewMode}
         // Al abrir para editar, el teclado ya es del lienzo: la T, Ctrl+Z o Supr
         // sin un clic antes en él, como en Canva.

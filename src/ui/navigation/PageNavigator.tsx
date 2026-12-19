@@ -153,7 +153,12 @@ export function PageNavigator({
   // Auto-scroll the active chip into view (the strip scrolls with many pages).
   useEffect(() => {
     if (!activeId) return;
-    chipRefs.current.get(activeId)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    // En el siguiente fotograma: aquí obligaba a recolocar la página entera en medio
+    // de la apertura (0,2 s en un móvil lento).
+    const frame = requestAnimationFrame(() => {
+      chipRefs.current.get(activeId)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [activeId]);
 
   const select = (id: string) => {

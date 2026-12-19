@@ -52,7 +52,9 @@ assert.ok(psdToScene(psd).elements.length > 0);
 assert.equal(indexPsd(psd).version, 1);
 
 for (const entry of ['index.js', 'ui.js']) assert.match(fs.readFileSync(path.join(root, 'dist', entry), 'utf8'), /^['"]use client['"]/);
-const output = fs.readdirSync(path.join(root, 'dist/chunks')).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(root, 'dist/chunks', f), 'utf8')).join('\n');
-assert.ok(output.includes('@excalidraw/excalidraw/index.css'), 'Excalidraw CSS import must survive the library build.');
+const styled = fs.readdirSync(path.join(root, 'dist/chunks')).filter(f => f.endsWith('.js') && fs.readFileSync(path.join(root, 'dist/chunks', f), 'utf8').includes('@excalidraw/excalidraw/index.css'));
+assert.ok(styled.length > 0, 'Excalidraw CSS import must survive the library build.');
+// Fuera de `sideEffects`, el empaquetador del host puede tirar el import sin avisar.
+for (const f of styled) assert.ok(manifest.sideEffects.some(p => path.matchesGlob(`./dist/chunks/${f}`, p)), `${f} imports the Excalidraw CSS but is not in sideEffects`);
 assert.ok(fs.statSync(path.join(root, 'dist/canvas2.css')).size > 0);
 console.log('Build verified: exports and types exist, headless entries run in Node, editor CSS and client boundaries are retained.');

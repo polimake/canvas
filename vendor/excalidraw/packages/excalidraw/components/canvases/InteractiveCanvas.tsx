@@ -113,12 +113,7 @@ const InteractiveCanvas = (props: InteractiveCanvasProps) => {
       remotePointerButton.set(socketId, user.button);
     });
 
-    const selectionColor =
-      (props.containerRef?.current &&
-        getComputedStyle(props.containerRef.current).getPropertyValue(
-          "--color-selection",
-        )) ||
-      "#6965db";
+    let selectionColor: string | undefined;
 
     renderInteractiveScene(
       {
@@ -135,7 +130,16 @@ const InteractiveCanvas = (props: InteractiveCanvasProps) => {
           remoteSelectedElementIds,
           remotePointerUsernames,
           remotePointerUserStates,
-          selectionColor,
+          // read only if something is drawn with it: reading it forces the browser
+          // to recalculate the styles of the whole editor on each render
+          get selectionColor() {
+            return (selectionColor ??=
+              (props.containerRef?.current &&
+                getComputedStyle(props.containerRef.current).getPropertyValue(
+                  "--color-selection",
+                )) ||
+              "#6965db");
+          },
           renderScrollbars: false,
         },
         device: props.device,

@@ -5,8 +5,8 @@ import { subsetWoff2GlyphsByCodepoints } from "../subset/subset-main";
 type DataURL = string;
 
 export class ExcalidrawFontFace {
-  public readonly urls: URL[] | DataURL[];
-  public readonly fontFace: FontFace;
+  private _urls: URL[] | DataURL[] | undefined;
+  private _fontFace: FontFace | undefined;
 
   private static readonly ASSETS_FALLBACK_URL = `https://esm.sh/${
     import.meta.env.PKG_NAME
@@ -14,19 +14,31 @@ export class ExcalidrawFontFace {
       : "@excalidraw/excalidraw" // fallback to the latest package version (i.e. for app)
   }/dist/prod/`;
 
-  constructor(family: string, uri: string, descriptors?: FontFaceDescriptors) {
-    this.urls = ExcalidrawFontFace.createUrls(uri);
+  constructor(
+    private readonly family: string,
+    private readonly uri: string,
+    private readonly descriptors?: FontFaceDescriptors,
+  ) {}
 
-    const sources = this.urls
-      .map((url) => `url(${url}) ${ExcalidrawFontFace.getFormat(url)}`)
-      .join(", ");
+  // both are created on first use: there are hundreds of font faces (mostly CJK)
+  // and creating them all at once blocks the main thread when the editor opens
+  public get urls() {
+    return (this._urls ??= ExcalidrawFontFace.createUrls(this.uri));
+  }
 
-    this.fontFace = new FontFace(family, sources, {
-      display: "swap",
-      style: "normal",
-      weight: "400",
-      ...descriptors,
-    });
+  public get fontFace() {
+    return (this._fontFace ??= new FontFace(
+      this.family,
+      this.urls
+        .map((url) => `url(${url}) ${ExcalidrawFontFace.getFormat(url)}`)
+        .join(", "),
+      {
+        display: "swap",
+        style: "normal",
+        weight: "400",
+        ...this.descriptors,
+      },
+    ));
   }
 
   /**

@@ -17,7 +17,7 @@
  * `development` de sus `exports` apunta también a `dist/prod`.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -67,6 +67,15 @@ cpSync(join(paquete, 'dist', 'prod'), join(salida, 'dist', 'prod'), { recursive:
 cpSync(join(paquete, 'dist', 'types'), join(salida, 'dist', 'types'), { recursive: true });
 cpSync(join(fuente, 'LICENSE'), join(salida, 'LICENSE'));
 
+// Su trozo común, el mayor de los que importa la entrada: `src/load.ts` lo carga antes, en
+// otra tarea, para no congelar un móvil lento. El nombre cambia en cada compilación.
+const prod = join(salida, 'dist', 'prod');
+const base = [...readFileSync(join(prod, 'index.js'), 'utf8').matchAll(/from"\.\/(chunk-[A-Z0-9]+\.js)"/g)]
+  .map((m) => m[1])
+  .sort((a, b) => statSync(join(prod, b)).size - statSync(join(prod, a)).size)[0];
+if (!base) throw new Error('dist/prod/index.js ya no importa ningún trozo: revisar `./base` y src/load.ts');
+writeFileSync(join(salida, 'dist', 'types', 'excalidraw', 'base.d.ts'), 'export {};\n');
+
 const pkg = {
   name: original.name,
   version: `${original.version}-${SUFIJO}`,
@@ -84,6 +93,7 @@ const pkg = {
       production: './dist/prod/index.css',
       default: './dist/prod/index.css',
     },
+    './base': { types: './dist/types/excalidraw/base.d.ts', default: `./dist/prod/${base}` },
     '.': {
       types: './dist/types/excalidraw/index.d.ts',
       development: './dist/prod/index.js',

@@ -9,6 +9,7 @@ let engine = fakeApi([]);
 let saltos: string[] = [];
 /** Hace que el editor falso «hidrate»: su primer `onChange`, desde dentro. */
 let hidratar: () => void = () => {};
+const refresh = vi.fn();
 
 vi.mock('../src/core/excal', () => ({
   ...excalMock,
@@ -29,6 +30,7 @@ vi.mock('../src/core/excal', () => ({
     cancelar: (() => void) | null = null;
     api = {
       ...engine.api,
+      refresh,
       scrollToContent: (destino: { id: string }) => {
         this.cancelar?.();
         saltos.push(destino.id);
@@ -167,6 +169,13 @@ describe('abrir un diseño', () => {
     expect(engine.get()).toBe(escena);
   });
 
+  it('las páginas van sin contorno aunque el editor aún tenga el estado de fábrica', () => {
+    engine = fakeApi(dosPaginas());
+    engine.api.updateScene({ appState: { frameRendering: { enabled: true, clip: true, name: true, outline: true } } });
+    render(<Canvas2Editor pages initialScene={{ elements: engine.get() } as never} />);
+    expect(engine.api.getAppState().frameRendering).toEqual({ enabled: true, clip: true, name: false, outline: false });
+  });
+
   it('desmontar entre la inicialización y el salto lo cancela', () => {
     engine = fakeApi(dosPaginas());
     const { unmount } = render(
@@ -243,6 +252,7 @@ describe('girar el teléfono', () => {
     const girar = (w: number, h: number) => act(() => { ancho.mockReturnValue(w); alto.mockReturnValue(h); avisar.forEach((cb) => cb()); });
     vi.useFakeTimers();
     abrir(dosPaginas());
+    girar(430, 884); // El navegador avisa una vez al empezar a observar.
     act(() => engine.api.updateScene({ appState: { scrollX: 50, scrollY: 400, zoom: { value: 0.3 } } }));
     saltos = [];
     // Llega en dos avisos: primero el ancho y luego el alto.
@@ -256,5 +266,23 @@ describe('girar el teléfono', () => {
     girar(932, 200);
     act(() => { vi.advanceTimersByTime(200); });
     expect(saltos).toEqual([]);
+  });
+});
+
+describe('se desplaza la página que contiene el lienzo', () => {
+  it('Excalidraw vuelve a mirar dónde está, y solo entonces', () => {
+    vi.useFakeTimers();
+    const { container } = abrir(dosPaginas());
+    refresh.mockClear();
+    const ajeno = document.body.appendChild(document.createElement('div'));
+    ajeno.dispatchEvent(new Event('scroll'));
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(refresh).not.toHaveBeenCalled();
+
+    container.dispatchEvent(new Event('scroll'));
+    container.dispatchEvent(new Event('scroll'));
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    ajeno.remove();
   });
 });
