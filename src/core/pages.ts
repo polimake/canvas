@@ -8,6 +8,7 @@ import { asSceneElements, commitElements, patchElement, type CaptureMode } from 
 import { buildPageBackground, isPageBackground } from './background';
 import { cloneSceneElements } from './components';
 import { PAGE_GAP } from './layout';
+import { isExcalidrawMobile, MOBILE_TOOLBAR_HEIGHT } from './mobile';
 import { renumberedPageName, resolvePageNames, type PageNames } from './pageNames';
 import { framesInDocumentOrder, PAGE_MARKER, pageOrderOf } from './pageModel';
 
@@ -460,6 +461,37 @@ export function pageInView(
  */
 const PAGE_VIEWPORT_COVERAGE = 0.72;
 
+/** Lo que ocupa el rótulo de la página sobre su marco. */
+const PAGE_LABEL_HEIGHT = 34;
+/** Lo que ocupa la tira de páginas, abajo. */
+const PAGE_STRIP_HEIGHT = 60;
+
+/**
+ * En un teléfono, tumbado o con una página muy alta, el 72 % centrado deja el
+ * rótulo y los botones de la página debajo de la barra de herramientas. Cuando
+ * pasa, la página se encuadra en lo que queda por debajo de los dos.
+ */
+function pageViewport(
+  api: ExcalidrawImperativeAPI,
+  page: { width: number; height: number },
+  coverage = PAGE_VIEWPORT_COVERAGE,
+) {
+  const { width, height, viewModeEnabled } = api.getAppState();
+  const centered = { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage)) };
+  // Al mirar no hay barra ni rótulo.
+  if (viewModeEnabled || !isExcalidrawMobile(width, height)) return centered;
+  const top = MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT;
+  // Excalidraw encuadra de 10 en 10 % hacia abajo, y nunca por debajo del 10 %.
+  const zoom = (free: number, factor = 1) =>
+    Math.max(1, Math.floor(Math.min(width / page.width, free / page.height) * factor * 10));
+  const centeredTop = (height - (page.height * zoom(height, centered.viewportZoomFactor)) / 10) / 2;
+  if (centeredTop >= top) return centered;
+  // Si dejar libre también la tira de páginas no encoge la hoja, se deja; si la
+  // encoge a la mitad, mejor verla.
+  const bottom = zoom(height - top - PAGE_STRIP_HEIGHT) === zoom(height - top) ? PAGE_STRIP_HEIGHT : 0;
+  return { viewportZoomFactor: 1, canvasOffsets: { top, bottom } };
+}
+
 export function goToPage(
   api: ExcalidrawImperativeAPI,
   pageId: string,
@@ -469,7 +501,7 @@ export function goToPage(
   if (!frame) return;
   api.scrollToContent(frame, {
     fitToViewport: true,
-    viewportZoomFactor: Math.min(1, Math.max(0.1, opts?.coverage ?? PAGE_VIEWPORT_COVERAGE)),
+    ...pageViewport(api, frame, opts?.coverage),
     animate: true,
     duration: 300,
   });

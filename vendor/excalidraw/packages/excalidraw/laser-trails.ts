@@ -71,8 +71,18 @@ export class LaserTrails implements Trail {
     this.localTrail.stop();
   }
 
+  /** The collaborators changed: look at them on the next frame. */
+  wake() {
+    if (this.container) {
+      this.animationFrameHandler.start(this);
+    }
+  }
+
+  // One frame per change (see `wake`), not a loop: an idle editor must not keep
+  // asking for frames. Each trail still runs its own frames while it fades.
   onFrame() {
     this.updateCollabTrails();
+    return true;
   }
 
   private updateCollabTrails() {

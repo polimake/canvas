@@ -27,6 +27,7 @@ import { SlidesWorkspace, type SlidesHostOptions } from '../workspaces/slides/Sl
 import { readWorkspace, saveWorkspace } from '../workspaces/preference';
 import { sceneOpensInSlides, withSceneWorkspace } from '../../core/workspace';
 import { useIsNarrow } from '../hooks/narrow';
+import { EXCALIDRAW_MOBILE, lacksRoomForSlides } from '../../core/mobile';
 import { ToolbarSlot } from './ToolbarSlot';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import { addPage, createBlankScene, goToPage, listPages, pageInView, relayoutPages, type PageSize } from '../../core/pages';
@@ -668,12 +669,13 @@ export function Canvas2Editor({
   // distribución de móvil y ha puesto sus propias islas justo ahí. Ver narrow.ts.
   const rootRef = useRef<HTMLDivElement | null>(null);
   const narrow = useIsNarrow(rootRef);
+  const tightForSlides = useIsNarrow(rootRef, lacksRoomForSlides);
   /**
    * Presentación necesita páginas y sitio: sin páginas (pizarra libre) o en
    * móvil se pinta como Diseño, sin tocar la preferencia guardada, y vuelve
    * sola al haber sitio otra vez.
    */
-  const slidesActive = workspace === 'slides' && Boolean(pages) && !narrow;
+  const slidesActive = workspace === 'slides' && Boolean(pages) && !tightForSlides;
   const layoutWorkspace: CanvasWorkspace = workspace === 'slides' && !slidesActive ? 'design' : workspace;
   const slidesActiveRef = useRef(slidesActive);
   slidesActiveRef.current = slidesActive;
@@ -918,10 +920,13 @@ export function Canvas2Editor({
   // Al abrirse o cerrarse un panel del host al lado, el lienzo cambia de ancho y
   // Excalidraw deja la escena donde estaba: el panel tapaba media página. Se
   // mantiene el centro y, si la página activa cabía entera y ya no, se encuadra.
+  // También al girar el teléfono: a lo ancho sigue cabiendo, pero a lo alto no.
   useEffect(() => {
     const root = rootRef.current;
     if (!api || !pages || !root || typeof ResizeObserver === 'undefined') return;
     let width = root.clientWidth;
+    const isLow = () => root.clientHeight < EXCALIDRAW_MOBILE.landscapeHeight;
+    let low = isLow();
     let fitted: boolean | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const fits = (viewWidth: number) => {
@@ -937,6 +942,8 @@ export function Canvas2Editor({
       // A cero es que se ha escondido, no que se haya estrechado.
       if (!delta || !next || !width || slidesActiveRef.current) {
         if (next) width = next;
+        // Al girar llegan varios avisos, y alguno solo de alto: con uno en espera, no se toca.
+        if (next && !timer) low = isLow();
         return;
       }
       fitted ??= fits(width);
@@ -948,9 +955,12 @@ export function Canvas2Editor({
       });
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
+        timer = null;
         const was = fitted;
         fitted = null;
-        if (was && !fits(root.clientWidth) && activePageIdRef.current) goToPage(api, activePageIdRef.current);
+        const turned = low !== isLow();
+        low = isLow();
+        if (was && (turned || !fits(root.clientWidth)) && activePageIdRef.current) goToPage(api, activePageIdRef.current);
       }, 150);
     });
     observer.observe(root);
@@ -1502,6 +1512,7 @@ export function Canvas2Editor({
           activePageId={activePageId}
           theme={theme}
           onActiveChange={setActivePageId}
+          narrow={narrow}
           labels={L}
         />
       )}

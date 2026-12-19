@@ -77,6 +77,22 @@ describe('PageActions', () => {
     expect(barra.style.transform).toContain('translateX(-100%)');
   });
 
+  it('en el móvil, lo que queda debajo de la barra de herramientas no se pinta', () => {
+    // Con el teléfono tumbado, «Eliminar página» caía encima de «Texto» (studio#461).
+    const { api } = tres();
+    api.updateScene({ appState: { scrollX: 0, scrollY: 60, zoom: { value: 1 } } });
+    const { rerender } = render(<PageActions api={api as never} activePageId="a" narrow />);
+    expect(screen.queryByTestId('canvas2-page-actions')).toBeNull();
+    expect(screen.queryAllByTestId('canvas2-page-label')).toHaveLength(0);
+
+    rerender(<PageActions api={api as never} activePageId="a" />);
+    expect(screen.getByTestId('canvas2-page-actions')).toBeTruthy();
+
+    act(() => api.updateScene({ appState: { scrollY: 96 } }));
+    rerender(<PageActions api={api as never} activePageId="a" narrow />);
+    expect(screen.getByTestId('canvas2-page-actions')).toBeTruthy();
+  });
+
   it('el zoom y el scroll entran en la posición', () => {
     const { api } = tres();
     api.updateScene({ appState: { scrollX: 100, scrollY: 50, zoom: { value: 0.5 } } });

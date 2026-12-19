@@ -2720,6 +2720,10 @@ class App extends React.Component<AppProps, AppState> {
       this.refreshEditorBreakpoints();
     }
 
+    if (prevState.collaborators !== this.state.collaborators) {
+      this.laserTrails.wake();
+    }
+
     const hasFollowedPersonLeft =
       prevState.userToFollow &&
       !this.state.collaborators.has(prevState.userToFollow.socketId);

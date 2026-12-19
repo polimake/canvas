@@ -248,6 +248,7 @@ export function PageNavigator({
         // pone canvas2.css: en reposo la tira baja a la fila de la isla
         // inferior (entre el menú y deshacer), y con algo elegido, cuando esa
         // isla se llena de acciones, sube por encima.
+        // En escritorio, el ancho máximo también lo pone canvas2.css.
         bottom: narrow ? undefined : 16,
         left: '50%',
         transform: 'translateX(-50%)',
@@ -255,7 +256,6 @@ export function PageNavigator({
         display: 'flex',
         alignItems: 'center',
         gap: 4,
-        maxWidth: narrow ? undefined : 'min(920px, 94%)',
         // El mismo aire a los dos lados: la juntura de delante de la primera
         // página se mete en este relleno (margen negativo, abajo) en vez de
         // sumarle 10px solo a la izquierda.
