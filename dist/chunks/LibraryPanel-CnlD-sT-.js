@@ -9599,7 +9599,7 @@ ${css}` : css;
     const current = (_a2 = api.getAppState()) == null ? void 0 : _a2.frameRendering;
     if (!current || current.name === false) return;
     api.updateScene({
-      appState: { frameRendering: { ...current, name: false } },
+      appState: { frameRendering: { ...current, name: false, outline: false } },
       captureUpdate: CaptureUpdateAction.NEVER
     });
   }, [pages, api, viewMode]);
@@ -10232,4 +10232,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-B0cPyoB7.js.map
+//# sourceMappingURL=LibraryPanel-CnlD-sT-.js.map

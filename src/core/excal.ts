@@ -18,6 +18,8 @@ import '@excalidraw/excalidraw/index.css';
 
 // Pinta una vez por fotograma, no en cada cambio de estado; es lo que hace
 // excalidraw.com. Al abrir un diseño eran varios dibujos seguidos (studio#590).
+// El turno es uno para toda la página: quien monte DOS editores a la vez tiene
+// que poner la marca a `false` antes, o uno se queda sin pintar.
 if (typeof window !== 'undefined') {
   (window as { EXCALIDRAW_THROTTLE_RENDER?: boolean }).EXCALIDRAW_THROTTLE_RENDER ??= true;
 }

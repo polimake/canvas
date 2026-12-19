@@ -169,6 +169,13 @@ describe('abrir un diseño', () => {
     expect(engine.get()).toBe(escena);
   });
 
+  it('las páginas van sin contorno aunque el editor aún tenga el estado de fábrica', () => {
+    engine = fakeApi(dosPaginas());
+    engine.api.updateScene({ appState: { frameRendering: { enabled: true, clip: true, name: true, outline: true } } });
+    render(<Canvas2Editor pages initialScene={{ elements: engine.get() } as never} />);
+    expect(engine.api.getAppState().frameRendering).toEqual({ enabled: true, clip: true, name: false, outline: false });
+  });
+
   it('desmontar entre la inicialización y el salto lo cancela', () => {
     engine = fakeApi(dosPaginas());
     const { unmount } = render(

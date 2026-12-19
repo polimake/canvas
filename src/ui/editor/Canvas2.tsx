@@ -1073,13 +1073,14 @@ export function Canvas2Editor({
   // pone `PageActions` en HTML y al mirar no va ninguno (la pieza se lee como
   // pieza). Es estado de vista (no se guarda: `onSceneChange` solo lleva el
   // fondo) y no entra en el historial. Se reafirma porque un `initialData` que
-  // traiga su propio `frameRendering` lo pisaría.
+  // traiga su propio `frameRendering` lo pisaría. El contorno va escrito, no
+  // copiado: si la escena aún está entrando, lo leído es el de fábrica.
   useEffect(() => {
     if (!pages || !api) return;
     const current = api.getAppState()?.frameRendering;
     if (!current || current.name === false) return;
     api.updateScene({
-      appState: { frameRendering: { ...current, name: false } },
+      appState: { frameRendering: { ...current, name: false, outline: false } },
       captureUpdate: CaptureUpdateAction.NEVER,
     });
   }, [pages, api, viewMode]);

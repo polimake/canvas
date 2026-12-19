@@ -241,11 +241,18 @@ export class Fonts {
     }
   }
 
+  private static fontFacesLaterScheduled = false;
+
   /**
    * Create the font faces a few at a time, without blocking the main thread, and
    * add them all at once (each addition to `document.fonts` invalidates styles).
    */
   private static addFontFacesLater(fontFaces: readonly ExcalidrawFontFace[]) {
+    // every export (i.e. each thumbnail) comes through here: once is enough
+    if (Fonts.fontFacesLaterScheduled) {
+      return;
+    }
+    Fonts.fontFacesLaterScheduled = true;
     let created = 0;
     const createSome = () => {
       for (const end = created + 8; created < end; created++) {
