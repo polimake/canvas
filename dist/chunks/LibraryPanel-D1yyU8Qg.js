@@ -9366,6 +9366,12 @@ ${css}` : css;
   const [activePageId, setActivePageId] = useState(null);
   const activePageIdRef = useRef(activePageId);
   activePageIdRef.current = activePageId;
+  const saltosRef = useRef(0);
+  const elegirPagina = useCallback((id) => {
+    saltosRef.current += 1;
+    activePageIdRef.current = id;
+    setActivePageId(id);
+  }, []);
   const [swapTarget, setSwapTarget] = useState(null);
   const scenePointOf = useCallback(
     (e) => {
@@ -9609,7 +9615,9 @@ ${css}` : css;
     const unsub = api.onScrollChange(() => {
       if (slidesActiveRef.current) return;
       if (timer) clearTimeout(timer);
+      const salto = saltosRef.current;
       timer = setTimeout(() => {
+        if (saltosRef.current !== salto) return;
         const id = pageInView(
           api.getSceneElements(),
           getVisibleSceneBounds(api.getAppState()),
@@ -9639,8 +9647,7 @@ ${css}` : css;
       const idx = Math.max(0, list.findIndex((p) => p.id === activePageIdRef.current));
       const step = ev.key === "PageDown" ? 1 : -1;
       const next = list[(idx + step + list.length) % list.length];
-      activePageIdRef.current = next.id;
-      setActivePageId(next.id);
+      elegirPagina(next.id);
       if (!slidesActiveRef.current) goToPage(api, next.id);
     };
     window.addEventListener("keydown", onKey);
@@ -9915,7 +9922,7 @@ ${css}` : css;
                 narrow,
                 viewMode,
                 activeId: activePageId,
-                onActiveChange: setActivePageId,
+                onActiveChange: elegirPagina,
                 pageSize,
                 thumbnails: pageThumbnails,
                 thumbnailFiles: pageThumbnailFiles,
@@ -9963,7 +9970,7 @@ ${css}` : css;
                 api,
                 rootRef,
                 activePageId,
-                onActiveChange: setActivePageId,
+                onActiveChange: elegirPagina,
                 panels: slidesPanels,
                 labels: L,
                 pageSize,
@@ -9991,7 +9998,7 @@ ${css}` : css;
                 api,
                 activePageId,
                 theme,
-                onActiveChange: setActivePageId,
+                onActiveChange: elegirPagina,
                 narrow,
                 labels: L
               }
@@ -10232,4 +10239,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-CnlD-sT-.js.map
+//# sourceMappingURL=LibraryPanel-D1yyU8Qg.js.map
