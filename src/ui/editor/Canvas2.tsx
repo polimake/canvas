@@ -43,7 +43,7 @@ import { imageAtScenePoint, type ImageHit } from '../../core/media';
 import { palette } from '../shared/theme';
 import { installCanvaGestures } from './canvaGestures';
 import { PageDeleteGuard } from './pageDeleteGuard';
-import { installKeyRouting } from './keyRouting';
+import { installKeyRouting, isRetiredShortcut } from './keyRouting';
 import { installCanvaPick } from './canvaPick';
 import { installCanvaDrag } from './canvaDrag';
 import { emptySceneGate, sceneChange, type SceneGateState } from './sceneGate';
@@ -1242,11 +1242,15 @@ export function Canvas2Editor({
       data-canvas2-narrow={narrow ? '' : undefined}
       // Al mirar o comentar el menú de arriba a la izquierda lleva solo lo que no edita.
       data-canvas2-readonly={viewMode ? '' : undefined}
-      // `--c2-frame-tool` y `--c2-find-on-canvas`: los rótulos de dos entradas de
-      // los menús de Excalidraw que su español no traduce; los pinta canvas2.css.
+      // `--c2-frame-tool`: el rótulo de una entrada de Excalidraw que su español
+      // no traduce; lo pinta canvas2.css.
       style={{ position: 'relative', width: '100%', height: '100%',
-        ['--c2-frame-tool' as string]: JSON.stringify(L.workspace.frameTool),
-        ['--c2-find-on-canvas' as string]: JSON.stringify(L.workspace.findOnCanvas) }}
+        ['--c2-frame-tool' as string]: JSON.stringify(L.workspace.frameTool) }}
+      // Buscar y Ayuda no se ofrecen: su atajo no puede abrirlos por detrás. En
+      // captura, antes que Excalidraw. Presentación sí tiene su buscador.
+      onKeyDownCapture={(e) => {
+        if (!slidesActive && isRetiredShortcut(e.nativeEvent)) e.stopPropagation();
+      }}
       // Soltar desde la biblioteca. Se escucha en el envoltorio y no dentro de
       // Excalidraw porque su lienzo ya tiene su propio manejador de drop (para
       // ficheros del sistema) y no admite tipos ajenos.

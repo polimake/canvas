@@ -9,6 +9,7 @@ import type { FilesMap } from '../hooks/pageThumbnails';
 import type { SvgFontFace } from '../../core/svgFonts';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { CANVAS_WORKSPACES, type CanvasWorkspace } from '../workspaces/types';
+import { WorkspaceThumb } from '../workspaces/WorkspaceThumb';
 
 /**
  * Menú principal del editor: acciones de DOCUMENTO —convertir en páginas,
@@ -94,29 +95,40 @@ export function CanvasMenu({
   lang,
 }: CanvasMenuProps) {
   const L = mergeLabels(labelsProp);
-  // El tema del lienzo, como el espacio de trabajo: tres opciones marcables
-  // (Olis, 06/11: sale del engranaje de la barra del host).
+  // El tema del lienzo (Olis, 06/11: sale del engranaje de la barra del host).
+  // Un desplegable: se toca una vez y no merece tres líneas (Oliver, 22/12).
   const themeItems = themeChoice ? (
-    <MainMenu.Group title={L.workspace.theme}>
-      {([
-        ['app', L.workspace.themeApp],
-        ['light', L.workspace.themeLight],
-        ['dark', L.workspace.themeDark],
-      ] as const).map(([value, text]) => (
-        <MainMenu.Item key={value} role="menuitemradio" aria-checked={themeChoice.value === value}
-          selected={themeChoice.value === value} onSelect={() => themeChoice.onChange(value)}>
-          {text}
-        </MainMenu.Item>
-      ))}
-    </MainMenu.Group>
+    <MainMenu.ItemCustom className="canvas2-menu-theme">
+      <label>
+        <span>{L.workspace.theme}</span>
+        <select value={themeChoice.value} onChange={(e) => themeChoice.onChange(e.target.value as CanvasThemeChoiceValue)}>
+          <option value="app">{L.workspace.themeApp}</option>
+          <option value="light">{L.workspace.themeLight}</option>
+          <option value="dark">{L.workspace.themeDark}</option>
+        </select>
+      </label>
+    </MainMenu.ItemCustom>
   ) : null;
-  // También al mirar: cambiar de espacio no toca el diseño.
+  // También al mirar: cambiar de espacio no toca el diseño. Cada uno, con su
+  // dibujo y lo que cambia: el nombre solo no lo decía.
+  const hints: Record<CanvasWorkspace, string> = {
+    excalidraw: L.workspace.excalidrawHint,
+    design: L.workspace.designHint,
+    advanced: L.workspace.advancedHint,
+    slides: L.workspace.slidesHint,
+  };
   const workspaceItems = onWorkspaceChange ? (
-    <MainMenu.Group title={L.workspace.label}>
+    <MainMenu.Group title={L.workspace.label} className="canvas2-menu-group">
       {CANVAS_WORKSPACES.map((value) => (
-        <MainMenu.Item key={value} role="menuitemradio" aria-checked={workspace === value}
+        <MainMenu.Item key={value} className="canvas2-menu-workspace" role="menuitemradio" aria-checked={workspace === value}
+          aria-label={L.workspace[value]} aria-description={hints[value]}
           selected={workspace === value} onSelect={() => onWorkspaceChange(value)}>
-          {L.workspace[value]}
+          <WorkspaceThumb workspace={value} />
+          <span className="canvas2-menu-workspace-text">
+            <b>{L.workspace[value]}</b>
+            <small>{hints[value]}</small>
+          </span>
+          <i className="canvas2-menu-dot" aria-hidden="true" />
         </MainMenu.Item>
       ))}
     </MainMenu.Group>
@@ -186,19 +198,37 @@ export function CanvasMenu({
           <MainMenu.DefaultItems.Export />
           <MainMenu.DefaultItems.SaveAsImage />
           {!viewMode && <MainMenu.DefaultItems.ClearCanvas />}
-          <MainMenu.Separator />
         </>}
         {themeItems}
-      <MainMenu.DefaultItems.SearchMenu />
         <MainMenu.DefaultItems.ToggleTheme />
-        <MainMenu.DefaultItems.Help />
       </MainMenu>
     );
   }
 
+  // Todo junto y arriba, que es a lo que se viene: seis botones en vez de seis líneas.
+  const exports: [ExportKind, string][] = [
+    ['png', L.menu.exportPngPage],
+    ['png-all', L.menu.exportPngAll],
+    ['svg', L.menu.exportSvg],
+    ['pdf', L.menu.exportPdf],
+    ['pptx', L.menu.exportPptx],
+    ['potx', L.menu.exportPotx],
+  ];
+
   return (
     <MainMenu>
-      {workspaceItems}
+      <MainMenu.Group className="canvas2-menu-group"
+        title={exporting ? L.menu.exporting : exportError ? L.menu.exportFailed : L.menu.export}>
+        <div className="canvas2-menu-exports">
+          {exports.map(([kind, name]) => (
+            <MainMenu.Item key={kind} className="canvas2-menu-export" aria-label={name}
+              onSelect={() => void runExport(kind)}>
+              {L.menu.exportShort[kind]}
+            </MainMenu.Item>
+          ))}
+        </div>
+      </MainMenu.Group>
+
       {/* Fondo y tamaño de la página VIVÍAN aquí. Se han mudado a la pestaña
           Diseño del dock (ver DesignPanel): son ajustes de la página que estás
           mirando, y detrás de un icono sin rótulo no los encontraba nadie. */}
@@ -244,27 +274,16 @@ export function CanvasMenu({
         <MainMenu.Item onSelect={onSaveComponent}>{L.components.save}</MainMenu.Item>
       )}
 
-      <MainMenu.Group
-        title={exporting ? L.menu.exporting : exportError ? L.menu.exportFailed : L.menu.export}
-      >
-        <MainMenu.Item onSelect={() => void runExport('png')}>{L.menu.exportPngPage}</MainMenu.Item>
-        <MainMenu.Item onSelect={() => void runExport('png-all')}>{L.menu.exportPngAll}</MainMenu.Item>
-        <MainMenu.Item onSelect={() => void runExport('svg')}>{L.menu.exportSvg}</MainMenu.Item>
-        <MainMenu.Item onSelect={() => void runExport('pdf')}>{L.menu.exportPdf}</MainMenu.Item>
-        <MainMenu.Item onSelect={() => void runExport('pptx')}>{L.menu.exportPptx}</MainMenu.Item>
-        <MainMenu.Item onSelect={() => void runExport('potx')}>{L.menu.exportPotx}</MainMenu.Item>
-      </MainMenu.Group>
-
       {/* Items de fábrica que se reponen: sustituir el menú los tira todos.
           Quedan fuera a propósito `LoadScene`, `SaveToActiveFile` y `ClearCanvas`
           (abren o borran documentos ajenos al contenido que se está editando) y
           `SaveAsImage`, que es el diálogo nativo que revienta con imágenes
-          remotas — su sitio lo ocupa el grupo Exportar de arriba. */}
-      <MainMenu.Separator />
+          remotas — su sitio lo ocupa el grupo Exportar de arriba. `SearchMenu` y `Help`
+          salieron el 22/12 (Oliver): el editor se tiene que entender sin ellos;
+          sus atajos también se apagan (`isRetiredShortcut`). */}
+      {workspaceItems}
       {themeItems}
-      <MainMenu.DefaultItems.SearchMenu />
       <MainMenu.DefaultItems.ToggleTheme />
-      <MainMenu.DefaultItems.Help />
     </MainMenu>
   );
 }

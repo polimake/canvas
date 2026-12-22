@@ -164,6 +164,25 @@ describe('PageActions', () => {
     expect(api.getSceneElements().find((e: { id: string }) => e.id === 'a')).toMatchObject({ height: 1350 });
   });
 
+  it('el botón dice el tamaño que tiene; con la página muy pequeña en pantalla, un icono', () => {
+    const { api } = tres();
+    render(<PageActions api={api as never} activePageId="b" />);
+    expect(screen.getByRole('button', { name: 'Tamaño de la página' }).textContent).toBe('1080 × 1350');
+    act(() => api.updateScene({ appState: { zoom: { value: 0.2 } } }));
+    expect(screen.getByRole('button', { name: 'Tamaño de la página' }).textContent).toBe('');
+  });
+
+  it('a medida: «Aplicar» se enciende al cambiar una cifra', () => {
+    const { api } = tres();
+    render(<PageActions api={api as never} activePageId="b" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tamaño de la página' }));
+    const aplicar = screen.getByRole('button', { name: 'Aplicar' }) as HTMLButtonElement;
+    expect(aplicar.disabled).toBe(true);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Ancho' }), { target: { value: '1200' } });
+    fireEvent.click(aplicar);
+    expect(api.getSceneElements().find((e: { id: string }) => e.id === 'b')).toMatchObject({ width: 1200, height: 1350 });
+  });
+
   it('el tamaño se cierra con Esc, y en una página bloqueada no se ofrece', () => {
     const { api } = fakeApi([frame('a', 0, 0, 1080, 1350), frame('b', 1128, 0, 1080, 1350, { locked: true })]);
     const { rerender } = render(<PageActions api={api as never} activePageId="a" />);

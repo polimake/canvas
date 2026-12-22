@@ -16,6 +16,7 @@ vi.mock('../src/core/excal', () => ({
       Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onSelect'> & { onSelect?: () => void; selected?: boolean; shortcut?: string; textStyle?: unknown }) =>
       <button {...props} onClick={() => onSelect?.()} />,
     Separator: () => null,
+    ItemCustom: ({ children, className }: { children: ReactNode; className?: string }) => <div className={className}>{children}</div>,
     DefaultItems: Object.fromEntries(['LoadScene', 'SaveToActiveFile', 'Export', 'SaveAsImage', 'ClearCanvas', 'SearchMenu', 'ToggleTheme', 'Help'].map(name => [name, () => null])),
   }),
   Excalidraw: function Engine({ excalidrawAPI, children, gridModeEnabled, theme }: { excalidrawAPI: (api: unknown) => void; children: ReactNode; gridModeEnabled?: boolean; theme?: string }) {
@@ -107,10 +108,25 @@ describe('workspace switching', () => {
     const { container, rerender } = render(<Canvas2Editor />);
     const root = () => container.querySelector('[data-canvas2]') as HTMLElement;
     expect(root().style.getPropertyValue('--c2-frame-tool')).toBe('"Marco"');
-    expect(root().style.getPropertyValue('--c2-find-on-canvas')).toBe('"Buscar en el lienzo"');
-    rerender(<Canvas2Editor labels={{ workspace: { frameTool: 'Frame tool', findOnCanvas: 'Find on canvas' } }} />);
+    rerender(<Canvas2Editor labels={{ workspace: { frameTool: 'Frame tool' } }} />);
     expect(root().style.getPropertyValue('--c2-frame-tool')).toBe('"Frame tool"');
-    expect(root().style.getPropertyValue('--c2-find-on-canvas')).toBe('"Find on canvas"');
+  });
+
+  it('Exportar va junto, con seis botones cortos que el lector lee enteros', () => {
+    render(<Canvas2Editor pages />);
+    const grupo = screen.getByRole('group', { name: 'Exportar' });
+    const botones = [...grupo.querySelectorAll('button')];
+    expect(botones.map((b) => b.textContent)).toEqual(['PNG', 'PNG · todas', 'SVG', 'PDF', 'PowerPoint', 'Plantilla']);
+    expect(botones[1].getAttribute('aria-label')).toBe('PNG · todas las páginas');
+  });
+
+  it('el tema del lienzo se elige en un desplegable', () => {
+    const onChange = vi.fn();
+    render(<Canvas2Editor themeChoice={{ value: 'app', onChange }} />);
+    const tema = screen.getByRole('combobox', { name: 'Tema del lienzo' }) as HTMLSelectElement;
+    expect([...tema.options].map((o) => o.text)).toEqual(['Como la app', 'Claro', 'Oscuro']);
+    fireEvent.change(tema, { target: { value: 'dark' } });
+    expect(onChange).toHaveBeenCalledWith('dark');
   });
 
   it('keeps host insertion slots out of read-only previews (switching workspace is allowed)', () => {

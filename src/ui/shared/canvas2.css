@@ -311,18 +311,10 @@
   display: none !important;
 }
 
-/* «Frame tool» y «Find on canvas» no están en el español de Excalidraw y
-   salían en inglés con el editor en español. No hay prop para cambiar un
+/* «Frame tool» no está en el español de Excalidraw y
+   salía en inglés con el editor en español. No hay prop para cambiar un
    rótulo suyo: se esconde el texto y se pinta el del editor
-   (`labels.workspace.frameTool` y `findOnCanvas`), que llega en una variable. */
-[data-canvas2] [data-testid="search-menu-button"] .dropdown-menu-item__text {
-  font-size: 0;
-  gap: 0;
-}
-[data-canvas2] [data-testid="search-menu-button"] .dropdown-menu-item__text::after {
-  content: var(--c2-find-on-canvas, "Find on canvas");
-  font-size: 0.875rem;
-}
+   (`labels.workspace.frameTool`), que llega en una variable. */
 [data-canvas2] [data-testid="toolbar-frame"] .dropdown-menu-item__text {
   font-size: 0;
   /* La celda es un flex con hueco entre sus hijos: sin esto el rótulo salía
@@ -357,7 +349,7 @@
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar { border-radius: 3px; padding: 4px; box-shadow: 0 0 0 1px #ffffff10; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar > .Stack { flex-direction: column; gap: 2px; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar :is(.ToolIcon__icon, .App-toolbar__extra-tools-trigger) { width: 32px; height: 32px; border-radius: 3px; }
-.canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar__divider { width: 24px; height: 1px; margin: 3px auto; }
+.canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar__divider { width: 24px; height: 1px; margin: 3px auto; background: transparent; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar__extra-tools-dropdown { left: 48px; top: 54px; right: auto; max-height: calc(100% - 110px); overflow-y: auto; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions { position: absolute; top: 0; left: 54px; right: 0; z-index: 5; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .Island { position: relative; width: auto; max-width: 100%; overflow-x: auto; border-radius: 3px; padding: 8px 12px; box-shadow: 0 1px 0 #ffffff10; }
@@ -469,12 +461,9 @@
 .canvas2-workspace:not([data-workspace="advanced"]) [data-canvas2] .dropdown-menu-container { border-radius: 14px; }
 
 /* Paneles y acciones del host dentro de la píldora de herramientas, tras un
-   separador y en texto: «Componentes · Recursos», como en el diseño. */
-[data-canvas2] .canvas2-toolbar-divider {
-  width: 1px; height: 18px; margin: 0 4px; align-self: center; flex-shrink: 0; background: #e3e3e5;
-}
-[data-canvas2] .excalidraw.theme--dark .canvas2-toolbar-divider,
-[data-canvas2][data-canvas2-theme="dark"] .excalidraw .canvas2-toolbar-divider { background: #34312c; }
+   hueco y en texto: «Componentes · Recursos», como en el diseño. Sin filos: los
+   grupos de las píldoras se separan con aire (22/12). */
+[data-canvas2] .canvas2-toolbar-divider { width: 8px; height: 1px; flex-shrink: 0; }
 [data-canvas2] .canvas2-toolbar-text {
   height: 36px; padding: 0 12px; flex-shrink: 0; border: 0; border-radius: 999px;
   background: transparent; color: var(--text-primary-color, #111111);
@@ -489,7 +478,7 @@
 
 /* ── Riel de herramientas a la izquierda (vista Excalidraw, escritorio) ──────
    La píldora de herramientas centrada arriba pasa a una columna en el borde
-   izquierdo, bajo el menú ☰, agrupada con filos (propuesta del 25-11, lienzo
+   izquierdo, bajo el menú ☰, agrupada con huecos (propuesta del 25-11, lienzo
    «Editor de diseño suelto»): el lienzo gana alto y las herramientas quedan
    donde se miran en Figma o Canva. Es lo mismo que ya hacía el Avanzado, con
    el aspecto Cosmos (tarjeta blanca, botones redondos, lo activo en tinta).
@@ -500,16 +489,12 @@
 }
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar {
   /* Sin `overflow`: «Más herramientas» abre su menú DENTRO de la píldora y un
-     recorte lo escondía. Arriba, el hueco del ☰ (ver abajo) y su filo.
+     recorte lo escondía. Arriba, el hueco del ☰ (ver abajo).
      Sin borde: solo la sombra de isla. */
   position: relative; border-radius: 24px; padding: 6px; border: 0;
   box-shadow: var(--shadow-island);
 }
-.canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]):not([data-canvas2-readonly]) .App-toolbar { padding-top: 54px; }
-.canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]):not([data-canvas2-readonly]) .App-toolbar::before {
-  content: ''; position: absolute; top: 47px; left: 13px; width: 22px; height: 1px; background: #ece9e3;
-}
-.canvas2-workspace[data-workspace="excalidraw"] [data-canvas2][data-canvas2-theme="dark"]:not([data-canvas2-narrow]):not([data-canvas2-readonly]) .App-toolbar::before { background: #34312c; }
+.canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]):not([data-canvas2-readonly]) .App-toolbar { padding-top: 50px; }
 /* El ☰ es el PRIMER botón del riel, antes de la mano: sin tarjeta propia, se
    pinta sobre el hueco de arriba de la píldora (Excalidraw lo monta en otra
    columna y no hay forma de meterlo dentro de su barra). */
@@ -520,7 +505,7 @@
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) .main-menu-trigger:hover { background: var(--button-hover-bg, #f3f0ea) !important; }
 /* Su menú se abre a la derecha del riel, no encima de él. */
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) .App-menu_top__left .dropdown-menu:not(.dropdown-menu--mobile) { left: 48px; top: 0; }
-/* El candado de «mantener herramienta» va oculto; su filo se quedaba arriba solo. */
+/* El candado de «mantener herramienta» va oculto; su hueco se quedaba arriba solo. */
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar .ToolIcon__lock + .App-toolbar__divider { display: none; }
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar > .Stack {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -529,7 +514,7 @@
   width: 36px; height: 36px;
 }
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) :is(.App-toolbar__divider, .canvas2-toolbar-divider) {
-  width: 22px; height: 1px; margin: 5px auto; background: #ece9e3;
+  width: 22px; height: 0; margin: 4px auto; background: transparent;
 }
 /* La herramienta activa, en tinta: es lo que se mira al dibujar. El trazo del
    icono sale de `--color-on-primary-container` (Excalidraw lo pone en el SVG),
@@ -566,9 +551,8 @@
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) .canvas2-toolbar-text[aria-pressed="true"] {
   background: var(--color-primary, #111111); color: #ffffff;
 }
-/* Oscuro: la tinta es el papel, así que lo de encima va en negro; los filos, en el gris del tema. */
+/* Oscuro: la tinta es el papel, así que lo de encima va en negro. */
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2][data-canvas2-theme="dark"]:not([data-canvas2-narrow]) .canvas2-toolbar-text[aria-pressed="true"] { color: #111111; }
-.canvas2-workspace[data-workspace="excalidraw"] [data-canvas2][data-canvas2-theme="dark"]:not([data-canvas2-narrow]) :is(.App-toolbar__divider, .canvas2-toolbar-divider) { background: #34312c; }
 [data-canvas2] .canvas2-toolbar-label {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
@@ -579,7 +563,7 @@
 
 /* ── Deshacer y zoom: UNA píldora ─────────────────────────────────────────────
    Eran dos islas sueltas abajo a la izquierda. Juntas, con deshacer primero y
-   un filo entre los dos grupos. */
+   un hueco entre los dos grupos. */
 .canvas2-workspace:not([data-workspace="advanced"]) [data-canvas2]:not([data-canvas2-narrow]) .layer-ui__wrapper__footer-left section {
   display: flex; align-items: center; gap: 0; padding: 0 2px;
   background: var(--island-bg-color); box-shadow: var(--shadow-island); border-radius: 999px;
@@ -588,12 +572,8 @@
   background: transparent; box-shadow: none; margin: 0;
 }
 .canvas2-workspace:not([data-workspace="advanced"]) [data-canvas2]:not([data-canvas2-narrow]) .layer-ui__wrapper__footer-left section > .undo-redo-buttons {
-  order: -1; display: flex; align-items: center;
+  order: -1; display: flex; align-items: center; margin-right: 6px;
 }
-.canvas2-workspace:not([data-workspace="advanced"]) [data-canvas2]:not([data-canvas2-narrow]) .layer-ui__wrapper__footer-left section > .undo-redo-buttons::after {
-  content: ''; width: 1px; height: 18px; margin: 0 4px; background: #ece9e3;
-}
-.canvas2-workspace:not([data-workspace="advanced"]) [data-canvas2][data-canvas2-theme="dark"]:not([data-canvas2-narrow]) .layer-ui__wrapper__footer-left section > .undo-redo-buttons::after { background: #34312c; }
 
 /* ── Móvil de Excalidraw: la fila de abajo ─────────────────────────────────
    Sin nada elegido, la isla inferior de Excalidraw es una franja blanca de
@@ -687,7 +667,7 @@
 [data-canvas2] .canvas2-mode-tools button:focus-visible { outline: 2px solid #111111; outline-offset: 2px; }
 
 /* Ver y Comentar (solo lectura): el menú de arriba a la izquierda se queda, con
-   lo que no cambia el diseño (espacio de trabajo, exportar, tema, buscar). */
+   lo que no cambia el diseño (espacio de trabajo, exportar, tema). */
 
 /* Con el dedo, los botones de página (26 px a la vista) se tocan en 44, sin cambiar el
    dibujo: una zona invisible centrada. `position` lleva !important porque el botón
@@ -701,3 +681,120 @@
     width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
   }
 }
+
+/* ── Tamaño de la página (PageSizePicker y su desplegable) ──────────────────
+   Los colores llegan en `--size-*` (theme.ts): también se pinta en el panel
+   «Página», fuera de `.excalidraw`. */
+.canvas2-size { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--size-fg); }
+.canvas2-size button { font: inherit; border: 0; cursor: pointer; }
+.canvas2-size-list { display: flex; flex-direction: column; gap: 2px; }
+.canvas2-size-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px 0 6px;
+  border-radius: 10px; background: transparent; color: inherit; text-align: left; transition: background 120ms;
+}
+.canvas2-size-row:hover { background: var(--size-hover); }
+.canvas2-size-row[aria-pressed="true"] { background: var(--size-ink); color: var(--size-ink-fg); }
+.canvas2-size-glyph { flex: 0 0 24px; height: 24px; display: grid; place-items: center; }
+.canvas2-size-glyph i { display: block; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 2.5px; opacity: 0.75; }
+.canvas2-size-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.canvas2-size-dims { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--size-sub); white-space: nowrap; }
+.canvas2-size-row[aria-pressed="true"] .canvas2-size-dims { color: inherit; opacity: 0.72; }
+.canvas2-size-heading { margin: 2px 0 -4px 6px; font-size: 11.5px; font-weight: 600; color: var(--size-sub); }
+.canvas2-size-custom { display: flex; align-items: center; gap: 5px; color: var(--size-sub); }
+.canvas2-size-field {
+  flex: 1; min-width: 0; height: 34px; padding: 0 10px; box-sizing: border-box; display: flex; align-items: center; gap: 4px;
+  border-radius: 999px; background: var(--size-hover); cursor: text;
+}
+.canvas2-size-field span { flex: none; font-size: 11px; }
+.canvas2-size-field input {
+  flex: 1; width: 0; min-width: 32px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--size-fg);
+  font: inherit; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right;
+}
+.canvas2-size-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--size-ink); }
+.canvas2-size .canvas2-size-apply {
+  flex: none; height: 34px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--size-ink); color: var(--size-ink-fg);
+}
+.canvas2-size .canvas2-size-apply:disabled { background: var(--size-hover); color: var(--size-sub); cursor: default; }
+.canvas2-size-switch {
+  position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  border-radius: 12px; background: var(--size-hover); cursor: pointer;
+}
+.canvas2-size-switch > span { flex: 1; min-width: 0; }
+.canvas2-size-switch :is(b, small) { display: block; }
+.canvas2-size-switch b { font-weight: 600; }
+.canvas2-size-switch small { margin-top: 1px; font-size: 11.5px; line-height: 1.35; color: var(--size-sub); }
+.canvas2-size-switch input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.canvas2-size-switch i {
+  position: relative; flex: 0 0 34px; height: 20px; border-radius: 999px;
+  background: color-mix(in srgb, var(--size-sub) 45%, transparent); transition: background 150ms;
+}
+.canvas2-size-switch i::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--size-bg); transition: transform 150ms;
+}
+.canvas2-size-switch input:checked + i { background: var(--size-ink); }
+.canvas2-size-switch input:checked + i::after { transform: translateX(14px); }
+.canvas2-size :is(.canvas2-size-row, .canvas2-size-apply):focus-visible,
+.canvas2-size-switch input:focus-visible + i { outline: 2px solid var(--size-ink); outline-offset: 2px; }
+.canvas2-size-popover {
+  position: absolute; z-index: 120; box-sizing: border-box; padding: 12px; border-radius: 16px;
+  max-height: calc(100% - 24px); overflow-y: auto;
+}
+.canvas2-size-popover-title { margin: 2px 0 8px 6px; font-size: 13.5px; font-weight: 600; }
+.canvas2-size-popover[data-sheet] {
+  left: 8px; right: 8px; bottom: calc(8px + var(--canvas2-host-inset-bottom, 0px)); border-radius: 22px; padding: 16px 12px 12px;
+}
+/* La tira de iconos del móvil va en otra capa y se quedaba encima de la hoja. */
+.canvas2-workspace:has(.canvas2-size-popover[data-sheet]) .canvas2-workspace-sidebar { visibility: hidden; }
+[data-canvas2] .canvas2-page-size-button {
+  height: 26px; margin-right: 4px; padding: 0 8px 0 11px; border: 0; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  font: inherit; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+[data-canvas2] .canvas2-page-size-button:disabled { opacity: 0.45; cursor: not-allowed; }
+[data-canvas2] .canvas2-page-size-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+[data-canvas2] .canvas2-page-size-button svg { transition: transform 150ms; }
+[data-canvas2] .canvas2-page-size-button[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+/* ── Menú ☰: exportar, espacios y tema ──────────────────────────────────────
+   Sobre las piezas de Excalidraw (`MainMenu.Item`), que traen el cierre y el
+   teclado; aquí solo cambia cómo se ven. El `.excalidraw .dropdown-menu` de delante es
+   para ganar a sus reglas. */
+[data-canvas2] .excalidraw .App-menu_top__left .dropdown-menu:not(.dropdown-menu--mobile) .dropdown-menu-container { width: 304px; box-sizing: border-box; padding: 10px; }
+[data-canvas2] .excalidraw .dropdown-menu { --menu-fill: #f3f0ea; }
+/* En oscuro, el gris del hover sobre el del menú no se distinguía. */
+[data-canvas2][data-canvas2-theme="dark"] .excalidraw .dropdown-menu { --menu-fill: #34312c; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-group { margin-bottom: 10px; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-group > .dropdown-menu-group-title { margin: 4px 6px 6px; font-size: 13px; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-exports { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 4px; }
+[data-canvas2] .excalidraw .dropdown-menu .dropdown-menu-item.canvas2-menu-export {
+  width: auto; height: 34px; margin: 0; padding: 0 6px; display: flex; justify-content: center; align-items: center; border-radius: 999px;
+  background: var(--menu-fill); transition: background 120ms, color 120ms;
+}
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-export .dropdown-menu-item__text { width: auto; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+[data-canvas2] .excalidraw .dropdown-menu .dropdown-menu-item.canvas2-menu-export:hover { background: var(--color-primary, #111111); color: var(--island-bg-color, #ffffff); }
+[data-canvas2] .excalidraw .dropdown-menu .dropdown-menu-item.canvas2-menu-workspace { height: auto; margin: 0 0 2px; padding: 7px 10px 7px 8px; border-radius: 12px; }
+[data-canvas2] .excalidraw .dropdown-menu .dropdown-menu-item.canvas2-menu-workspace[aria-checked="true"] { background: var(--menu-fill); }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-workspace .dropdown-menu-item__text { display: flex; align-items: center; gap: 12px; width: 100%; white-space: normal; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-thumb { flex: 0 0 40px; width: 40px; height: 28px; color: var(--icon-fill-color, #6e6962); }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-thumb [data-page] { fill: none; stroke: currentColor; stroke-width: 1.3; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-workspace[aria-checked="true"] .canvas2-menu-thumb { color: var(--text-primary-color, #111111); }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-workspace-text { flex: 1; min-width: 0; text-align: left; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-workspace-text :is(b, small) { display: block; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-workspace-text b { font-size: 13px; font-weight: 600; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-workspace .canvas2-menu-workspace-text small { font-size: 11.5px; line-height: 1.3; color: var(--icon-fill-color, #6e6962); }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-dot {
+  flex: 0 0 16px; height: 16px; border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--icon-fill-color, #6e6962) 55%, transparent);
+}
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-workspace[aria-checked="true"] .canvas2-menu-dot { box-shadow: inset 0 0 0 5px var(--color-primary, #111111); }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-theme { margin: 0; padding: 0 4px 0 6px; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-theme label { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-theme select {
+  appearance: none; height: 34px; padding: 0 32px 0 14px; border: 0; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-primary-color, #111111);
+  background: var(--menu-fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a847b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 12px;
+}
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-theme option { background: var(--island-bg-color, #ffffff); color: var(--text-primary-color, #111111); }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-theme select:focus-visible { outline: 2px solid var(--color-primary, #111111); outline-offset: 2px; }
