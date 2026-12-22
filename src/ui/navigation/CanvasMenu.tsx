@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MainMenu, type ExcalidrawImperativeAPI } from '../../core/excal';
 import { listPages, goToPage, type PageInfo } from '../../core/pages';
 import { convertToPages, looseElements } from '../../core/paginate';
-import { runCanvasExport, type ExportKind } from '../shared/exportActions';
+import { runCanvasExport, type ExportKind, type SaveFile } from '../shared/exportActions';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import type { SvgFontFace } from '../../core/svgFonts';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
@@ -65,6 +65,8 @@ export interface CanvasMenuProps {
   title?: string;
   /** Lo exportado, con sus nombres, para que el host diga que está y dónde. */
   onExported?: (files: string[]) => void;
+  /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
+  saveFile?: SaveFile | null;
   /** Textos, inyectados por el host (ver labels.ts). */
   labels?: PartialLabels;
   /** Idioma de los textos al exportar a PowerPoint (`es-ES`). */
@@ -91,6 +93,7 @@ export function CanvasMenu({
   themeChoice,
   title,
   onExported,
+  saveFile,
   labels: labelsProp,
   lang,
 }: CanvasMenuProps) {
@@ -173,6 +176,7 @@ export function CanvasMenu({
         pageNames: pageNames.current,
         title,
         lang,
+        saveFile: saveFile ?? undefined,
       });
       onExported?.(files);
     } catch (err) {
@@ -194,9 +198,11 @@ export function CanvasMenu({
         {workspaceItems}
         {!pageMode && <>
           {!viewMode && <MainMenu.DefaultItems.LoadScene />}
-          <MainMenu.DefaultItems.SaveToActiveFile />
-          <MainMenu.DefaultItems.Export />
-          <MainMenu.DefaultItems.SaveAsImage />
+          {saveFile !== null && <>
+            <MainMenu.DefaultItems.SaveToActiveFile />
+            <MainMenu.DefaultItems.Export />
+            <MainMenu.DefaultItems.SaveAsImage />
+          </>}
           {!viewMode && <MainMenu.DefaultItems.ClearCanvas />}
         </>}
         {themeItems}
@@ -217,17 +223,19 @@ export function CanvasMenu({
 
   return (
     <MainMenu>
-      <MainMenu.Group className="canvas2-menu-group"
-        title={exporting ? L.menu.exporting : exportError ? L.menu.exportFailed : L.menu.export}>
-        <div className="canvas2-menu-exports">
-          {exports.map(([kind, name]) => (
-            <MainMenu.Item key={kind} className="canvas2-menu-export" aria-label={name}
-              onSelect={() => void runExport(kind)}>
-              {L.menu.exportShort[kind]}
-            </MainMenu.Item>
-          ))}
-        </div>
-      </MainMenu.Group>
+      {saveFile !== null && (
+        <MainMenu.Group className="canvas2-menu-group"
+          title={exporting ? L.menu.exporting : exportError ? L.menu.exportFailed : L.menu.export}>
+          <div className="canvas2-menu-exports">
+            {exports.map(([kind, name]) => (
+              <MainMenu.Item key={kind} className="canvas2-menu-export" aria-label={name}
+                onSelect={() => void runExport(kind)}>
+                {L.menu.exportShort[kind]}
+              </MainMenu.Item>
+            ))}
+          </div>
+        </MainMenu.Group>
+      )}
 
       {/* Fondo y tamaño de la página VIVÍAN aquí. Se han mudado a la pestaña
           Diseño del dock (ver DesignPanel): son ajustes de la página que estás

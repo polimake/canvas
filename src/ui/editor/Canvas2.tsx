@@ -203,6 +203,11 @@ export interface Canvas2EditorProps {
   /** Lo exportado desde el menú, con sus nombres, para decir que está y dónde. */
   onExported?: (files: string[]) => void;
   /**
+   * Quién guarda lo que exporta el menú. Sin ella, el navegador lo descarga.
+   * `null`: aquí no se puede guardar, y Exportar no se ofrece.
+   */
+  saveFile?: ((blob: Blob, name: string) => void | Promise<void>) | null;
+  /**
    * Ancho mínimo del editor, en px, a partir del cual la barra lateral se puede
    * anclar (el "pin" de Biblioteca).
    *
@@ -510,6 +515,7 @@ export function Canvas2Editor({
   hydrateFiles,
   hydrateThumbnails,
   onExported,
+  saveFile,
   dockedSidebarBreakpoint = 820,
   library,
   componentsPanel,
@@ -1434,6 +1440,7 @@ export function Canvas2Editor({
             lang={langCode}
             title={slidesHost?.title}
             onExported={onExported}
+            saveFile={saveFile}
           />
           {/* Supr con páginas en la selección: las borra enteras (ver pageDeleteGuard). */}
           <PageDeleteGuard api={api} enabled={Boolean(pages) && !viewMode} />
@@ -1548,6 +1555,7 @@ export function Canvas2Editor({
           onSaveComponent={onSaveComponent}
           host={slidesHostMarked}
           onExported={onExported}
+          saveFile={saveFile}
           lang={langCode}
           openPanel={openPanel}
           onOpenPanelChange={setOpenPanel}

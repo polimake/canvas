@@ -1,0 +1,16 @@
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "@polimake/tokens/theme.css";
+@import "@polimake/ui/styles.css";
+@source "./*.tsx";
+/* El `@source` del kit lo pone `vite.config.mjs`, según dónde esté. */
+
+/* La letra de la interfaz, con el nombre que usa brand y el que usa el lienzo. */
+@font-face { font-family: "Funnel Sans"; font-weight: 300 800; font-display: swap; src: url("./node_modules/@fontsource-variable/funnel-sans/files/funnel-sans-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Polimake Funnel Sans"; font-weight: 300 800; font-display: swap; src: url("./node_modules/@fontsource-variable/funnel-sans/files/funnel-sans-latin-wght-normal.woff2") format("woff2"); }
+
+html, body, #raiz { height: 100%; margin: 0; }
+body { background: var(--background); color: var(--foreground); }
+
+/* El marco no deja escribir imágenes en el portapapeles: fallaría siempre. */
+.excalidraw .context-menu li[data-testid="copyAsPng"] { display: none; }

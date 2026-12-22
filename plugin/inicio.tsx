@@ -1,0 +1,244 @@
+/**
+ * El plugin de diseños del escritorio: monta el `Canvas2Editor` de siempre y lo
+ * une al núcleo. Aquí solo se pinta; abrir y guardar está en `sesion.ts`.
+ */
+import "./entorno";
+import * as React from "react";
+import { createRoot } from "react-dom/client";
+import { Button } from "@polimake/ui";
+import { Canvas2Editor, registerCustomFont, type Canvas2Api, type Canvas2Controls, type Canvas2Scene } from "../src/index";
+import { CaptureUpdateAction, restore } from "../src/core/excal";
+import "../src/ui/shared/canvas2.css";
+import type { Abierta, Dibujado } from "./conservar";
+import { pararFotos } from "./fotos";
+import { CONTRATO, ErrorDelNucleo, conectar, type Saludo } from "./nucleo";
+import { Sesion } from "./sesion";
+import { TEXTOS_DEL_PLUGIN, type Idioma } from "./textos";
+import "./estilos.css";
+
+const Mensaje = ({ children }: { children: React.ReactNode }) => (
+  <p role="status" className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground">
+    {children}
+  </p>
+);
+
+const Aviso = ({ urgente = false, texto, children }: { urgente?: boolean; texto: string; children?: React.ReactNode }) => (
+  <div role={urgente ? "alert" : "status"} className="flex shrink-0 flex-wrap items-center gap-2 bg-muted px-4 py-2 text-sm">
+    <span className="mr-auto">{texto}</span>
+    {children}
+  </div>
+);
+
+type Preferencias = Pick<Saludo, "tema" | "idioma">;
+
+/** Español si lo es (también es-ES, es-MX…); para los demás, inglés. */
+const idiomaDe = ({ idioma }: Preferencias): Idioma => (idioma?.slice(0, 2) === "es" ? "es" : "en");
+
+function vestir(preferencias: Preferencias) {
+  document.documentElement.lang = idiomaDe(preferencias);
+  document.documentElement.classList.toggle("dark", preferencias.tema === "oscuro");
+}
+
+/**
+ * Las letras que aquí no se cargan, dadas de alta por su nombre: el texto sigue
+ * siendo de esa letra y, si está instalada en el equipo, sale con ella.
+ */
+const darDeAlta = (abierta: Abierta) => abierta.letrasQueFaltan.forEach(registerCustomFont);
+
+/** Cambia la escena sin tocar la vista ni dejar pasos que deshacer hacia la de antes. */
+function recargarEscena(api: Canvas2Api, abierta: Abierta) {
+  darDeAlta(abierta);
+  const { elements, files } = restore(abierta.escena as never, null, null, { repairBindings: true });
+  api.addFiles(Object.values(files));
+  api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
+  api.history.clear();
+}
+
+function Lienzo({ sesion, clave, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; clave: number; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
+  const [inicial] = React.useState(() => (darDeAlta(abierta), abierta.escena as Canvas2Scene | null));
+  const mandos = React.useRef<Canvas2Controls | null>(null);
+  const caja = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => () => sesion.ponerLienzo(clave, null), [sesion, clave]);
+  // Mientras la escena entra no se puede tocar: lo dibujado entonces se tomaría por
+  // parte del fichero. Al acabar, el teclado vuelve al lienzo, si nadie más lo tiene.
+  React.useEffect(() => {
+    if (!quieto && document.activeElement === document.body) caja.current?.querySelector<HTMLElement>(".excalidraw")?.focus({ preventScroll: true });
+  }, [quieto]);
+  return (
+    <div ref={caja} className="absolute inset-0" inert={quieto}>
+      <Canvas2Editor
+        initialScene={inicial}
+        onReady={(api, controles) => {
+          mandos.current = controles;
+          sesion.ponerLienzo(clave, { soltar: controles.flushSceneChange, recargar: (otra) => recargarEscena(api, otra) });
+        }}
+        onSceneChange={(escena) => sesion.llegaEscena(clave, escena as unknown as Dibujado)}
+        // Elegir o dejar Presentación cambia el diseño, y el lienzo no lo da hasta el siguiente cambio.
+        onWorkspaceChange={() => mandos.current && sesion.cambiaLaMarca(clave, mandos.current.withWorkspace)}
+        changeDebounceMs={150}
+        fontOverrides={abierta.letras}
+        theme={tema}
+        langCode={idioma === "es" ? "es-ES" : "en"}
+        viewMode={viendo}
+        nativeImageExport={false}
+        saveFile={null}
+        slides={SIN_ORADOR}
+        pageThumbnails
+        pages
+        layers
+      />
+    </div>
+  );
+}
+const SIN_ORADOR = { presenterView: false };
+
+function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Preferencias }) {
+  const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
+  const idioma = idiomaDe(preferencias);
+  const t = TEXTOS_DEL_PLUGIN[idioma];
+  const { clave, abierta, asentada, soloLectura, guardado, borrador, sinCopias } = vista;
+  const [vistos, setVistos] = React.useState<Abierta | null>(null);
+  const [sinFotos, setSinFotos] = React.useState(false);
+  React.useEffect(
+    () => pararFotos(window, { yaTiene: (id) => sesion.tieneFoto(id), avisar: () => setSinFotos(true) }),
+    [sesion]
+  );
+
+  if (!abierta) return <Mensaje>{vista.errorAlAbrir ? t[vista.errorAlAbrir] : t.abriendo}</Mensaje>;
+  const faltan = [
+    abierta.fotosQueFaltan ? t.faltanFotos(abierta.fotosQueFaltan) : "",
+    abierta.letrasQueFaltan.length ? t.faltanLetras(abierta.letrasQueFaltan) : "",
+  ].filter(Boolean);
+  const copia = sinCopias ? null : (
+    <Button size="sm" variant="outline" onClick={() => void sesion.guardarComo()}>
+      {t.copia}
+    </Button>
+  );
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex shrink-0 items-center justify-end px-4 py-2 text-xs text-muted-foreground">
+        <span role="status" className={guardado === "error" ? "shrink-0 text-destructive" : "shrink-0"}>
+          {!asentada ? t.abriendo : soloLectura ? t.soloLectura : t[guardado]}
+        </span>
+      </header>
+      {soloLectura ? <Aviso texto={t[soloLectura]}>{copia}</Aviso> : null}
+      {borrador ? (
+        <Aviso urgente texto={borrador === "igual" ? t.borradorIgual : t.borradorOtro}>
+          <Button size="sm" variant="outline" onClick={() => sesion.descartarBorrador()}>
+            {t.descartar}
+          </Button>
+          <Button size="sm" onClick={() => sesion.recuperarBorrador()}>
+            {t.recuperar}
+          </Button>
+        </Aviso>
+      ) : null}
+      {guardado === "conflicto" ? (
+        <Aviso urgente texto={t.avisoDeConflicto}>
+          {copia}
+          <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
+            {t.recargar}
+          </Button>
+          <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
+            {t.quedarse}
+          </Button>
+        </Aviso>
+      ) : null}
+      {guardado === "error" ? (
+        <Aviso urgente texto={t.avisoDeError}>
+          {copia}
+          <Button size="sm" onClick={() => void sesion.guardarYa()}>
+            {t.reintentar}
+          </Button>
+        </Aviso>
+      ) : null}
+      {sinCopias ? <Aviso texto={t.sinCopias} /> : null}
+      {faltan.length && vistos !== abierta ? (
+        <Aviso texto={[...faltan, t.siguenEnElFichero].join(" ")}>
+          <Button size="sm" variant="outline" onClick={() => setVistos(abierta)}>
+            {t.entendido}
+          </Button>
+        </Aviso>
+      ) : null}
+      {sinFotos ? (
+        <Aviso texto={t.fotosNuevas}>
+          <Button size="sm" variant="outline" onClick={() => setSinFotos(false)}>
+            {t.entendido}
+          </Button>
+        </Aviso>
+      ) : null}
+      <div className="relative min-h-0 flex-1">
+        <Lienzo
+          key={clave}
+          sesion={sesion}
+          clave={clave}
+          abierta={abierta}
+          tema={preferencias.tema === "oscuro" ? "dark" : "light"}
+          idioma={idioma}
+          viendo={soloLectura !== null}
+          quieto={!asentada || borrador !== null}
+        />
+      </div>
+    </div>
+  );
+}
+
+async function arrancar() {
+  const raiz = createRoot(document.getElementById("raiz")!);
+  const nucleo = await conectar();
+  const sesion = new Sesion(nucleo);
+
+  // Todo puesto antes de saludar: con la primera petición empieza a llegar lo del núcleo.
+  let saludado = () => {};
+  const trasElSaludo = new Promise<void>((cumplir) => (saludado = cumplir));
+  nucleo.atender("alAbrir", async (datos: { ref: unknown; nombre: string }) => {
+    await trasElSaludo;
+    await sesion.abrir(datos);
+  });
+  nucleo.atender("alCerrar", () => sesion.cerrar());
+  nucleo.atender("herramienta", ({ nombre }: { nombre: string }) => {
+    throw new ErrorDelNucleo("herramienta_desconocida", `Diseños no tiene la herramienta «${nombre}»`);
+  });
+  nucleo.escuchar("alCambiarFuera", (datos: { ref: unknown; revision: unknown }) => void sesion.cambioFuera(datos));
+
+  let ahora: Preferencias = { tema: "claro", idioma: "es" };
+  let cambiadas: Partial<Preferencias> = {};
+  let alCambiarlas = (nuevas: Partial<Preferencias>): void => void (cambiadas = { ...cambiadas, ...nuevas });
+  nucleo.escuchar("alCambiarPreferencias", (nuevas: Partial<Preferencias>) => alCambiarlas(nuevas));
+
+  let saludo: Saludo;
+  try {
+    saludo = await nucleo.pedir<Saludo>("nucleo.saludar", { contrato: CONTRATO });
+  } catch {
+    // Sin saludo no se sabe el idioma: el de Polimake.
+    raiz.render(<Mensaje>{TEXTOS_DEL_PLUGIN.es.sinSaludo}</Mensaje>);
+    return;
+  }
+  if (!saludo.capacidades?.includes("documento")) {
+    vestir(saludo);
+    raiz.render(<Mensaje>{TEXTOS_DEL_PLUGIN[idiomaDe(saludo)].sinDocumento}</Mensaje>);
+    return;
+  }
+
+  // Antes que el lienzo, que con Ctrl+S y Ctrl+O guarda o abre ficheros por su cuenta.
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const tecla = e.key.toLowerCase();
+      if (tecla !== "s" && tecla !== "o") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (tecla === "s") void (e.shiftKey ? sesion.guardarComo() : sesion.guardarYa());
+    },
+    { capture: true }
+  );
+  alCambiarlas = (nuevas) => {
+    ahora = { ...ahora, ...nuevas };
+    vestir(ahora);
+    raiz.render(<Diseno sesion={sesion} preferencias={ahora} />);
+  };
+  alCambiarlas({ tema: saludo.tema, idioma: saludo.idioma, ...cambiadas });
+  saludado();
+}
+
+void arrancar();

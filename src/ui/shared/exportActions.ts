@@ -16,7 +16,12 @@ import { documentToPptx } from '../../converters/documentToPptx';
  */
 export type ExportKind = 'png' | 'png-all' | 'svg' | 'pdf' | 'pptx' | 'potx';
 
+/** Guarda un fichero exportado donde decida el host. */
+export type SaveFile = (blob: Blob, name: string) => void | Promise<void>;
+
 export interface ExportContext {
+  /** Quién guarda lo exportado. Sin él, se descarga con el navegador. */
+  saveFile?: SaveFile;
   activePageId?: string | null;
   /**
    * Trae el mapa de ficheros hidratado justo antes de exportar (ver
@@ -116,8 +121,8 @@ export async function runCanvasExport(
   ctx: ExportContext,
 ): Promise<string[]> {
   const saved: string[] = [];
-  const save = (blob: Blob, name: string) => {
-    downloadBlob(blob, name);
+  const save = async (blob: Blob, name: string) => {
+    await (ctx.saveFile ?? downloadBlob)(blob, name);
     saved.push(name);
   };
   const pages: PageInfo[] = listPages(api, ctx.pageNames);
@@ -136,10 +141,10 @@ export async function runCanvasExport(
   const elements = files ? await elementosParaExportar(api.getSceneElements(), files as never) : undefined;
   const pageId = ctx.activePageId ?? undefined;
   if (kind === 'png') {
-    save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
+    await save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
   } else if (kind === 'png-all') {
     for (const page of pages) {
-      save(
+      await save(
         await exportScenePng(api, { pageId: page.id, files, elements }),
         `${exportBaseName(page, pages.length, ctx)}.png`,
       );
@@ -156,7 +161,7 @@ export async function runCanvasExport(
       fontFetcher: (url) => fetch(url).then((r) => r.blob()),
     });
     const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
-    save(blob, `${base}.svg`);
+    await save(blob, `${base}.svg`);
   } else if (office) {
     // Escena → documento → PowerPoint: las mismas piezas que importar, al revés.
     const sceneFiles = await officeFiles((files ?? api.getFiles()) as unknown as Record<string, SceneFile>);
@@ -165,9 +170,9 @@ export async function runCanvasExport(
     const out = documentToPptx(doc, { template: kind === 'potx', title, lang: ctx.lang });
     if (out.warnings.length) console.info('[canvas2] PowerPoint: avisos', out.warnings);
     // `slice()`: un ArrayBuffer propio para el Blob (el de fflate puede ser compartido).
-    save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
+    await save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
   } else {
-    save(
+    await save(
       await exportScenePdf(api, { files, elements }),
       `${safeFilename(ctx.title?.trim() || pages[0]?.name, ctx.fallbackName)}.pdf`,
     );

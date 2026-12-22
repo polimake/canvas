@@ -8,6 +8,8 @@ import type { Canvas2Labels } from '../../shared/labels';
 export interface PresentButtonProps {
   labels: Canvas2Labels;
   shortcut: string;
+  /** Ofrecer la vista del orador. Por defecto, sí. */
+  presenterView?: boolean;
   onPresent: (opts: { fromStart: boolean; presenter: boolean }) => void;
 }
 
@@ -16,7 +18,7 @@ export interface PresentButtonProps {
  * botón presenta desde la diapositiva activa y la flecha ofrece empezar por el
  * principio o con la vista del orador.
  */
-export function PresentButton({ labels, shortcut, onPresent }: PresentButtonProps) {
+export function PresentButton({ labels, shortcut, presenterView = true, onPresent }: PresentButtonProps) {
   const L = labels.slides;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -40,7 +42,7 @@ export function PresentButton({ labels, shortcut, onPresent }: PresentButtonProp
           items={[
             { label: L.present, icon: <SlidesIcon.play />, shortcut, onSelect: () => onPresent({ fromStart: false, presenter: false }) },
             { label: L.presentFromStart, onSelect: () => onPresent({ fromStart: true, presenter: false }) },
-            { label: L.presenterView, icon: <SlidesIcon.presenter />, onSelect: () => onPresent({ fromStart: false, presenter: true }) },
+            ...(presenterView ? [{ label: L.presenterView, icon: <SlidesIcon.presenter />, onSelect: () => onPresent({ fromStart: false, presenter: true }) }] : []),
           ]} />
       )}
     </div>

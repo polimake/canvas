@@ -70,6 +70,8 @@ bundle de servidor (`window is not defined`). Pasando datos, eso no pasa.
 | --- | --- | --- |
 | `hydrateFiles` | `(opts?) => Promise<FilesMap>` | Trae los bytes remotos antes de exportar. Sin esto, exportar muere con canvas contaminado. |
 | `nativeImageExport` | `boolean` | Por defecto `true`. **Ponlo a `false` si la escena puede tener imágenes por URL remota.** |
+| `saveFile` | `((blob, name) => void \| Promise<void>) \| null` | Quién guarda lo exportado. Sin él, se descarga con el navegador. Con `null` no se ofrece exportar. |
+| `slides.presenterView` | `boolean` | Por defecto `true`. `false` esconde la vista del orador, donde no se puedan abrir ventanas. |
 
 Sobre `nativeImageExport`: el diálogo propio de Excalidraw carga las imágenes con
 `new Image()` sin `crossOrigin`, contamina el canvas, y revienta con
