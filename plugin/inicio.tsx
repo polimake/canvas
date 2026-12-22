@@ -96,7 +96,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
   const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
   const idioma = idiomaDe(preferencias);
   const t = TEXTOS_DEL_PLUGIN[idioma];
-  const { clave, abierta, asentada, soloLectura, guardado, borrador, sinCopias } = vista;
+  const { clave, abierta, asentada, soloLectura, guardado, borrador, sinCopias, copiaFallida } = vista;
   const [vistos, setVistos] = React.useState<Abierta | null>(null);
   const [sinFotos, setSinFotos] = React.useState(false);
   React.useEffect(
@@ -144,7 +144,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
         </Aviso>
       ) : null}
       {guardado === "error" ? (
-        <Aviso urgente texto={t.avisoDeError}>
+        <Aviso urgente texto={`${t.porque[vista.motivo as keyof typeof t.porque] ?? t.error}. ${t.siguenAqui}`}>
           {copia}
           <Button size="sm" onClick={() => void sesion.guardarYa()}>
             {t.reintentar}
@@ -152,6 +152,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
         </Aviso>
       ) : null}
       {sinCopias ? <Aviso texto={t.sinCopias} /> : null}
+      {copiaFallida ? <Aviso urgente texto={t.copiaFallida} /> : null}
       {faltan.length && vistos !== abierta ? (
         <Aviso texto={[...faltan, t.siguenEnElFichero].join(" ")}>
           <Button size="sm" variant="outline" onClick={() => setVistos(abierta)}>
@@ -196,7 +197,7 @@ async function arrancar() {
   });
   nucleo.atender("alCerrar", () => sesion.cerrar());
   nucleo.atender("herramienta", ({ nombre }: { nombre: string }) => {
-    throw new ErrorDelNucleo("herramienta_desconocida", `Diseños no tiene la herramienta «${nombre}»`);
+    throw new ErrorDelNucleo("no_existe", `Diseños no tiene la herramienta «${nombre}»`);
   });
   nucleo.escuchar("alCambiarFuera", (datos: { ref: unknown; revision: unknown }) => void sesion.cambioFuera(datos));
 

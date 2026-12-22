@@ -3,7 +3,7 @@
  * revisión, si hay cambios y qué hacer si alguien lo cambió por fuera.
  */
 import { NoEsUnDiseno, aBytes, abrirDiseno, estaTodo, firmaDe, paraGuardar, type Abierta, type Dibujado } from "./conservar";
-import { ErrorDelNucleo, type Nucleo } from "./nucleo";
+import { ErrorDelNucleo, type Codigo, type Nucleo } from "./nucleo";
 
 /** Lo que se espera desde el último cambio para guardar solo. */
 export const ESPERA_DEL_GUARDADO = 1200;
@@ -21,13 +21,17 @@ export interface Vista {
   abierta: Abierta | null;
   /** El lienzo ya tiene la escena entera: antes no se puede tocar ni guardar. */
   asentada: boolean;
-  soloLectura: null | "fichero" | "no_se_conserva";
+  soloLectura: null | "fichero" | "permiso" | "no_se_conserva";
   guardado: EstadoDelGuardado;
+  /** Por qué no se pudo guardar, si `guardado` es «error». */
+  motivo: Codigo | null;
   /** Quedó algo sin guardar la otra vez: sobre este mismo fichero, o sobre otro anterior. */
   borrador: null | "igual" | "otro";
   errorAlAbrir: null | "leer" | "formato";
   /** Este núcleo no sabe guardar copias. */
   sinCopias: boolean;
+  /** No se pudo guardar la copia: lo abierto sigue como estaba. */
+  copiaFallida: boolean;
 }
 
 /** Lo que la sesión necesita del lienzo montado. */
@@ -54,19 +58,19 @@ interface Doc {
   fondoAlAbrir: unknown;
   sucio: boolean;
   borrador: { bytes: ArrayBuffer; revision: unknown } | null;
-  /** La firma del último borrador que se dejó. */
+  /** La firma del borrador que tiene el núcleo de lo que se está editando. */
   enBorrador: string | null;
 }
 
 type Leido = { bytes: ArrayBuffer; revision: unknown; soloLectura?: unknown; borrador?: { bytes: ArrayBuffer; revision: unknown } | null };
 
 const iguales = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
-const codigoDe = (e: unknown) => (e instanceof ErrorDelNucleo ? e.codigo : "fallo");
+const codigoDe = (e: unknown): Codigo => (e instanceof ErrorDelNucleo ? e.codigo : "fallo");
 /** Así contesta el núcleo (y el falso) a lo que todavía no tiene. */
-const noLoTiene = (e: unknown) => ["no_existe", "metodo_desconocido"].includes(codigoDe(e));
+const noLoTiene = (e: unknown) => codigoDe(e) === "no_existe";
 
 export class Sesion {
-  vista: Vista = { clave: 0, abierta: null, asentada: false, soloLectura: null, guardado: "guardado", borrador: null, errorAlAbrir: null, sinCopias: false };
+  vista: Vista = { clave: 0, abierta: null, asentada: false, soloLectura: null, guardado: "guardado", motivo: null, borrador: null, errorAlAbrir: null, sinCopias: false, copiaFallida: false };
   private doc: Doc | null = null;
   private lienzo: Lienzo | null = null;
   private oyentes = new Set<() => void>();
@@ -101,7 +105,7 @@ export class Sesion {
     } catch (e) {
       const formato = e instanceof NoEsUnDiseno;
       if (!this.doc && apertura === this.apertura) this.pintar({ errorAlAbrir: formato ? "formato" : "leer" });
-      throw formato ? new ErrorDelNucleo("formato", e.message) : e;
+      throw formato ? new ErrorDelNucleo("entrada", e.message) : e;
     }
   }
 
@@ -119,10 +123,11 @@ export class Sesion {
       clave: this.vista.clave + (vale ? 0 : 1),
       abierta,
       asentada: false,
-      soloLectura: soloLectura ? "fichero" : null,
+      soloLectura: soloLectura ? (soloLectura === "permiso" ? "permiso" : "fichero") : null,
       guardado: "guardado",
       borrador: pendiente ? (pendiente.revision === revision ? "igual" : "otro") : null,
       errorAlAbrir: null,
+      copiaFallida: false,
     });
     if (vale) this.lienzo!.recargar(abierta);
   }
@@ -172,16 +177,25 @@ export class Sesion {
     try {
       abierta = abrirDiseno(bytes);
     } catch {
-      return this.descartarBorrador();
+      // No se puede leer: se deja de ofrecer, pero no se borra.
+      doc.borrador = null;
+      return this.pintar({ borrador: null });
     }
-    this.doc = { ...doc, abierta, ahora: null, guardada: null, recuperado: true, borrador: null };
+    this.doc = { ...doc, abierta, ahora: null, guardada: null, recuperado: true, borrador: null, enBorrador: "recuperado" };
     this.pintar({ clave: this.vista.clave + 1, abierta, asentada: false, borrador: null });
   }
 
   descartarBorrador() {
-    if (!this.doc) return;
+    if (!this.doc?.borrador) return;
     this.doc.borrador = null;
+    this.olvidarBorrador(this.doc);
     this.pintar({ borrador: null });
+  }
+
+  /** Que el núcleo no lo vuelva a ofrecer. */
+  private olvidarBorrador(doc: Doc) {
+    doc.enBorrador = null;
+    this.nucleo.pedir("documento.borrador", { ref: doc.ref, bytes: null, revision: doc.revision }).catch(() => {});
   }
 
   // ── Guardar ──────────────────────────────────────────────────────────────
@@ -200,6 +214,8 @@ export class Sesion {
     if (this.guardando) return;
     this.avisarSucio(doc, hay);
     if (this.vista.guardado === "conflicto") return;
+    // Se ha deshecho hasta lo guardado: el borrador sobra.
+    if (!hay && doc.enBorrador) this.olvidarBorrador(doc);
     clearTimeout(this.reloj);
     this.pintar({ guardado: hay ? "sin_guardar" : "guardado" });
     if (hay) this.reloj = setTimeout(() => void this.guardarYa(), ESPERA_DEL_GUARDADO);
@@ -249,13 +265,14 @@ export class Sesion {
           this.avisarSucio(doc, true);
         }
       }
+      if (doc.enBorrador && this.vista.guardado !== "conflicto") this.olvidarBorrador(doc);
       this.avisarSucio(doc, false);
       if (this.vista.guardado !== "conflicto") this.pintar({ guardado: "guardado" });
       return true;
     } catch (e) {
       const conflicto = codigoDe(e) === "conflicto";
       if (conflicto) doc.revisionDeFuera = (e as ErrorDelNucleo).revision;
-      this.pintar({ guardado: conflicto ? "conflicto" : "error" });
+      this.pintar({ guardado: conflicto ? "conflicto" : "error", motivo: codigoDe(e) });
       this.dejarBorradorLuego();
       return false;
     }
@@ -282,7 +299,7 @@ export class Sesion {
     if (!doc || !this.vista.asentada || doc.borrador) return false;
     clearTimeout(this.reloj);
     this.lienzo?.soltar();
-    const antes = this.vista.guardado;
+    this.pintar({ copiaFallida: false });
     this.guardando = (async () => {
       try {
         const firma = firmaDe(doc.ahora!);
@@ -290,16 +307,17 @@ export class Sesion {
         const bytes = firma === doc.guardada ? (doc.bytes.slice().buffer as ArrayBuffer) : this.bytesDeAhora(doc);
         const copia = new Uint8Array(bytes.slice(0));
         const nueva = await this.nucleo.pedir<{ ref: unknown; revision: unknown; nombre: string }>("documento.guardarComo", { bytes, nombre: doc.nombre }, { transferir: [bytes] });
-        this.avisarSucio(doc, false);
+        // La de antes ya no vale: de lo que siga sucio se avisa con la nueva.
+        doc.sucio = false;
         doc.ref = nueva.ref;
         doc.nombre = nueva.nombre;
         doc.revisionDeFuera = undefined;
         this.yaEsta(doc, copia, nueva.revision, firma);
-        this.pintar({ guardado: "guardado", soloLectura: this.vista.soloLectura === "fichero" ? null : this.vista.soloLectura });
+        this.pintar({ guardado: "guardado", soloLectura: this.vista.soloLectura === "no_se_conserva" ? "no_se_conserva" : null });
         return true;
       } catch (e) {
-        if (noLoTiene(e)) this.pintar({ sinCopias: true, guardado: antes });
-        else this.pintar({ guardado: codigoDe(e) === "cancelado" || antes === "conflicto" ? antes : "error" });
+        if (noLoTiene(e)) this.pintar({ sinCopias: true });
+        else if (codigoDe(e) !== "cancelado") this.pintar({ copiaFallida: true });
         return false;
       }
     })().finally(() => (this.guardando = null));
@@ -326,9 +344,10 @@ export class Sesion {
     if (firma === doc.enBorrador) return;
     try {
       const bytes = this.bytesDeAhora(doc);
-      await this.nucleo.pedir("documento.borrador", { ref: doc.ref, bytes, revision: doc.revision }, { transferir: [bytes] });
       doc.enBorrador = firma;
+      await this.nucleo.pedir("documento.borrador", { ref: doc.ref, bytes, revision: doc.revision }, { transferir: [bytes] });
     } catch (e) {
+      if (doc.enBorrador === firma) doc.enBorrador = null;
       if (noLoTiene(e)) this.sinBorradores = true;
       else this.dejarBorradorLuego();
     }
@@ -383,7 +402,10 @@ export class Sesion {
     if (!doc) return;
     try {
       const leido = await this.nucleo.pedir<Leido>("documento.leer", { ref: doc.ref });
-      if (this.doc === doc) this.cargarLoDeFuera(doc, leido);
+      if (this.doc !== doc) return;
+      this.cargarLoDeFuera(doc, leido);
+      // Lo propio se ha dejado a sabiendas. Si lo de fuera no se ha podido abrir, sigue ahí.
+      if (this.doc !== doc && doc.enBorrador) this.olvidarBorrador(this.doc);
     } catch {
       // No se ha podido leer: sigue el conflicto, con lo propio en pantalla.
     }

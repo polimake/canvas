@@ -58,6 +58,7 @@ async function probar([nombre, consulta, hacer]) {
     await contexto.close();
   }
 }
+const sinFallos = async (p) => assert.deepEqual(await p.pagina.evaluate(() => nucleo.fallos), []);
 const abierto = async (p) => (await p.pagina.waitForFunction(() => window.abierto), await p.estado("Guardado"));
 const cambiaron = async (p, n) => {
   await p.pagina.waitForFunction((k) => nucleo.pidio("documento.guardar").length >= k, n);
@@ -165,6 +166,7 @@ const PRUEBAS = [
     await p.pagina.evaluate(() => (nucleo.falloAlGuardar = "disco_lleno"));
     await p.dibujar();
     await p.estado("No se pudo guardar");
+    await p.marco.getByText("no queda sitio en el disco").waitFor();
     assert.equal(await p.pagina.evaluate(() => nucleo.cerrar().catch((e) => e.codigo)), "sin_guardar");
     await p.pagina.waitForFunction(() => nucleo.borradores.size === 1);
     await p.pagina.evaluate(() => (nucleo.falloAlGuardar = null));
@@ -189,6 +191,7 @@ const PRUEBAS = [
     await p.marco.getByRole("button", { name: "Descartarlos" }).click();
     await p.pagina.evaluate(() => nucleo.cerrar());
     assert.equal(await p.texto(), ORIGINAL);
+    assert.equal(await p.pagina.evaluate(() => nucleo.borradores.size), 0);
   }],
   ["guardar una copia con Ctrl+Mayús+S", "", async (p) => {
     await abierto(p);
@@ -196,6 +199,9 @@ const PRUEBAS = [
     await p.pagina.keyboard.press("Control+Shift+s");
     await p.pagina.waitForFunction(() => nucleo.ficheros.size === 2);
     await p.estado("Guardado");
+    await p.dibujar(480, 460);
+    await cambiaron(p, 1);
+    await sinFallos(p);
     assert.equal(await p.texto(), ORIGINAL);
   }],
   ["solo lectura: se ve y no se edita", "?lectura", async (p) => {

@@ -120,7 +120,7 @@ describe("abrir y guardar", () => {
   it("lo que no es un diseño no se abre ni se toca", async () => {
     const m = montar();
     m.falso.poner("a", "no soy un diseño");
-    await expect(m.falso.abrir("a")).rejects.toMatchObject({ codigo: "formato" });
+    await expect(m.falso.abrir("a")).rejects.toMatchObject({ codigo: "entrada" });
     expect(m.sesion.vista.errorAlAbrir).toBe("formato");
     await m.falso.cerrar();
     expect(m.guardados()).toBe(0);
@@ -137,7 +137,7 @@ describe("abrir y guardar", () => {
   it("de solo lectura no escribe nunca", async () => {
     const m = montar();
     m.falso.poner("a", ORIGINAL);
-    m.falso.soloLectura = "bloqueado";
+    m.falso.soloLectura = "fichero";
     await m.abrir();
     m.escribir("X");
     await m.falso.cerrar();
@@ -149,7 +149,7 @@ describe("abrir y guardar", () => {
     m.falso.falloAlGuardar = "codigo_del_futuro";
     m.escribir("Mío");
     expect(await m.sesion.guardarYa()).toBe(false);
-    expect(m.sesion.vista.guardado).toBe("error");
+    expect(m.sesion.vista).toMatchObject({ guardado: "error", motivo: "fallo" });
     await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "sin_guardar" });
     m.falso.falloAlGuardar = null;
     expect(await m.sesion.guardarYa()).toBe(true);
@@ -284,8 +284,38 @@ describe("borradores", () => {
     await m.abrir();
     expect(m.sesion.vista.borrador).toBe("otro");
     m.sesion.descartarBorrador();
+    await vi.waitFor(() => expect(m.falso.borradores.size).toBe(0));
     await m.falso.cerrar();
     expect([m.guardados(), m.dice()]).toEqual([0, "Hola"]);
+  });
+
+  it("uno que no se puede leer no se borra", async () => {
+    const m = montar();
+    m.falso.poner("a", ORIGINAL);
+    m.falso.ponerBorrador("a", "roto", "r1");
+    await m.abrir();
+    m.sesion.recuperarBorrador();
+    await m.falso.cerrar();
+    expect([m.sesion.vista.borrador, m.falso.borradores.size, m.guardados()]).toEqual([null, 1, 0]);
+  });
+
+  it.each(["deshacer hasta lo guardado", "quedarse con lo del disco"])("%s borra el que se dejó", async (como) => {
+    const m = await abierto();
+    const antes = m.lienzo.escena;
+    m.falso.falloAlGuardar = como.startsWith("deshacer") ? "fallo" : "conflicto";
+    vi.useFakeTimers();
+    m.escribir("Mío");
+    await pasa(ESPERA_DEL_GUARDADO);
+    await vi.waitFor(() => expect(m.sesion.vista.guardado).not.toBe("guardando"));
+    await pasa(ESPERA_DEL_BORRADOR);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(m.falso.borradores.size).toBe(1));
+    if (como.startsWith("deshacer")) {
+      m.lienzo.escena = antes;
+      m.dar();
+    } else await m.sesion.recargar();
+    await vi.waitFor(() => expect(m.falso.borradores.size).toBe(0));
+    expect([m.dice(), m.sesion.vista.guardado]).toEqual(["Hola", "guardado"]);
   });
 
   it("si es igual que el fichero, no se ofrece", async () => {
@@ -307,6 +337,19 @@ describe("guardar una copia", () => {
     m.escribir("Otra vez");
     await m.sesion.guardarYa();
     expect([m.dice("a"), m.dice(copia)]).toEqual(["Hola", "Otra vez"]);
+    // Nada con la ref de antes, que ya no vale.
+    await vi.waitFor(() => expect(m.falso.pidio("documento.sucio").at(-1).datos).toEqual({ ref: copia, sucio: false }));
+    expect(m.falso.fallos).toEqual([]);
+  });
+
+  it("si ese sitio no vale, lo dice y lo abierto sigue igual", async () => {
+    const m = await abierto();
+    m.falso.enOtroMarco = true;
+    m.escribir("Mío");
+    expect(await m.sesion.guardarComo()).toBe(false);
+    expect(m.sesion.vista).toMatchObject({ copiaFallida: true, guardado: "sin_guardar" });
+    expect(await m.sesion.guardarYa()).toBe(true);
+    expect(m.dice()).toBe("Mío");
   });
 
   it("cancelar no cambia nada", async () => {
@@ -321,7 +364,7 @@ describe("guardar una copia", () => {
   it("de uno de solo lectura sale igual byte a byte, y ya se puede editar", async () => {
     const m = montar();
     m.falso.poner("a", ORIGINAL);
-    m.falso.soloLectura = "bloqueado";
+    m.falso.soloLectura = "fichero";
     await m.abrir();
     expect(await m.sesion.guardarComo()).toBe(true);
     const copia = [...m.falso.ficheros.keys()].find((k) => k !== "a") as string;
