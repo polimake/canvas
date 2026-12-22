@@ -1,5 +1,5 @@
 import { jsxs, jsx, Fragment as Fragment$1 } from "react/jsx-runtime";
-import { useState, useRef, useEffect, Fragment, useMemo, useCallback, useId, useLayoutEffect, useReducer } from "react";
+import { useState, useRef, useEffect, Fragment, useLayoutEffect, useMemo, useCallback, isValidElement, useId, useReducer } from "react";
 import "./excal-B9VCWE94.js";
 import { CaptureUpdateAction, newElementWith, convertToExcalidrawElements, restore, serializeAsJSON, exportToCanvas, exportToBlob, exportToSvg, FONT_FAMILY, MainMenu, viewportCoordsToSceneCoords, useI18n, getVisibleSceneBounds, Excalidraw, getNonDeletedElements } from "@excalidraw/excalidraw";
 import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CMWe-xWo.js";
@@ -505,11 +505,24 @@ function pageInView(elements, bounds, currentId) {
   return best.id;
 }
 const PAGE_VIEWPORT_COVERAGE = 0.72;
+const INSET_COVERAGE = 1;
+const pageInsets = /* @__PURE__ */ new WeakMap();
+function setPageInsets(api, insets) {
+  if (insets) pageInsets.set(api, insets);
+  else pageInsets.delete(api);
+}
+const getPageInsets = (api) => pageInsets.get(api) ?? null;
+function insetViewport(api, coverage) {
+  const insets = pageInsets.get(api);
+  return insets ? { viewportZoomFactor: coverage ?? INSET_COVERAGE, canvasOffsets: insets } : null;
+}
 const PAGE_LABEL_HEIGHT = 34;
 const PAGE_STRIP_HEIGHT = 60;
-function pageViewport(api, page, coverage = PAGE_VIEWPORT_COVERAGE) {
+function pageViewport(api, page, coverage) {
+  const inset = insetViewport(api, coverage);
+  if (inset) return inset;
   const { width, height, viewModeEnabled } = api.getAppState();
-  const centered = { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage)) };
+  const centered = { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage ?? PAGE_VIEWPORT_COVERAGE)) };
   if (viewModeEnabled || !isExcalidrawMobile(width, height)) return centered;
   const top = MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT;
   const zoom = (free, factor = 1) => Math.max(1, Math.floor(Math.min(width / page.width, free / page.height) * factor * 10));
@@ -518,9 +531,29 @@ function pageViewport(api, page, coverage = PAGE_VIEWPORT_COVERAGE) {
   const bottom = zoom(height - top - PAGE_STRIP_HEIGHT) === zoom(height - top) ? PAGE_STRIP_HEIGHT : 0;
   return { viewportZoomFactor: 1, canvasOffsets: { top, bottom } };
 }
+const lastJump = /* @__PURE__ */ new WeakMap();
+const JUMP_MS = 400;
+function isPageFitted(api, pageId) {
+  if (Date.now() - (lastJump.get(api) ?? 0) < JUMP_MS) return true;
+  const insets = pageInsets.get(api);
+  const page = api.getSceneElements().find((e) => e.id === pageId);
+  if (!insets || !page || !pageIsClear(api, pageId, insets)) return false;
+  const { width, height, zoom } = api.getAppState();
+  const fit = Math.min((width - insets.left - insets.right) / page.width, (height - insets.top - insets.bottom) / page.height) * INSET_COVERAGE;
+  return Math.abs(Math.max(1, Math.floor(fit * 10)) / 10 - zoom.value) < 5e-3;
+}
+function pageIsClear(api, pageId, insets) {
+  const page = api.getSceneElements().find((e) => e.id === pageId);
+  if (!page) return false;
+  const { scrollX, scrollY, zoom, width, height } = api.getAppState();
+  const left = (page.x + scrollX) * zoom.value;
+  const top = (page.y + scrollY) * zoom.value;
+  return left >= insets.left - 1 && left + page.width * zoom.value <= width - insets.right + 1 && top >= insets.top - 1 && top + page.height * zoom.value <= height - insets.bottom + 1;
+}
 function goToPage(api, pageId, opts) {
   const frame = api.getSceneElements().find((e) => e.id === pageId);
   if (!frame) return;
+  lastJump.set(api, Date.now());
   api.scrollToContent(frame, {
     fitToViewport: true,
     ...pageViewport(api, frame, opts == null ? void 0 : opts.coverage),
@@ -535,7 +568,7 @@ function focusLayer(api, layerId, opts) {
   commitElements(api, elements, "never", { selectedElementIds: { [layerId]: true } });
   api.scrollToContent(el, {
     fitToViewport: true,
-    viewportZoomFactor: Math.min(1, Math.max(0.1, (opts == null ? void 0 : opts.coverage) ?? PAGE_VIEWPORT_COVERAGE)),
+    ...insetViewport(api, (opts == null ? void 0 : opts.coverage) ?? PAGE_VIEWPORT_COVERAGE) ?? { viewportZoomFactor: Math.min(1, Math.max(0.1, (opts == null ? void 0 : opts.coverage) ?? PAGE_VIEWPORT_COVERAGE)) },
     animate: true,
     duration: 300
   });
@@ -552,7 +585,7 @@ function fitAllPages(api, opts) {
   if (!marcos.length) return;
   api.scrollToContent(marcos, {
     fitToViewport: true,
-    viewportZoomFactor: Math.min(1, Math.max(0.1, (opts == null ? void 0 : opts.coverage) ?? 0.9)),
+    ...insetViewport(api, opts == null ? void 0 : opts.coverage) ?? { viewportZoomFactor: Math.min(1, Math.max(0.1, (opts == null ? void 0 : opts.coverage) ?? 0.9)) },
     animate: true,
     duration: 300
   });
@@ -1147,13 +1180,13 @@ const palette = {
   },
   // En oscuro la tinta se invierte: lo activo es el papel sobre negro.
   dark: {
-    bg: "#1c1b19",
+    bg: "#262420",
     fg: "#f7f4ed",
     sub: "#a39e96",
-    border: "#2e2c29",
+    border: "#3a3731",
     active: "#f7f4ed",
     activeFg: "#111111",
-    hover: "#282622",
+    hover: "#34312c",
     danger: "var(--color-destructive, #ff6467)",
     dangerFg: "var(--color-state-ink, #1a1a1a)",
     warnBg: "rgba(227,163,58,0.12)",
@@ -1164,6 +1197,10 @@ const palette = {
 const ISLAND_SHADOW = {
   light: "0 1px 2px rgba(17,17,17,0.06), 0 2px 8px rgba(17,17,17,0.06)",
   dark: "0 1px 2px rgba(0,0,0,0.35), 0 2px 8px rgba(0,0,0,0.25)"
+};
+const POPOVER_SHADOW = {
+  light: "0 2px 6px rgba(17,17,17,0.08), 0 12px 32px rgba(17,17,17,0.12)",
+  dark: "0 2px 6px rgba(0,0,0,0.4), 0 12px 32px rgba(0,0,0,0.45)"
 };
 const PANEL_FONT = '"Polimake Funnel Sans", sans-serif';
 function Svg({ children, size = 13 }) {
@@ -1254,6 +1291,10 @@ const ArrowIcon = () => /* @__PURE__ */ jsxs(Svg, { children: [
   /* @__PURE__ */ jsx("path", { d: "M11 5h8v8" })
 ] });
 const DrawIcon = () => /* @__PURE__ */ jsx(Svg, { children: /* @__PURE__ */ jsx("path", { d: "M3 17c3-6 6 4 9-2s6 2 9-4" }) });
+const EraserIcon = () => /* @__PURE__ */ jsxs(Svg, { children: [
+  /* @__PURE__ */ jsx("path", { d: "M8.5 20L3.8 15.3a1.5 1.5 0 0 1 0-2.1l9-9a1.5 1.5 0 0 1 2.1 0l5 5a1.5 1.5 0 0 1 0 2.1L11.5 20z" }),
+  /* @__PURE__ */ jsx("path", { d: "M8.5 8.8l7 7M8.5 20H21" })
+] });
 const FrameIcon = () => /* @__PURE__ */ jsx(Svg, { children: /* @__PURE__ */ jsx("path", { d: "M6 2v20M18 2v20M2 6h20M2 18h20" }) });
 const AlignLeftIcon = () => /* @__PURE__ */ jsxs(Svg, { children: [
   /* @__PURE__ */ jsx("path", { d: "M4 3v18" }),
@@ -1501,8 +1542,23 @@ const DEFAULT_LABELS = {
     diamond: "Rombo",
     arrow: "Flecha",
     draw: "Dibujar",
+    line: "Línea",
+    image: "Imagen",
+    eraser: "Borrador",
+    shapes: "Formas",
+    lines: "Líneas y dibujo",
+    more: "Más",
+    done: "Listo",
+    hand: "Mover el lienzo",
+    insertGroup: "Insertar",
+    designGroup: "Diseño",
+    panelsButton: "Paneles",
+    nothingSelected: "Nada seleccionado",
+    collapsePanel: "Plegar",
+    expandPanel: "Desplegar",
+    pageOf: (index, total) => `Página ${index} de ${total}`,
     label: "Espacio de trabajo",
-    excalidraw: "Excalidraw",
+    excalidraw: "Libre",
     design: "Canva",
     advanced: "Experta",
     slides: "Presentación",
@@ -1512,6 +1568,10 @@ const DEFAULT_LABELS = {
     hidePanels: "Ocultar paneles",
     frameTool: "Marco",
     findOnCanvas: "Buscar en el lienzo",
+    excalidrawHint: "Lo mínimo a la vista: herramientas y la página.",
+    designHint: "Paneles con nombre a la izquierda, opciones arriba.",
+    advancedHint: "Todo acoplado, con las capas siempre a mano.",
+    slidesHint: "Diapositivas en fila, notas y botón Presentar.",
     theme: "Tema del lienzo",
     themeApp: "Como la app",
     themeLight: "Claro",
@@ -1540,10 +1600,13 @@ const DEFAULT_LABELS = {
     height: "Alto",
     apply: "Aplicar",
     scaleContent: "Escalar el contenido",
+    scaleContentHint: "Lo que hay en la página crece o encoge con ella.",
+    customSize: "A medida",
     insertText: "Insertar texto",
     export: "Exportar",
     exporting: "Exportando…",
     exportFailed: "Exportar · falló",
+    exportShort: { png: "PNG", "png-all": "PNG · todas", svg: "SVG", pdf: "PDF", pptx: "PowerPoint", potx: "Plantilla" },
     exportPngPage: "PNG · página actual",
     exportPngAll: "PNG · todas las páginas",
     exportSvg: "SVG · página actual",
@@ -1687,8 +1750,23 @@ const EN_LABELS = {
     diamond: "Diamond",
     arrow: "Arrow",
     draw: "Draw",
+    line: "Line",
+    image: "Image",
+    eraser: "Eraser",
+    shapes: "Shapes",
+    lines: "Lines and drawing",
+    more: "More",
+    done: "Done",
+    hand: "Move the canvas",
+    insertGroup: "Insert",
+    designGroup: "Design",
+    panelsButton: "Panels",
+    nothingSelected: "Nothing selected",
+    collapsePanel: "Collapse",
+    expandPanel: "Expand",
+    pageOf: (index, total) => `Page ${index} of ${total}`,
     label: "Workspace",
-    excalidraw: "Excalidraw",
+    excalidraw: "Free",
     design: "Design",
     advanced: "Advanced",
     slides: "Presentation",
@@ -1698,6 +1776,10 @@ const EN_LABELS = {
     hidePanels: "Hide panels",
     frameTool: "Frame tool",
     findOnCanvas: "Find on canvas",
+    excalidrawHint: "The bare minimum: tools and the page.",
+    designHint: "Named panels on the left, options on top.",
+    advancedHint: "Everything docked, layers always at hand.",
+    slidesHint: "Slides in a row, notes and a Present button.",
     theme: "Canvas theme",
     themeApp: "Same as the app",
     themeLight: "Light",
@@ -1726,10 +1808,13 @@ const EN_LABELS = {
     height: "Height",
     apply: "Apply",
     scaleContent: "Scale contents",
+    scaleContentHint: "What is on the page grows or shrinks with it.",
+    customSize: "Custom",
     insertText: "Insert text",
     export: "Export",
     exporting: "Exporting…",
     exportFailed: "Export · failed",
+    exportShort: { png: "PNG", "png-all": "PNG · all", svg: "SVG", pdf: "PDF", pptx: "PowerPoint", potx: "Template" },
     exportPngPage: "PNG · current page",
     exportPngAll: "PNG · all pages",
     exportSvg: "SVG · current page",
@@ -2008,7 +2093,12 @@ function isComposing(e) {
 function pagesSignature(pages) {
   return pages.map((p) => `${p.id}:${p.name}:${p.width}x${p.height}:${p.locked ? 1 : 0}`).join("|");
 }
-const THUMB_W = 38;
+const THUMB_BOX = 28;
+const thumbSize = (page) => {
+  const k = THUMB_BOX / Math.max(1, page.width, page.height);
+  return { width: Math.max(8, Math.round(page.width * k)), height: Math.max(8, Math.round(page.height * k)) };
+};
+const CHIP_W = 38;
 const THUMB_SHADOW = {
   light: "0 1px 3px rgba(17,17,17,0.14), 0 0 1px rgba(17,17,17,0.10)",
   dark: "0 1px 3px rgba(0,0,0,0.5), 0 0 1px rgba(0,0,0,0.4)"
@@ -2017,7 +2107,6 @@ function PageNavigator({
   api,
   theme = "light",
   viewMode = false,
-  narrow = false,
   activeId: controlledActiveId,
   onActiveChange,
   labels: labelsProp,
@@ -2119,8 +2208,6 @@ function PageNavigator({
     setGrab(null);
     setGrabThumb(null);
   };
-  const ultima = pages[pages.length - 1];
-  const ghostRatio = ultima ? { width: ultima.width, height: ultima.height } : pageSize ?? { width: 1080, height: 1350 };
   const inputStyle = {
     width: 64,
     padding: "4px 6px",
@@ -2136,33 +2223,23 @@ function PageNavigator({
     {
       "data-canvas2-pages": "",
       style: {
+        "--strip-hover": c.hover,
         position: "absolute",
-        // En la distribución de móvil de Excalidraw la altura y el ancho los
-        // pone canvas2.css: en reposo la tira baja a la fila de la isla
-        // inferior (entre el menú y deshacer), y con algo elegido, cuando esa
-        // isla se llena de acciones, sube por encima.
-        // En escritorio, el ancho máximo también lo pone canvas2.css.
-        bottom: narrow ? void 0 : 16,
-        left: "50%",
-        transform: "translateX(-50%)",
+        // Dónde va (centrada en el hueco libre, o encima de la barra del móvil) lo
+        // pone canvas2.css.
         zIndex: 100,
         display: "flex",
         alignItems: "center",
         gap: 4,
-        // El mismo aire a los dos lados: la juntura de delante de la primera
-        // página se mete en este relleno (margen negativo, abajo) en vez de
-        // sumarle 10px solo a la izquierda.
-        // 7 aquí + 3 del carril = 10 a cada lado (ver el carril, abajo).
-        padding: "1px 7px",
-        // Sin tarjeta: las miniaturas (con su sombra) sueltas sobre la mesa.
-        borderRadius: 16,
-        background: "transparent",
+        padding: 4,
+        borderRadius: 18,
+        background: c.bg,
         color: c.fg,
-        boxShadow: "none",
+        boxShadow: ISLAND_SHADOW[theme],
         fontFamily: PANEL_FONT
       },
       children: [
-        /* @__PURE__ */ jsxs(
+        /* @__PURE__ */ jsx(
           "div",
           {
             style: {
@@ -2174,321 +2251,262 @@ function PageNavigator({
               gap: 0,
               minWidth: 0,
               overflowX: "auto",
-              // Aire para la sombra de las miniaturas: el desplazamiento recorta
-              // lo que sale de su caja y la primera salía cortada por la izquierda.
-              padding: 3
+              scrollbarWidth: "none",
+              borderRadius: 12
             },
-            children: [
-              pages.map((page, index) => {
-                const isActive = page.id === activeId;
-                const isRenaming = (renaming == null ? void 0 : renaming.id) === page.id;
-                const thumb = pageThumbs[page.id];
-                const gap = !viewMode ? (
-                  // Juntura ANTES de esta página: en reposo es un hueco de 12px y al
-                  // pasar el ratón enseña el "+". Es el camino para insertar EN MEDIO,
-                  // que antes obligaba a crear al final y arrastrar hasta su sitio.
-                  /* @__PURE__ */ jsx(
-                    "button",
-                    {
-                      type: "button",
-                      className: "canvas2-page-insert",
-                      "data-testid": "canvas2-insert-page",
-                      "aria-label": L.pages.insertHere,
-                      title: L.pages.insertHere,
-                      onClick: () => createPage({ width: page.width, height: page.height }, { beforePageId: page.id }),
-                      style: {
-                        all: "unset",
-                        alignSelf: "stretch",
-                        flexShrink: 0,
-                        width: 10,
-                        // La primera, sobre el relleno de la tira: si no, la izquierda
-                        // tenía 10px más de aire que la derecha.
-                        marginLeft: index === 0 ? -10 : 0,
-                        cursor: "pointer",
-                        display: "grid",
-                        placeContent: "center",
-                        position: "relative"
-                      },
-                      children: /* @__PURE__ */ jsx(
-                        "span",
-                        {
-                          "aria-hidden": "true",
-                          style: {
-                            width: 15,
-                            height: 15,
-                            borderRadius: "50%",
-                            background: c.active,
-                            color: c.activeFg,
-                            display: "grid",
-                            placeContent: "center",
-                            fontSize: 12,
-                            fontWeight: 700,
-                            lineHeight: 1,
-                            // Invisible en reposo: la tira tiene que leerse como una fila de
-                            // páginas, no como una fila de botones entre páginas.
-                            opacity: 0,
-                            transform: "scale(0.6)",
-                            transition: "opacity 120ms ease, transform 120ms ease"
-                          },
-                          children: "+"
-                        }
-                      )
+            children: pages.map((page, index) => {
+              const isActive = page.id === activeId;
+              const isRenaming = (renaming == null ? void 0 : renaming.id) === page.id;
+              const thumb = pageThumbs[page.id];
+              const gap = !viewMode ? (
+                // Juntura ANTES de esta página: en reposo es un hueco de 12px y al
+                // pasar el ratón enseña el "+". Es el camino para insertar EN MEDIO,
+                // que antes obligaba a crear al final y arrastrar hasta su sitio.
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    className: "canvas2-page-insert",
+                    "data-testid": "canvas2-insert-page",
+                    "aria-label": L.pages.insertHere,
+                    title: L.pages.insertHere,
+                    onClick: () => createPage({ width: page.width, height: page.height }, { beforePageId: page.id }),
+                    style: {
+                      all: "unset",
+                      alignSelf: "stretch",
+                      flexShrink: 0,
+                      width: index === 0 ? 0 : 8,
+                      cursor: "pointer",
+                      display: "grid",
+                      placeContent: "center",
+                      position: "relative"
                     },
-                    `gap-${page.id}`
-                  )
-                ) : null;
-                const thumbH = Math.round(THUMB_W * (page.height / Math.max(1, page.width)));
-                const shift = shiftFor(index);
-                return /* @__PURE__ */ jsxs(Fragment, { children: [
-                  gap,
-                  /* @__PURE__ */ jsxs(
-                    "div",
-                    {
-                      ref: (el) => {
-                        if (el) chipRefs.current.set(page.id, el);
-                        else chipRefs.current.delete(page.id);
-                      },
-                      role: "button",
-                      tabIndex: 0,
-                      className: "canvas2-page-chip",
-                      title: displayPageName(page.name, L.pages),
-                      onPointerDown: (e) => {
-                        if (viewMode || isRenaming) return;
-                        const chip = e.currentTarget;
-                        let over = index;
-                        startPointerDrag(e, {
-                          onStart: (x, y) => {
-                            var _a;
-                            setDraggingId(page.id);
-                            slotsRef.current = pages.map((p) => {
-                              var _a2;
-                              const r = (_a2 = chipRefs.current.get(p.id)) == null ? void 0 : _a2.getBoundingClientRect();
-                              return r ? { left: r.left, center: r.left + r.width / 2 } : { left: 0, center: 0 };
-                            });
-                            setDropIndex(index);
-                            const img = chip.querySelector("img");
-                            let snap = null;
-                            if (img && img.complete && img.naturalWidth > 0) {
-                              try {
-                                const canvas = document.createElement("canvas");
-                                canvas.width = THUMB_W * 2;
-                                canvas.height = Math.round(canvas.width * (img.naturalHeight / img.naturalWidth));
-                                (_a = canvas.getContext("2d")) == null ? void 0 : _a.drawImage(img, 0, 0, canvas.width, canvas.height);
-                                snap = canvas.toDataURL("image/png");
-                              } catch {
-                                snap = null;
-                              }
-                            }
-                            setGrabThumb(snap);
-                            const box = chip.getBoundingClientRect();
-                            setGrab({ x: x - box.left, y: y - box.top, width: box.width, height: box.height });
-                          },
-                          // El destino se decide en el carril entero (no ficha a ficha): sirve
-                          // también soltar en el hueco entre dos o más allá de la última.
-                          onMove: (x) => {
-                            over = indexAt(x, index);
-                            setDropIndex((prev) => prev === over ? prev : over);
-                          },
-                          onDrop: () => {
-                            endDrag();
-                            if (over !== index) {
-                              movePageTo(api, page.id, over);
-                              select(page.id);
-                            }
-                          },
-                          onCancel: endDrag
-                        });
-                      },
-                      onClick: () => select(page.id),
-                      onDoubleClick: (e) => {
-                        if (viewMode) return;
-                        e.stopPropagation();
-                        startRename(page);
-                      },
-                      onKeyDown: (e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          select(page.id);
-                        }
-                      },
-                      style: {
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        gap: 2,
-                        cursor: draggingId === page.id ? "grabbing" : "pointer",
-                        padding: "4px 0",
-                        borderRadius: 8,
-                        fontSize: 11,
-                        fontWeight: 600,
-                        flexShrink: 0,
-                        color: c.fg,
-                        // La activa, entera; las demás, apagadas. Sin fondo ni filo
-                        // encima: competían con el contenido (y el cromo no lleva bordes).
-                        // La que se arrastra deja su hueco tenue en el puesto donde caería.
-                        opacity: draggingId === page.id ? 0.25 : isActive ? 1 : 0.55,
-                        // Mientras arrastras, las demás se deslizan al puesto que les
-                        // quedaría al soltar: se ve el orden antes de soltar. El destino
-                        // sale de las posiciones del principio (`slotsRef`), así que
-                        // deslizarse no cambia a dónde apuntas y la tira no baila.
-                        transform: shift ? `translateX(${shift}px)` : void 0,
-                        transition: draggingId ? "transform 180ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease" : "opacity 120ms ease"
-                      },
-                      children: [
-                        /* @__PURE__ */ jsxs(
-                          "div",
-                          {
-                            style: {
-                              position: "relative",
-                              width: THUMB_W,
-                              height: thumbH,
-                              // El contenido casi recto: la miniatura es la pieza.
-                              borderRadius: 2,
-                              background: c.hover,
-                              overflow: "hidden",
-                              flexShrink: 0,
-                              boxShadow: THUMB_SHADOW[theme]
-                            },
-                            children: [
-                              thumb ? (
-                                // Es un <img> a secas y no next/image a propósito: el paquete no
-                                // depende de Next, y la fuente es un blob URL local.
-                                /* @__PURE__ */ jsx(
-                                  "img",
-                                  {
-                                    src: thumb,
-                                    alt: "",
-                                    draggable: false,
-                                    style: { width: "100%", height: "100%", objectFit: "cover", display: "block" }
-                                  }
-                                )
-                              ) : null,
-                              page.locked && // El candado va sobre la miniatura: es ESTADO de la página y hay
-                              // que verlo sin tener que activarla primero.
-                              /* @__PURE__ */ jsx(
-                                "span",
-                                {
-                                  style: {
-                                    position: "absolute",
-                                    right: 1,
-                                    bottom: 1,
-                                    display: "inline-flex",
-                                    color: c.fg,
-                                    background: c.bg,
-                                    borderRadius: 3,
-                                    padding: 1,
-                                    lineHeight: 0
-                                  },
-                                  children: /* @__PURE__ */ jsx(LockIcon, {})
-                                }
-                              )
-                            ]
-                          }
-                        ),
-                        isRenaming ? /* @__PURE__ */ jsx(
-                          "input",
-                          {
-                            autoFocus: true,
-                            value: renaming.value,
-                            onClick: (e) => e.stopPropagation(),
-                            onChange: (e) => setRenaming({ id: page.id, value: e.target.value }),
-                            onKeyDown: (e) => {
-                              e.stopPropagation();
-                              if (e.key === "Enter" && !isComposing(e)) commitRename();
-                              if (e.key === "Escape") setRenaming(null);
-                            },
-                            onBlur: commitRename,
-                            style: { ...inputStyle, width: THUMB_W + 24 }
-                          }
-                        ) : /* @__PURE__ */ jsx("span", { children: page.index + 1 })
-                      ]
-                    }
-                  )
-                ] }, page.id);
-              }),
-              !viewMode && /* @__PURE__ */ jsxs(
-                "button",
-                {
-                  type: "button",
-                  "data-testid": "canvas2-add-page",
-                  "aria-label": L.pages.addAtEnd,
-                  title: L.pages.addAtEnd,
-                  onClick: () => {
-                    const last = pages[pages.length - 1];
-                    createPage(last ? { width: last.width, height: last.height } : pageSize);
-                  },
-                  style: {
-                    all: "unset",
-                    cursor: "pointer",
-                    flexShrink: 0,
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    gap: 2,
-                    padding: "4px 0",
-                    // El mismo aire que hay entre dos páginas (la juntura mide 10):
-                    // pegada a la última, su sombra y la ficha se montaban.
-                    marginLeft: pages.length > 0 ? 10 : 0,
-                    borderRadius: 8,
-                    color: c.sub,
-                    fontSize: 11,
-                    fontWeight: 600
-                  },
-                  children: [
-                    /* @__PURE__ */ jsx(
+                    children: /* @__PURE__ */ jsx(
                       "span",
                       {
-                        className: "canvas2-page-ghost",
+                        "aria-hidden": "true",
                         style: {
-                          width: THUMB_W,
-                          height: Math.round(THUMB_W * (ghostRatio.height / Math.max(1, ghostRatio.width))),
-                          borderRadius: 2,
-                          // Relleno suave, sin filo: nada del cromo lleva borde.
-                          background: c.hover,
+                          width: 15,
+                          height: 15,
+                          borderRadius: "50%",
+                          background: c.active,
+                          color: c.activeFg,
                           display: "grid",
                           placeContent: "center",
-                          lineHeight: 0
+                          fontSize: 12,
+                          fontWeight: 700,
+                          lineHeight: 1,
+                          // Invisible en reposo: la tira tiene que leerse como una fila de
+                          // páginas, no como una fila de botones entre páginas.
+                          opacity: 0,
+                          transform: "scale(0.6)",
+                          transition: "opacity 120ms ease, transform 120ms ease"
                         },
-                        children: /* @__PURE__ */ jsx(PlusIcon, {})
+                        children: "+"
                       }
-                    ),
-                    /* @__PURE__ */ jsx("span", { "aria-hidden": "true", style: { fontWeight: 500 }, children: L.pages.addShort })
-                  ]
-                }
-              )
-            ]
+                    )
+                  },
+                  `gap-${page.id}`
+                )
+              ) : null;
+              const size = thumbSize(page);
+              const shift = shiftFor(index);
+              return /* @__PURE__ */ jsxs(Fragment, { children: [
+                gap,
+                /* @__PURE__ */ jsxs(
+                  "div",
+                  {
+                    ref: (el) => {
+                      if (el) chipRefs.current.set(page.id, el);
+                      else chipRefs.current.delete(page.id);
+                    },
+                    role: "button",
+                    tabIndex: 0,
+                    className: "canvas2-page-chip",
+                    title: displayPageName(page.name, L.pages),
+                    onPointerDown: (e) => {
+                      if (viewMode || isRenaming) return;
+                      const chip = e.currentTarget;
+                      let over = index;
+                      startPointerDrag(e, {
+                        onStart: (x, y) => {
+                          var _a;
+                          setDraggingId(page.id);
+                          slotsRef.current = pages.map((p) => {
+                            var _a2;
+                            const r = (_a2 = chipRefs.current.get(p.id)) == null ? void 0 : _a2.getBoundingClientRect();
+                            return r ? { left: r.left, center: r.left + r.width / 2 } : { left: 0, center: 0 };
+                          });
+                          setDropIndex(index);
+                          const img = chip.querySelector("img");
+                          let snap = null;
+                          if (img && img.complete && img.naturalWidth > 0) {
+                            try {
+                              const canvas = document.createElement("canvas");
+                              canvas.width = size.width * 2;
+                              canvas.height = Math.round(canvas.width * (img.naturalHeight / img.naturalWidth));
+                              (_a = canvas.getContext("2d")) == null ? void 0 : _a.drawImage(img, 0, 0, canvas.width, canvas.height);
+                              snap = canvas.toDataURL("image/png");
+                            } catch {
+                              snap = null;
+                            }
+                          }
+                          setGrabThumb(snap);
+                          const box = chip.getBoundingClientRect();
+                          setGrab({ x: x - box.left, y: y - box.top, width: box.width, height: box.height });
+                        },
+                        // El destino se decide en el carril entero (no ficha a ficha): sirve
+                        // también soltar en el hueco entre dos o más allá de la última.
+                        onMove: (x) => {
+                          over = indexAt(x, index);
+                          setDropIndex((prev) => prev === over ? prev : over);
+                        },
+                        onDrop: () => {
+                          endDrag();
+                          if (over !== index) {
+                            movePageTo(api, page.id, over);
+                            select(page.id);
+                          }
+                        },
+                        onCancel: endDrag
+                      });
+                    },
+                    onClick: () => select(page.id),
+                    onDoubleClick: (e) => {
+                      if (viewMode) return;
+                      e.stopPropagation();
+                      startRename(page);
+                    },
+                    onKeyDown: (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        select(page.id);
+                      }
+                    },
+                    style: {
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: 3,
+                      cursor: draggingId === page.id ? "grabbing" : "pointer",
+                      justifyContent: "center",
+                      boxSizing: "border-box",
+                      minWidth: CHIP_W,
+                      height: 44,
+                      borderRadius: 11,
+                      fontSize: 9.5,
+                      lineHeight: 1,
+                      fontWeight: 700,
+                      flexShrink: 0,
+                      color: isActive ? c.fg : c.sub,
+                      background: isActive ? c.hover : "transparent",
+                      // La activa, sobre gris; todas a plena vista.
+                      // La que se arrastra deja su hueco tenue en el puesto donde caería.
+                      opacity: draggingId === page.id ? 0.25 : 1,
+                      // Mientras arrastras, las demás se deslizan al puesto que les
+                      // quedaría al soltar: se ve el orden antes de soltar. El destino
+                      // sale de las posiciones del principio (`slotsRef`), así que
+                      // deslizarse no cambia a dónde apuntas y la tira no baila.
+                      transform: shift ? `translateX(${shift}px)` : void 0,
+                      transition: draggingId ? "transform 180ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease" : "opacity 120ms ease"
+                    },
+                    children: [
+                      /* @__PURE__ */ jsxs(
+                        "div",
+                        {
+                          style: {
+                            position: "relative",
+                            ...size,
+                            // El contenido casi recto: la miniatura es la pieza.
+                            borderRadius: 2,
+                            background: c.hover,
+                            overflow: "hidden",
+                            flexShrink: 0,
+                            boxShadow: THUMB_SHADOW[theme]
+                          },
+                          children: [
+                            thumb ? (
+                              // Es un <img> a secas y no next/image a propósito: el paquete no
+                              // depende de Next, y la fuente es un blob URL local.
+                              /* @__PURE__ */ jsx(
+                                "img",
+                                {
+                                  src: thumb,
+                                  alt: "",
+                                  draggable: false,
+                                  style: { width: "100%", height: "100%", objectFit: "cover", display: "block" }
+                                }
+                              )
+                            ) : null,
+                            page.locked && // El candado va sobre la miniatura: es ESTADO de la página y hay
+                            // que verlo sin tener que activarla primero.
+                            /* @__PURE__ */ jsx(
+                              "span",
+                              {
+                                style: {
+                                  position: "absolute",
+                                  right: 1,
+                                  bottom: 1,
+                                  display: "inline-flex",
+                                  color: c.fg,
+                                  background: c.bg,
+                                  borderRadius: 3,
+                                  padding: 1,
+                                  lineHeight: 0
+                                },
+                                children: /* @__PURE__ */ jsx(LockIcon, {})
+                              }
+                            )
+                          ]
+                        }
+                      ),
+                      isRenaming ? /* @__PURE__ */ jsx(
+                        "input",
+                        {
+                          autoFocus: true,
+                          value: renaming.value,
+                          onClick: (e) => e.stopPropagation(),
+                          onChange: (e) => setRenaming({ id: page.id, value: e.target.value }),
+                          onKeyDown: (e) => {
+                            e.stopPropagation();
+                            if (e.key === "Enter" && !isComposing(e)) commitRename();
+                            if (e.key === "Escape") setRenaming(null);
+                          },
+                          onBlur: commitRename,
+                          style: { ...inputStyle, width: CHIP_W + 40 }
+                        }
+                      ) : /* @__PURE__ */ jsx("span", { children: page.index + 1 })
+                    ]
+                  }
+                )
+              ] }, page.id);
+            })
+          }
+        ),
+        !viewMode && /* @__PURE__ */ jsx(
+          "button",
+          {
+            type: "button",
+            className: "canvas2-strip-button",
+            "data-testid": "canvas2-add-page",
+            "aria-label": L.pages.addAtEnd,
+            title: L.pages.addAtEnd,
+            onClick: () => {
+              const last = pages[pages.length - 1];
+              createPage(last ? { width: last.width, height: last.height } : pageSize);
+            },
+            children: /* @__PURE__ */ jsx(PlusIcon, {})
           }
         ),
         pages.length > 1 && /* @__PURE__ */ jsx(
-          "div",
+          "button",
           {
-            style: {
-              display: "flex",
-              alignItems: "center",
-              flexShrink: 0,
-              paddingLeft: 8,
-              marginLeft: 6,
-              borderLeft: `1px solid ${c.border}`
-            },
-            children: /* @__PURE__ */ jsx(
-              "button",
-              {
-                type: "button",
-                "aria-label": L.pages.fitAll,
-                title: L.pages.fitAll,
-                onClick: () => fitAllPages(api),
-                style: {
-                  all: "unset",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  padding: "4px 5px",
-                  borderRadius: 6,
-                  color: c.sub
-                },
-                children: /* @__PURE__ */ jsx(FitAllIcon, {})
-              }
-            )
+            type: "button",
+            className: "canvas2-strip-button",
+            "aria-label": L.pages.fitAll,
+            title: L.pages.fitAll,
+            onClick: () => fitAllPages(api),
+            children: /* @__PURE__ */ jsx(FitAllIcon, {})
           }
         ),
         addFailed && /* @__PURE__ */ jsx(
@@ -2542,8 +2560,7 @@ function PageNavigator({
                   "div",
                   {
                     style: {
-                      width: THUMB_W,
-                      height: Math.round(THUMB_W * (page.height / Math.max(1, page.width))),
+                      ...thumbSize(page),
                       borderRadius: 2,
                       background: c.hover,
                       overflow: "hidden",
@@ -3531,8 +3548,8 @@ function exportBaseName(page, pageCount, ctx) {
 async function runCanvasExport(api, kind, ctx) {
   var _a, _b, _c, _d;
   const saved = [];
-  const save = (blob, name) => {
-    downloadBlob(blob, name);
+  const save = async (blob, name) => {
+    await (ctx.saveFile ?? downloadBlob)(blob, name);
     saved.push(name);
   };
   const pages = listPages(api, ctx.pageNames);
@@ -3543,10 +3560,10 @@ async function runCanvasExport(api, kind, ctx) {
   const elements = files ? await elementosParaExportar(api.getSceneElements(), files) : void 0;
   const pageId = ctx.activePageId ?? void 0;
   if (kind === "png") {
-    save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
+    await save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
   } else if (kind === "png-all") {
     for (const page of pages) {
-      save(
+      await save(
         await exportScenePng(api, { pageId: page.id, files, elements }),
         `${exportBaseName(page, pages.length, ctx)}.png`
       );
@@ -3563,16 +3580,16 @@ async function runCanvasExport(api, kind, ctx) {
       fontFetcher: (url2) => fetch(url2).then((r) => r.blob())
     });
     const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
-    save(blob, `${base}.svg`);
+    await save(blob, `${base}.svg`);
   } else if (office) {
     const sceneFiles = await officeFiles(files ?? api.getFiles());
     const doc = sceneToDocument(elements ?? api.getSceneElements(), sceneFiles, { fontName: fontFamilyName });
     const title = ((_a = ctx.title) == null ? void 0 : _a.trim()) || ((_b = pages[0]) == null ? void 0 : _b.name) || ctx.fallbackName;
     const out = documentToPptx(doc, { template: kind === "potx", title, lang: ctx.lang });
     if (out.warnings.length) console.info("[canvas2] PowerPoint: avisos", out.warnings);
-    save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
+    await save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
   } else {
-    save(
+    await save(
       await exportScenePdf(api, { files, elements }),
       `${safeFilename(((_c = ctx.title) == null ? void 0 : _c.trim()) || ((_d = pages[0]) == null ? void 0 : _d.name), ctx.fallbackName)}.pdf`
     );
@@ -3580,6 +3597,36 @@ async function runCanvasExport(api, kind, ctx) {
   return saved;
 }
 const CANVAS_WORKSPACES = ["excalidraw", "design", "advanced", "slides"];
+const DRAWINGS = {
+  excalidraw: /* @__PURE__ */ jsxs(Fragment$1, { children: [
+    /* @__PURE__ */ jsx("rect", { x: "4.5", y: "5", width: "3.6", height: "18", rx: "1.8" }),
+    /* @__PURE__ */ jsx("rect", { x: "32", y: "5", width: "3.6", height: "9", rx: "1.8", opacity: ".45" }),
+    /* @__PURE__ */ jsx("rect", { x: "15.5", y: "7.5", width: "10", height: "13", rx: "1", "data-page": "" })
+  ] }),
+  design: /* @__PURE__ */ jsxs(Fragment$1, { children: [
+    /* @__PURE__ */ jsx("rect", { x: "4.5", y: "5", width: "10", height: "18", rx: "2" }),
+    /* @__PURE__ */ jsx("rect", { x: "20", y: "4.6", width: "13", height: "2.6", rx: "1.3", opacity: ".45" }),
+    /* @__PURE__ */ jsx("rect", { x: "21.5", y: "10", width: "10", height: "13", rx: "1", "data-page": "" })
+  ] }),
+  advanced: /* @__PURE__ */ jsxs(Fragment$1, { children: [
+    /* @__PURE__ */ jsx("rect", { x: "25.5", y: "5", width: "10", height: "8.4", rx: "2" }),
+    /* @__PURE__ */ jsx("rect", { x: "25.5", y: "14.6", width: "10", height: "8.4", rx: "2" }),
+    /* @__PURE__ */ jsx("rect", { x: "4.5", y: "5", width: "3", height: "12", rx: "1.2", opacity: ".45" }),
+    /* @__PURE__ */ jsx("rect", { x: "11.5", y: "7.5", width: "10", height: "13", rx: "1", "data-page": "" })
+  ] }),
+  slides: /* @__PURE__ */ jsxs(Fragment$1, { children: [
+    /* @__PURE__ */ jsx("rect", { x: "4.5", y: "4.6", width: "31", height: "2.8", rx: "1.4", opacity: ".45" }),
+    /* @__PURE__ */ jsx("rect", { x: "4.5", y: "10", width: "7", height: "5.4", rx: "1.2" }),
+    /* @__PURE__ */ jsx("rect", { x: "4.5", y: "17", width: "7", height: "5.4", rx: "1.2", opacity: ".45" }),
+    /* @__PURE__ */ jsx("rect", { x: "16", y: "10", width: "17", height: "12.4", rx: "1", "data-page": "" })
+  ] })
+};
+function WorkspaceThumb({ workspace }) {
+  return /* @__PURE__ */ jsxs("svg", { className: "canvas2-menu-thumb", viewBox: "0 0 40 28", width: "40", height: "28", fill: "currentColor", "aria-hidden": "true", children: [
+    /* @__PURE__ */ jsx("rect", { x: "1", y: "1", width: "38", height: "26", rx: "5", "data-page": "" }),
+    DRAWINGS[workspace]
+  ] });
+}
 function CanvasMenu({
   pages: pageMode = true,
   workspace = "excalidraw",
@@ -3593,33 +3640,43 @@ function CanvasMenu({
   themeChoice,
   title,
   onExported,
+  saveFile,
   labels: labelsProp,
   lang
 }) {
   const L = mergeLabels(labelsProp);
-  const themeItems = themeChoice ? /* @__PURE__ */ jsx(MainMenu.Group, { title: L.workspace.theme, children: [
-    ["app", L.workspace.themeApp],
-    ["light", L.workspace.themeLight],
-    ["dark", L.workspace.themeDark]
-  ].map(([value, text]) => /* @__PURE__ */ jsx(
+  const themeItems = themeChoice ? /* @__PURE__ */ jsx(MainMenu.ItemCustom, { className: "canvas2-menu-theme", children: /* @__PURE__ */ jsxs("label", { children: [
+    /* @__PURE__ */ jsx("span", { children: L.workspace.theme }),
+    /* @__PURE__ */ jsxs("select", { value: themeChoice.value, onChange: (e) => themeChoice.onChange(e.target.value), children: [
+      /* @__PURE__ */ jsx("option", { value: "app", children: L.workspace.themeApp }),
+      /* @__PURE__ */ jsx("option", { value: "light", children: L.workspace.themeLight }),
+      /* @__PURE__ */ jsx("option", { value: "dark", children: L.workspace.themeDark })
+    ] })
+  ] }) }) : null;
+  const hints = {
+    excalidraw: L.workspace.excalidrawHint,
+    design: L.workspace.designHint,
+    advanced: L.workspace.advancedHint,
+    slides: L.workspace.slidesHint
+  };
+  const workspaceItems = onWorkspaceChange ? /* @__PURE__ */ jsx(MainMenu.Group, { title: L.workspace.label, className: "canvas2-menu-group", children: CANVAS_WORKSPACES.map((value) => /* @__PURE__ */ jsxs(
     MainMenu.Item,
     {
-      role: "menuitemradio",
-      "aria-checked": themeChoice.value === value,
-      selected: themeChoice.value === value,
-      onSelect: () => themeChoice.onChange(value),
-      children: text
-    },
-    value
-  )) }) : null;
-  const workspaceItems = onWorkspaceChange ? /* @__PURE__ */ jsx(MainMenu.Group, { title: L.workspace.label, children: CANVAS_WORKSPACES.map((value) => /* @__PURE__ */ jsx(
-    MainMenu.Item,
-    {
+      className: "canvas2-menu-workspace",
       role: "menuitemradio",
       "aria-checked": workspace === value,
+      "aria-label": L.workspace[value],
+      "aria-description": hints[value],
       selected: workspace === value,
       onSelect: () => onWorkspaceChange(value),
-      children: L.workspace[value]
+      children: [
+        /* @__PURE__ */ jsx(WorkspaceThumb, { workspace: value }),
+        /* @__PURE__ */ jsxs("span", { className: "canvas2-menu-workspace-text", children: [
+          /* @__PURE__ */ jsx("b", { children: L.workspace[value] }),
+          /* @__PURE__ */ jsx("small", { children: hints[value] })
+        ] }),
+        /* @__PURE__ */ jsx("i", { className: "canvas2-menu-dot", "aria-hidden": "true" })
+      ]
     },
     value
   )) }) : null;
@@ -3651,7 +3708,8 @@ function CanvasMenu({
         fallbackName: L.menu.exportName,
         pageNames: pageNames.current,
         title,
-        lang
+        lang,
+        saveFile: saveFile ?? void 0
       });
       onExported == null ? void 0 : onExported(files);
     } catch (err) {
@@ -3667,20 +3725,43 @@ function CanvasMenu({
       workspaceItems,
       !pageMode && /* @__PURE__ */ jsxs(Fragment$1, { children: [
         !viewMode && /* @__PURE__ */ jsx(MainMenu.DefaultItems.LoadScene, {}),
-        /* @__PURE__ */ jsx(MainMenu.DefaultItems.SaveToActiveFile, {}),
-        /* @__PURE__ */ jsx(MainMenu.DefaultItems.Export, {}),
-        /* @__PURE__ */ jsx(MainMenu.DefaultItems.SaveAsImage, {}),
-        !viewMode && /* @__PURE__ */ jsx(MainMenu.DefaultItems.ClearCanvas, {}),
-        /* @__PURE__ */ jsx(MainMenu.Separator, {})
+        saveFile !== null && /* @__PURE__ */ jsxs(Fragment$1, { children: [
+          /* @__PURE__ */ jsx(MainMenu.DefaultItems.SaveToActiveFile, {}),
+          /* @__PURE__ */ jsx(MainMenu.DefaultItems.Export, {}),
+          /* @__PURE__ */ jsx(MainMenu.DefaultItems.SaveAsImage, {})
+        ] }),
+        !viewMode && /* @__PURE__ */ jsx(MainMenu.DefaultItems.ClearCanvas, {})
       ] }),
       themeItems,
-      /* @__PURE__ */ jsx(MainMenu.DefaultItems.SearchMenu, {}),
-      /* @__PURE__ */ jsx(MainMenu.DefaultItems.ToggleTheme, {}),
-      /* @__PURE__ */ jsx(MainMenu.DefaultItems.Help, {})
+      /* @__PURE__ */ jsx(MainMenu.DefaultItems.ToggleTheme, {})
     ] });
   }
+  const exports = [
+    ["png", L.menu.exportPngPage],
+    ["png-all", L.menu.exportPngAll],
+    ["svg", L.menu.exportSvg],
+    ["pdf", L.menu.exportPdf],
+    ["pptx", L.menu.exportPptx],
+    ["potx", L.menu.exportPotx]
+  ];
   return /* @__PURE__ */ jsxs(MainMenu, { children: [
-    workspaceItems,
+    saveFile !== null && /* @__PURE__ */ jsx(
+      MainMenu.Group,
+      {
+        className: "canvas2-menu-group",
+        title: exporting ? L.menu.exporting : exportError ? L.menu.exportFailed : L.menu.export,
+        children: /* @__PURE__ */ jsx("div", { className: "canvas2-menu-exports", children: exports.map(([kind, name]) => /* @__PURE__ */ jsx(
+          MainMenu.Item,
+          {
+            className: "canvas2-menu-export",
+            "aria-label": name,
+            onSelect: () => void runExport(kind),
+            children: L.menu.exportShort[kind]
+          },
+          kind
+        )) })
+      }
+    ),
     !viewMode && loose > 0 && /* @__PURE__ */ jsx(
       MainMenu.Item,
       {
@@ -3704,36 +3785,23 @@ function CanvasMenu({
       }
     ),
     !viewMode && onSaveComponent && /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: onSaveComponent, children: L.components.save }),
-    /* @__PURE__ */ jsxs(
-      MainMenu.Group,
-      {
-        title: exporting ? L.menu.exporting : exportError ? L.menu.exportFailed : L.menu.export,
-        children: [
-          /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: () => void runExport("png"), children: L.menu.exportPngPage }),
-          /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: () => void runExport("png-all"), children: L.menu.exportPngAll }),
-          /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: () => void runExport("svg"), children: L.menu.exportSvg }),
-          /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: () => void runExport("pdf"), children: L.menu.exportPdf }),
-          /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: () => void runExport("pptx"), children: L.menu.exportPptx }),
-          /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: () => void runExport("potx"), children: L.menu.exportPotx })
-        ]
-      }
-    ),
-    /* @__PURE__ */ jsx(MainMenu.Separator, {}),
+    workspaceItems,
     themeItems,
-    /* @__PURE__ */ jsx(MainMenu.DefaultItems.SearchMenu, {}),
-    /* @__PURE__ */ jsx(MainMenu.DefaultItems.ToggleTheme, {}),
-    /* @__PURE__ */ jsx(MainMenu.DefaultItems.Help, {})
+    /* @__PURE__ */ jsx(MainMenu.DefaultItems.ToggleTheme, {})
   ] });
 }
 const PAGE_SIZE_MIN = 100;
 const PAGE_SIZE_MAX = 8e3;
+const GLYPH = 18;
 function PageSizePicker({
   api,
   page,
   theme = "light",
   labels: L,
+  compact = false,
   onResized
 }) {
+  var _a;
   const c = palette[theme];
   const [scaleContent, setScaleContent] = useState(true);
   const [customW, setCustomW] = useState("");
@@ -3750,112 +3818,113 @@ function PageSizePicker({
     const w = Number.parseInt(customW, 10);
     const h = Number.parseInt(customH, 10);
     const ok = Number.isInteger(w) && Number.isInteger(h) && w >= PAGE_SIZE_MIN && w <= PAGE_SIZE_MAX && h >= PAGE_SIZE_MIN && h <= PAGE_SIZE_MAX;
-    return ok ? { width: w, height: h } : null;
+    return ok && (w !== page.width || h !== page.height) ? { width: w, height: h } : null;
   })();
-  const inputStyle = {
-    width: "100%",
-    minWidth: 0,
-    padding: "6px 10px",
-    borderRadius: 999,
-    border: "none",
-    background: c.hover,
-    color: c.fg,
-    fontSize: 12,
-    fontFamily: PANEL_FONT
-  };
   const onFieldKey = (e) => {
     if (e.key === "Enter" && customSize) apply(customSize);
   };
-  return /* @__PURE__ */ jsxs("div", { "data-testid": "canvas2-page-size", style: { display: "flex", flexDirection: "column", gap: 7 }, children: [
-    /* @__PURE__ */ jsx("div", { style: { display: "flex", flexWrap: "wrap", gap: 4 }, children: PAGE_SIZE_PRESETS.map((preset) => {
-      const puesto = page.width === preset.width && page.height === preset.height;
-      return /* @__PURE__ */ jsx(
-        "button",
-        {
-          type: "button",
-          onClick: () => apply(preset),
-          title: `${preset.width}×${preset.height}`,
-          "aria-pressed": puesto,
-          style: {
-            all: "unset",
-            cursor: "pointer",
-            // Píldoras rellenas, sin borde; la puesta, en tinta.
-            padding: "5px 10px",
-            borderRadius: 999,
-            fontSize: 11,
-            fontWeight: 600,
-            color: puesto ? c.activeFg : c.sub,
-            background: puesto ? c.active : c.hover
-          },
-          children: L.sizes[preset.key] ?? preset.label
-        },
-        preset.key
-      );
-    }) }),
-    /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
-      /* @__PURE__ */ jsx(
-        "input",
-        {
-          value: customW,
-          onChange: (e) => setCustomW(e.target.value),
-          onKeyDown: onFieldKey,
-          inputMode: "numeric",
-          "aria-label": L.menu.width,
-          placeholder: L.menu.width,
-          style: inputStyle
-        }
-      ),
-      /* @__PURE__ */ jsx("span", { style: { color: c.sub, fontSize: 12 }, children: "×" }),
-      /* @__PURE__ */ jsx(
-        "input",
-        {
-          value: customH,
-          onChange: (e) => setCustomH(e.target.value),
-          onKeyDown: onFieldKey,
-          inputMode: "numeric",
-          "aria-label": L.menu.height,
-          placeholder: L.menu.height,
-          style: inputStyle
-        }
-      ),
-      /* @__PURE__ */ jsx(
-        "button",
-        {
-          type: "button",
-          onClick: () => customSize && apply(customSize),
-          disabled: !customSize,
-          style: {
-            all: "unset",
-            flexShrink: 0,
-            cursor: customSize ? "pointer" : "default",
-            padding: "6px 12px",
-            borderRadius: 999,
-            fontSize: 11,
-            fontWeight: 600,
-            color: customSize ? c.activeFg : c.sub,
-            background: customSize ? c.active : c.hover,
-            opacity: customSize ? 1 : 0.6
-          },
-          children: L.menu.apply
-        }
-      )
-    ] }),
-    /* @__PURE__ */ jsxs("label", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: c.sub, cursor: "pointer" }, children: [
-      /* @__PURE__ */ jsx(
-        "input",
-        {
-          type: "checkbox",
-          checked: scaleContent,
-          onChange: (e) => setScaleContent(e.target.checked),
-          style: { accentColor: c.fg }
-        }
-      ),
-      L.menu.scaleContent
-    ] })
+  const field = (label, value, onChange) => /* @__PURE__ */ jsxs("label", { className: "canvas2-size-field", children: [
+    /* @__PURE__ */ jsx("span", { "aria-hidden": "true", children: label }),
+    /* @__PURE__ */ jsx(
+      "input",
+      {
+        value,
+        onChange: (e) => onChange(e.target.value),
+        onKeyDown: onFieldKey,
+        inputMode: "numeric",
+        "aria-label": label
+      }
+    )
   ] });
+  return /* @__PURE__ */ jsxs(
+    "div",
+    {
+      "data-testid": "canvas2-page-size",
+      className: "canvas2-size",
+      "data-compact": compact ? "" : void 0,
+      style: {
+        "--size-fg": c.fg,
+        "--size-sub": c.sub,
+        "--size-hover": c.hover,
+        "--size-ink": c.active,
+        "--size-ink-fg": c.activeFg,
+        "--size-bg": c.bg,
+        fontFamily: PANEL_FONT
+      },
+      children: [
+        compact ? /* @__PURE__ */ jsxs(
+          "select",
+          {
+            className: "canvas2-size-select",
+            "aria-label": L.menu.size,
+            value: ((_a = PAGE_SIZE_PRESETS.find((p) => p.width === page.width && p.height === page.height)) == null ? void 0 : _a.key) ?? "",
+            onChange: (e) => {
+              const preset = PAGE_SIZE_PRESETS.find((p) => p.key === e.target.value);
+              if (preset) apply(preset);
+            },
+            children: [
+              /* @__PURE__ */ jsx("option", { value: "", disabled: true, children: L.menu.customSize }),
+              PAGE_SIZE_PRESETS.map((preset) => /* @__PURE__ */ jsx("option", { value: preset.key, children: L.sizes[preset.key] ?? preset.label }, preset.key))
+            ]
+          }
+        ) : /* @__PURE__ */ jsxs(Fragment$1, { children: [
+          /* @__PURE__ */ jsx("div", { className: "canvas2-size-list", children: PAGE_SIZE_PRESETS.map((preset) => {
+            const scale = GLYPH / Math.max(preset.width, preset.height);
+            return /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                className: "canvas2-size-row",
+                onClick: () => apply(preset),
+                "aria-pressed": page.width === preset.width && page.height === preset.height,
+                children: [
+                  /* @__PURE__ */ jsx("span", { className: "canvas2-size-glyph", "aria-hidden": "true", children: /* @__PURE__ */ jsx("i", { style: { width: Math.round(preset.width * scale), height: Math.round(preset.height * scale) } }) }),
+                  /* @__PURE__ */ jsx("span", { className: "canvas2-size-name", children: L.sizes[preset.key] ?? preset.label }),
+                  /* @__PURE__ */ jsxs("span", { className: "canvas2-size-dims", children: [
+                    preset.width,
+                    " × ",
+                    preset.height
+                  ] })
+                ]
+              },
+              preset.key
+            );
+          }) }),
+          /* @__PURE__ */ jsx("div", { className: "canvas2-size-heading", children: L.menu.customSize })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "canvas2-size-custom", children: [
+          field(L.menu.width, customW, setCustomW),
+          /* @__PURE__ */ jsx("span", { "aria-hidden": "true", children: "×" }),
+          field(L.menu.height, customH, setCustomH),
+          /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              className: "canvas2-size-apply",
+              disabled: !customSize,
+              onClick: () => customSize && apply(customSize),
+              children: L.menu.apply
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxs("label", { className: "canvas2-size-switch", children: [
+          /* @__PURE__ */ jsxs("span", { children: [
+            /* @__PURE__ */ jsx("b", { children: L.menu.scaleContent }),
+            !compact && /* @__PURE__ */ jsx("small", { children: L.menu.scaleContentHint })
+          ] }),
+          /* @__PURE__ */ jsx("input", { type: "checkbox", checked: scaleContent, onChange: (e) => setScaleContent(e.target.checked) }),
+          /* @__PURE__ */ jsx("i", { "aria-hidden": "true" })
+        ] })
+      ]
+    }
+  );
 }
 const OFFSET_Y = 30;
 const ACTIONS_W = 160;
+const SIZE_TEXT_W = 84;
+const ROOM_FOR_SIZE_TEXT = 340;
+const POPOVER_W = 296;
+const POPOVER_GAP = 12;
 function withoutNumber(name) {
   return name.replace(/^\s*\d+\s*[.)·:-]\s*/, "").trim() || name;
 }
@@ -3873,6 +3942,8 @@ function PageActions({
   const [armedDelete, setArmedDelete] = useState(false);
   const [sizeOpen, setSizeOpen] = useState(false);
   const sizeRef = useRef(null);
+  const popoverRef = useRef(null);
+  const [popoverAt, setPopoverAt] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const renameDone = useRef(false);
   const confirmRef = useRef(null);
@@ -3910,8 +3981,9 @@ function PageActions({
   useEffect(() => {
     if (!sizeOpen) return;
     const onDown = (e) => {
-      var _a;
-      if (!((_a = sizeRef.current) == null ? void 0 : _a.contains(e.target))) setSizeOpen(false);
+      var _a, _b;
+      const target = e.target;
+      if (!((_a = sizeRef.current) == null ? void 0 : _a.contains(target)) && !((_b = popoverRef.current) == null ? void 0 : _b.contains(target))) setSizeOpen(false);
     };
     const onKey = (e) => {
       if (e.key === "Escape") setSizeOpen(false);
@@ -3930,10 +4002,25 @@ function PageActions({
     renameDone.current = true;
     setRenaming(null);
   }, [renamingHidden]);
-  if (placed.length === 0) return null;
-  const pageCount = placed.length;
   const visible = placed.filter((p) => !hidden(p));
   const active = visible.find((p) => p.page.id === activePageId) ?? null;
+  const right = active ? active.left + active.width : 0;
+  const under2 = active ? active.top + OFFSET_Y + 4 : 0;
+  useLayoutEffect(() => {
+    const box = popoverRef.current;
+    const area = box == null ? void 0 : box.offsetParent;
+    if (!sizeOpen || narrow || !box) return;
+    const maxLeft = area ? area.clientWidth - POPOVER_W - POPOVER_GAP : Infinity;
+    const maxTop = area ? area.clientHeight - box.offsetHeight - POPOVER_GAP : Infinity;
+    const next = {
+      left: Math.max(POPOVER_GAP, Math.min(right - POPOVER_W, maxLeft)),
+      top: Math.max(POPOVER_GAP, Math.min(under2, maxTop))
+    };
+    setPopoverAt((prev) => prev && prev.left === next.left && prev.top === next.top ? prev : next);
+  }, [sizeOpen, narrow, right, under2]);
+  if (placed.length === 0) return null;
+  const pageCount = placed.length;
+  const sizeText = Boolean(active && active.width >= ROOM_FOR_SIZE_TEXT);
   const select = (id) => {
     onActiveChange == null ? void 0 : onActiveChange(id);
     goToPage(api, id);
@@ -3949,7 +4036,7 @@ function PageActions({
     renameDone.current = true;
     setRenaming(null);
   };
-  const iconButton = (label, onClick, icon, danger = false) => /* @__PURE__ */ jsx(
+  const iconButton = (label, onClick, icon2, danger = false) => /* @__PURE__ */ jsx(
     "button",
     {
       type: "button",
@@ -3969,7 +4056,7 @@ function PageActions({
         color: danger ? c.danger : c.sub,
         opacity: onClick ? 1 : 0.35
       },
-      children: icon
+      children: icon2
     }
   );
   return /* @__PURE__ */ jsxs(Fragment$1, { children: [
@@ -3977,7 +4064,7 @@ function PageActions({
       const isActive = page.id === activePageId;
       const custom = !isDefaultPageName(page.name);
       const editing = (renaming == null ? void 0 : renaming.id) === page.id;
-      const maxWidth = Math.max(28, width - (isActive ? ACTIONS_W : 0));
+      const maxWidth = Math.max(28, width - (isActive ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
       return /* @__PURE__ */ jsxs(
         "div",
         {
@@ -4102,7 +4189,39 @@ function PageActions({
         children: [
           active.page.index > 0 && iconButton(L.pages.moveLeft, () => movePage(api, active.page.id, -1), /* @__PURE__ */ jsx(ChevronLeftIcon, {})),
           active.page.index < pageCount - 1 && iconButton(L.pages.moveRight, () => movePage(api, active.page.id, 1), /* @__PURE__ */ jsx(ChevronRightIcon, {})),
-          iconButton(L.menu.size, active.page.locked ? null : () => setSizeOpen((open) => !open), /* @__PURE__ */ jsx(ResizeIcon, {})),
+          sizeText ? /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              className: "canvas2-page-size-button",
+              "aria-label": L.menu.size,
+              title: L.menu.size,
+              "aria-expanded": sizeOpen,
+              disabled: active.page.locked,
+              onClick: () => setSizeOpen((open) => !open),
+              style: { background: c.bg, color: c.fg, boxShadow: ISLAND_SHADOW[theme] },
+              children: [
+                Math.round(active.page.width),
+                " × ",
+                Math.round(active.page.height),
+                /* @__PURE__ */ jsx(
+                  "svg",
+                  {
+                    viewBox: "0 0 24 24",
+                    width: "12",
+                    height: "12",
+                    fill: "none",
+                    stroke: "currentColor",
+                    strokeWidth: "2.2",
+                    strokeLinecap: "round",
+                    strokeLinejoin: "round",
+                    "aria-hidden": "true",
+                    children: /* @__PURE__ */ jsx("path", { d: "M6 9l6 6 6-6" })
+                  }
+                )
+              ]
+            }
+          ) : iconButton(L.menu.size, active.page.locked ? null : () => setSizeOpen((open) => !open), /* @__PURE__ */ jsx(ResizeIcon, {})),
           iconButton(L.pages.duplicate, () => {
             const id = duplicatePage(api, active.page.id, L.pages);
             if (id) select(id);
@@ -4143,36 +4262,38 @@ function PageActions({
                 children: L.pages.confirmDelete
               }
             )
-          ) : iconButton(L.pages.delete, () => setArmedDelete(true), /* @__PURE__ */ jsx(TrashIcon, {}), true)),
-          sizeOpen && !active.page.locked && /* @__PURE__ */ jsx(
-            "div",
+          ) : iconButton(L.pages.delete, () => setArmedDelete(true), /* @__PURE__ */ jsx(TrashIcon, {}), true))
+        ]
+      }
+    ),
+    active && sizeOpen && !active.page.locked && /* @__PURE__ */ jsxs(
+      "div",
+      {
+        ref: popoverRef,
+        role: "dialog",
+        "aria-label": L.menu.size,
+        "data-testid": "canvas2-page-size-popover",
+        className: "canvas2-size-popover",
+        "data-sheet": narrow ? "" : void 0,
+        style: {
+          // En móvil, una hoja abajo a todo el ancho: colgada de la página se
+          // salía por la izquierda. La coloca canvas2.css.
+          ...narrow ? null : { width: POPOVER_W, left: (popoverAt == null ? void 0 : popoverAt.left) ?? right - POPOVER_W, top: (popoverAt == null ? void 0 : popoverAt.top) ?? under2 },
+          background: c.bg,
+          boxShadow: POPOVER_SHADOW[theme],
+          color: c.fg,
+          fontFamily: PANEL_FONT
+        },
+        children: [
+          /* @__PURE__ */ jsx("div", { className: "canvas2-size-popover-title", children: L.menu.size }),
+          /* @__PURE__ */ jsx(
+            PageSizePicker,
             {
-              role: "dialog",
-              "aria-label": L.menu.size,
-              "data-testid": "canvas2-page-size-popover",
-              style: {
-                position: "absolute",
-                top: "calc(100% + 6px)",
-                right: 0,
-                width: 280,
-                padding: 12,
-                boxSizing: "border-box",
-                borderRadius: 14,
-                background: c.bg,
-                boxShadow: ISLAND_SHADOW[theme],
-                color: c.fg,
-                fontSize: 12
-              },
-              children: /* @__PURE__ */ jsx(
-                PageSizePicker,
-                {
-                  api,
-                  page: active.page,
-                  theme,
-                  labels: L,
-                  onResized: () => goToPage(api, active.page.id)
-                }
-              )
+              api,
+              page: active.page,
+              theme,
+              labels: L,
+              onResized: () => goToPage(api, active.page.id)
             }
           )
         ]
@@ -4180,25 +4301,406 @@ function PageActions({
     )
   ] });
 }
-const ORDER = ["view", "comment", "edit"];
+function elementsBounds(elements) {
+  let x1 = Infinity;
+  let y1 = Infinity;
+  let x2 = -Infinity;
+  let y2 = -Infinity;
+  for (const e of elements) {
+    const points = e.points;
+    const xs = (points == null ? void 0 : points.length) ? points.map((p) => p[0]) : [0, e.width];
+    const ys = (points == null ? void 0 : points.length) ? points.map((p) => p[1]) : [0, e.height];
+    const [l, r, t, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const cx = e.x + (l + r) / 2;
+    const cy = e.y + (t + b) / 2;
+    const cos = Math.abs(Math.cos(e.angle || 0));
+    const sin = Math.abs(Math.sin(e.angle || 0));
+    const hw = ((r - l) * cos + (b - t) * sin) / 2;
+    const hh = ((r - l) * sin + (b - t) * cos) / 2;
+    x1 = Math.min(x1, cx - hw);
+    x2 = Math.max(x2, cx + hw);
+    y1 = Math.min(y1, cy - hh);
+    y2 = Math.max(y2, cy + hh);
+  }
+  return [x1, y1, x2, y2];
+}
+function frameIn(elements, pageId) {
+  return elements.find((e) => e.id === pageId && e.type === "frame");
+}
+function setSlideMetaInArray(elements, pageId, key, value) {
+  const index = elements.findIndex((e) => e.id === pageId && e.type === "frame");
+  if (index < 0) return elements;
+  const frame = elements[index];
+  const current = { ...frame.customData ?? {} };
+  if (current[key] === value || value === void 0 && !(key in current)) return elements;
+  if (value === void 0) delete current[key];
+  else current[key] = value;
+  const next = elements.slice();
+  next[index] = patchElement(frame, { customData: current });
+  return next;
+}
+function commitMeta(api, pageId, key, value, capture) {
+  const elements = api.getSceneElements();
+  const next = setSlideMetaInArray(elements, pageId, key, value);
+  if (next === elements) return false;
+  commitElements(api, next, capture);
+  return true;
+}
+function getPageNotes(api, pageId) {
+  return notesOf(frameIn(api.getSceneElements(), pageId));
+}
+function setPageNotes(api, pageId, text, capture = "undoable") {
+  const value = text.replace(/\s+$/, "");
+  return commitMeta(api, pageId, SLIDE_NOTES_KEY, value || void 0, capture);
+}
+function isPageSkipped(api, pageId) {
+  return isSkippedFrame(frameIn(api.getSceneElements(), pageId));
+}
+function setPageSkipped(api, pageId, skipped) {
+  return commitMeta(api, pageId, SLIDE_SKIP_KEY, skipped || void 0, "undoable");
+}
+function getPageTransition(api, pageId) {
+  return transitionOf(frameIn(api.getSceneElements(), pageId));
+}
+function setPageTransition(api, pageId, transition) {
+  const value = transition === "none" ? void 0 : transition;
+  const elements = api.getSceneElements();
+  const ids = pageId ? [pageId] : elements.filter((e) => e.type === "frame").map((e) => e.id);
+  let next = elements;
+  for (const id of ids) next = setSlideMetaInArray(next, id, SLIDE_TRANSITION_KEY, value);
+  if (next === elements) return false;
+  commitElements(api, next, "undoable");
+  return true;
+}
+const CONTROL_KEYS = /* @__PURE__ */ new Set([
+  "Enter",
+  " ",
+  "Spacebar",
+  "Escape",
+  "Tab",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Delete",
+  "Backspace",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown"
+]);
+const MODIFIERS = /* @__PURE__ */ new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+function isTypingTarget(target) {
+  if (!(target instanceof Element)) return false;
+  const tag = target.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    const type = target.type;
+    return !["button", "checkbox", "radio", "range", "color", "submit", "reset", "file", "image"].includes(type);
+  }
+  return target.isContentEditable === true;
+}
+function shouldForwardKey(event, canvas, scope) {
+  if (!canvas || event.defaultPrevented || event.isComposing) return false;
+  if (MODIFIERS.has(event.key)) return false;
+  if (event.key === "PageUp" || event.key === "PageDown") return false;
+  const target = event.target;
+  const doc = canvas.ownerDocument;
+  const nowhere = target === doc.body || target === doc.documentElement || target === doc || target === doc.defaultView;
+  if (!nowhere) {
+    if (!(target instanceof Node)) return false;
+    if (canvas.contains(target)) return false;
+    if (!scope || !scope.contains(target)) return false;
+  }
+  if (isTypingTarget(target)) return false;
+  if (event.key === "Tab") return false;
+  if (!nowhere && CONTROL_KEYS.has(event.key) && !event.ctrlKey && !event.metaKey) return false;
+  return true;
+}
+function isRetiredShortcut(event) {
+  if (isTypingTarget(event.target)) return false;
+  const command = event.ctrlKey || event.metaKey;
+  if (command) return !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f";
+  return event.key === "?";
+}
+function forwardKey(event, canvas) {
+  var _a;
+  const doc = canvas.ownerDocument;
+  const View = ((_a = doc.defaultView) == null ? void 0 : _a.KeyboardEvent) ?? KeyboardEvent;
+  const copy = new View("keydown", {
+    key: event.key,
+    code: event.code,
+    location: event.location,
+    repeat: event.repeat,
+    ctrlKey: event.ctrlKey,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+    bubbles: true,
+    cancelable: true
+  });
+  canvas.focus({ preventScroll: true });
+  const body = doc.body;
+  const stop = (e) => {
+    if (e === copy) e.stopImmediatePropagation();
+  };
+  body == null ? void 0 : body.addEventListener("keydown", stop);
+  try {
+    canvas.dispatchEvent(copy);
+  } finally {
+    body == null ? void 0 : body.removeEventListener("keydown", stop);
+  }
+  if (copy.defaultPrevented) event.preventDefault();
+}
+function installKeyRouting(win, getCanvas, getScope) {
+  const onKey = (event) => {
+    const canvas = getCanvas();
+    if (!canvas || !shouldForwardKey(event, canvas, getScope())) return;
+    forwardKey(event, canvas);
+  };
+  win.addEventListener("keydown", onKey);
+  return () => win.removeEventListener("keydown", onKey);
+}
+function newSlide(api, afterId, size, names, activate) {
+  const id = addPage(api, size, { ...afterId ? { afterPageId: afterId } : {}, names });
+  activate(id);
+}
+function duplicateSlide(api, id, names, activate) {
+  const copy = duplicatePage(api, id, names);
+  if (copy) activate(copy);
+}
+function deleteSlide(api, id, activate) {
+  const before = listPages(api);
+  if (before.length < 2) return;
+  const index = before.findIndex((p) => p.id === id);
+  if (!deletePage(api, id)) return;
+  const after = listPages(api);
+  const next = after[Math.min(Math.max(0, index), after.length - 1)];
+  if (next) activate(next.id);
+}
+function moveSlide(api, id, where) {
+  if (where === "up" || where === "down") {
+    movePage(api, id, where === "up" ? -1 : 1);
+    return;
+  }
+  const count = listPages(api).length;
+  movePageTo(api, id, where === "start" ? 0 : count - 1);
+}
+function toggleSkip(api, id) {
+  setPageSkipped(api, id, !isPageSkipped(api, id));
+}
+function resizeAllSlides(api, size) {
+  const ids = listPages(api).filter((page) => page.width !== size.width || page.height !== size.height).map((page) => page.id);
+  if (ids.length) resizePages(api, ids, size);
+}
+function selectAllInSlide(api, pageId) {
+  if (!pageId) return;
+  const ids = api.getSceneElements().filter((e) => e.frameId === pageId && !e.locked && !isPageBackground(e)).map((e) => [e.id, true]);
+  api.updateScene({
+    appState: { selectedElementIds: Object.fromEntries(ids), selectedGroupIds: {} },
+    captureUpdate: CaptureUpdateAction.NEVER
+  });
+}
+function selectionWithoutFrames(selected, elements) {
+  const ids = Object.keys(selected).filter((id) => selected[id]);
+  if (!ids.length) return null;
+  const frames2 = new Set(elements.filter((e) => e.type === "frame").map((e) => e.id));
+  if (!ids.some((id) => frames2.has(id))) return null;
+  const next = {};
+  for (const id of ids) if (!frames2.has(id)) next[id] = true;
+  return next;
+}
+function canDeleteSlide(pages) {
+  return pages.length > 1;
+}
+function sendCanvasKey(root, key, mods = {}, code) {
+  var _a;
+  const canvas = root == null ? void 0 : root.querySelector(".excalidraw");
+  if (!canvas) return;
+  const isMac2 = IS_MAC;
+  const View = ((_a = canvas.ownerDocument.defaultView) == null ? void 0 : _a.KeyboardEvent) ?? KeyboardEvent;
+  const event = new View("keydown", {
+    key,
+    code: code ?? (key.length === 1 && /[a-z]/i.test(key) ? `Key${key.toUpperCase()}` : key),
+    ctrlKey: Boolean(mods.ctrl) && !isMac2,
+    metaKey: Boolean(mods.ctrl) && isMac2,
+    shiftKey: Boolean(mods.shift),
+    altKey: Boolean(mods.alt),
+    bubbles: true,
+    cancelable: true
+  });
+  forwardKey(event, canvas);
+}
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+const CANVAS_KEYS = {
+  undo: ["z", { ctrl: true }],
+  redo: ["z", { ctrl: true, shift: true }],
+  duplicate: ["d", { ctrl: true }],
+  delete: ["Delete", {}],
+  group: ["g", { ctrl: true }],
+  ungroup: ["g", { ctrl: true, shift: true }],
+  bringToFront: ["]", IS_MAC ? { ctrl: true, alt: true } : { ctrl: true, shift: true }],
+  bringForward: ["]", { ctrl: true }],
+  sendBackward: ["[", { ctrl: true }],
+  sendToBack: ["[", IS_MAC ? { ctrl: true, alt: true } : { ctrl: true, shift: true }],
+  zoomIn: ["=", { ctrl: true }],
+  zoomOut: ["-", { ctrl: true }]
+};
+const KEY_CODES = { "]": "BracketRight", "[": "BracketLeft", "=": "Equal", "-": "Minus" };
+function runCanvasKey(root, name) {
+  const [key, mods] = CANVAS_KEYS[name];
+  sendCanvasKey(root, key, mods, KEY_CODES[key]);
+}
+function shortcutLabel(name, words) {
+  const ctrl = IS_MAC ? "⌘" : "Ctrl+";
+  const shift = IS_MAC ? "⇧" : `${words.shift}+`;
+  const alt = IS_MAC ? "⌥" : "Alt+";
+  if (name === "newSlide") return `${ctrl}M`;
+  if (name === "selectAll") return `${ctrl}A`;
+  if (name === "present") return `${ctrl}${IS_MAC ? "↩" : words.enter}`;
+  if (name === "moveUp") return `${ctrl}${shift}↑`;
+  if (name === "moveDown") return `${ctrl}${shift}↓`;
+  const [key, mods] = CANVAS_KEYS[name];
+  const shown = key === "Delete" ? words.del : key.length === 1 ? key.toUpperCase() : key;
+  return `${mods.ctrl ? ctrl : ""}${mods.alt ? alt : ""}${mods.shift ? shift : ""}${shown}`;
+}
+const stroke = (d) => /* @__PURE__ */ jsx(
+  "svg",
+  {
+    viewBox: "0 0 24 24",
+    width: "16",
+    height: "16",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.7",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": "true",
+    children: /* @__PURE__ */ jsx("path", { d })
+  }
+);
+const HEIGHT = 40;
+function measure(api) {
+  var _a, _b;
+  const state = api.getAppState();
+  if (state.viewModeEnabled || state.cursorButton === "down" || state.editingTextElement || ((_a = state.activeTool) == null ? void 0 : _a.type) !== "selection" || state.openDialog || state.contextMenu) return null;
+  const ids = state.selectedElementIds;
+  const chosen = api.getSceneElements().filter((e) => ids[e.id]);
+  if (!chosen.length || chosen.some((e) => e.type === "frame")) return null;
+  const z = ((_b = state.zoom) == null ? void 0 : _b.value) ?? 1;
+  const [x1, y1, x2, y2] = elementsBounds(chosen);
+  const inset = getPageInsets(api);
+  const top = (y1 + state.scrollY) * z;
+  const bottom = (y2 + state.scrollY) * z;
+  const center = ((x1 + x2) / 2 + state.scrollX) * z;
+  if (bottom < 0 || top > state.height || center < 0 || center > state.width) return null;
+  const groups = chosen[0].groupIds ?? [];
+  return {
+    left: Math.round(center),
+    top: Math.round(top),
+    bottom: Math.round(bottom),
+    many: chosen.length > 1,
+    grouped: groups.length > 0 && chosen.every((e) => (e.groupIds ?? []).includes(groups[groups.length - 1])),
+    low: state.height - ((inset == null ? void 0 : inset.bottom) ?? 16),
+    ceil: (inset == null ? void 0 : inset.top) ?? 60,
+    min: (inset == null ? void 0 : inset.left) ?? 8,
+    max: state.width - ((inset == null ? void 0 : inset.right) ?? 8)
+  };
+}
+function ObjectActions({ api, root, labels }) {
+  const L = labels.slides;
+  const [box, setBox] = useState(null);
+  const ref = useRef(null);
+  const [width, setWidth] = useState(240);
+  useEffect(() => {
+    const read = () => {
+      const next = measure(api);
+      setBox((prev) => JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
+    };
+    read();
+    return api.onChange(read);
+  }, [api]);
+  useLayoutEffect(() => {
+    if (ref.current) setWidth(ref.current.offsetWidth);
+  }, [box == null ? void 0 : box.many, box == null ? void 0 : box.grouped]);
+  if (!box) return null;
+  const below = box.bottom + 14;
+  const above = box.top - 34 - HEIGHT;
+  const top = below + HEIGHT <= box.low ? below : above >= box.ceil ? above : Math.max(box.ceil, box.low - HEIGHT);
+  const left = Math.max(box.min, Math.min(box.left - width / 2, box.max - width));
+  const button = (key, label, icon2, danger = false) => /* @__PURE__ */ jsx(
+    "button",
+    {
+      type: "button",
+      "aria-label": label,
+      title: label,
+      "data-danger": danger ? "" : void 0,
+      onClick: () => runCanvasKey(root.current, key),
+      children: icon2
+    }
+  );
+  return /* @__PURE__ */ jsxs("div", { ref, className: "canvas2-object-actions", role: "toolbar", "aria-label": L.arrange, style: { left, top }, children: [
+    button("sendToBack", L.sendToBack, stroke("M12 4v11M7 10l5 5 5-5M5 20h14")),
+    button("sendBackward", L.sendBackward, stroke("M12 5v14M6 13l6 6 6-6")),
+    button("bringForward", L.bringForward, stroke("M12 19V5M6 11l6-6 6 6")),
+    button("bringToFront", L.bringToFront, stroke("M12 20V9M7 14l5-5 5 5M5 4h14")),
+    /* @__PURE__ */ jsx("i", { "aria-hidden": "true" }),
+    box.many && !box.grouped && button("group", L.group, /* @__PURE__ */ jsx(GroupIcon, {})),
+    box.grouped && button("ungroup", L.ungroup, /* @__PURE__ */ jsx(GroupIcon, {})),
+    button("duplicate", L.duplicate, /* @__PURE__ */ jsx(DuplicateIcon, {})),
+    button("delete", L.delete, /* @__PURE__ */ jsx(TrashIcon, {}), true)
+  ] });
+}
+function useActiveTool(api) {
+  const [tool, setTool] = useState(() => {
+    var _a;
+    return ((_a = api.getAppState().activeTool) == null ? void 0 : _a.type) ?? "selection";
+  });
+  useEffect(() => api.onChange(() => {
+    var _a;
+    return setTool(((_a = api.getAppState().activeTool) == null ? void 0 : _a.type) ?? "selection");
+  }), [api]);
+  return tool;
+}
+function HandButton({ api, labels }) {
+  const on = useActiveTool(api) === "hand";
+  const label = labels.workspace.hand;
+  return /* @__PURE__ */ jsx(
+    "button",
+    {
+      type: "button",
+      className: "canvas2-hand-button",
+      "aria-label": label,
+      title: label,
+      "aria-pressed": on,
+      onClick: () => api.setActiveTool({ type: on ? "selection" : "hand" }),
+      children: /* @__PURE__ */ jsx("svg", { viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: /* @__PURE__ */ jsx("path", { d: "M8 12.5V6.2a1.5 1.5 0 013 0V11M11 11V4.8a1.5 1.5 0 013 0V11M14 11V6.2a1.5 1.5 0 013 0v7.3M17 9.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1.6a6 6 0 01-4.9-2.6L4.6 14a1.5 1.5 0 012.4-1.8l1 1.3" }) })
+    }
+  );
+}
+function DrawingDone({ api, labels }) {
+  const tool = useActiveTool(api);
+  if (tool === "selection" || tool === "hand") return null;
+  return /* @__PURE__ */ jsx("button", { type: "button", className: "canvas2-drawing-done", onClick: () => api.setActiveTool({ type: "selection" }), children: labels.workspace.done });
+}
+const ORDER$1 = ["view", "comment", "edit"];
 const ICONS = {
   view: "M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z",
   comment: "M216,48H40A16,16,0,0,0,24,64V224a15.84,15.84,0,0,0,9.25,14.5A16.05,16.05,0,0,0,40,240a15.89,15.89,0,0,0,10.25-3.78l.09-.07L83,208H216a16,16,0,0,0,16-16V64A16,16,0,0,0,216,48ZM40,224h0ZM216,192H80a8,8,0,0,0-5.23,1.95L40,224V64H216Z",
   edit: "M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z"
 };
 function ModeSwitch({ mode, onChange, modes, theme = "light", narrow = false, labels }) {
-  const available = ORDER.filter((m) => modes.includes(m));
+  const available = ORDER$1.filter((m) => modes.includes(m));
   if (available.length < 2) return null;
   return /* @__PURE__ */ jsx(
     "div",
     {
       className: "canvas2-mode-tools",
       role: "toolbar",
-      "aria-orientation": "vertical",
       "aria-label": labels.group,
       "data-theme": theme,
       "data-narrow": narrow ? "" : void 0,
-      children: available.map((m) => /* @__PURE__ */ jsx(
+      children: available.map((m) => /* @__PURE__ */ jsxs(
         "button",
         {
           type: "button",
@@ -4208,7 +4710,10 @@ function ModeSwitch({ mode, onChange, modes, theme = "light", narrow = false, la
           onClick: () => {
             if (m !== mode) onChange(m);
           },
-          children: /* @__PURE__ */ jsx("svg", { viewBox: "0 0 256 256", fill: "currentColor", "aria-hidden": "true", children: /* @__PURE__ */ jsx("path", { d: ICONS[m] }) })
+          children: [
+            /* @__PURE__ */ jsx("svg", { viewBox: "0 0 256 256", fill: "currentColor", "aria-hidden": "true", children: /* @__PURE__ */ jsx("path", { d: ICONS[m] }) }),
+            mode === m ? /* @__PURE__ */ jsx("span", { "aria-hidden": "true", children: labels[m] }) : null
+          ]
         },
         m
       ))
@@ -4532,6 +5037,8 @@ function DesignPanel({
   theme = "light",
   viewMode = false,
   brandKit,
+  brand = true,
+  compact = false,
   labels: labelsProp
 }) {
   const L = mergeLabels(labelsProp);
@@ -4564,7 +5071,7 @@ function DesignPanel({
       style: {
         width: "100%",
         overflowY: "auto",
-        padding: "8px 10px 12px",
+        padding: brand ? "8px 10px 12px" : 0,
         display: "flex",
         flexDirection: "column",
         gap: 12,
@@ -4572,7 +5079,7 @@ function DesignPanel({
         color: c.fg
       },
       children: [
-        /* @__PURE__ */ jsx(
+        brand && /* @__PURE__ */ jsx(
           BrandGallery,
           {
             api,
@@ -4585,7 +5092,7 @@ function DesignPanel({
           }
         ),
         !viewMode && activePage && /* @__PURE__ */ jsxs("div", { style: { display: "flex", flexDirection: "column", gap: 7 }, children: [
-          /* @__PURE__ */ jsx("div", { style: rotulo, children: L.dock.page }),
+          !compact && /* @__PURE__ */ jsx("div", { style: rotulo, children: brand ? L.dock.page : L.menu.size }),
           /* @__PURE__ */ jsx(
             PageSizePicker,
             {
@@ -4593,6 +5100,7 @@ function DesignPanel({
               page: activePage,
               theme,
               labels: L,
+              compact,
               onResized: () => goToPage(api, activePage.id)
             }
           ),
@@ -4730,7 +5238,7 @@ function insertTextPreset(api, preset, opts) {
   );
   return id;
 }
-function InsertPanel({ api, pageId, text = false, labels, families }) {
+function InsertPanel({ api, pageId, text = false, tools = false, labels, families }) {
   const [query, setQuery] = useState("");
   const L = mergeLabels(labels);
   const shapes = [
@@ -4775,7 +5283,20 @@ function InsertPanel({ api, pageId, text = false, labels, families }) {
     },
     preset.key
   )) });
-  const visible = shapes.filter((shape) => shape.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  const matches = (label) => label.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+  const visible = shapes.filter((shape) => matches(shape.label));
+  const drawing = !tools ? [] : [
+    { title: L.workspace.lines, items: [
+      { type: "line", label: L.workspace.line, icon: LineIcon },
+      { type: "arrow", label: L.workspace.arrow, icon: ArrowIcon },
+      { type: "freedraw", label: L.workspace.draw, icon: DrawIcon }
+    ] },
+    { title: L.workspace.more, items: [
+      { type: "image", label: L.workspace.image, icon: ImageIcon },
+      { type: "eraser", label: L.workspace.eraser, icon: EraserIcon },
+      { type: "frame", label: L.workspace.frameTool, icon: FrameIcon }
+    ] }
+  ].map((group) => ({ ...group, items: group.items.filter((item) => matches(item.label)) }));
   return /* @__PURE__ */ jsxs(Fragment$1, { children: [
     /* @__PURE__ */ jsx(
       "input",
@@ -4788,17 +5309,33 @@ function InsertPanel({ api, pageId, text = false, labels, families }) {
         onChange: (event) => setQuery(event.target.value)
       }
     ),
+    tools && visible.length > 0 && /* @__PURE__ */ jsx("h4", { className: "canvas2-resource-title", children: L.workspace.shapes }),
     /* @__PURE__ */ jsx("div", { className: "canvas2-element-grid", children: visible.map((shape) => /* @__PURE__ */ jsxs("button", { type: "button", onClick: () => addShape(shape.type), children: [
       /* @__PURE__ */ jsx("span", { className: "canvas2-shape-preview", "data-shape": shape.type }),
       /* @__PURE__ */ jsx("span", { children: shape.label })
     ] }, shape.type)) }),
-    !visible.length && /* @__PURE__ */ jsx("p", { className: "canvas2-resource-empty", children: L.workspace.noResults }),
-    /* @__PURE__ */ jsxs("div", { className: "canvas2-drawing-tools", children: [
+    !visible.length && !drawing.some((group) => group.items.length) && /* @__PURE__ */ jsx("p", { className: "canvas2-resource-empty", children: L.workspace.noResults }),
+    tools ? drawing.filter((group) => group.items.length).map((group) => /* @__PURE__ */ jsxs("div", { children: [
+      /* @__PURE__ */ jsx("h4", { className: "canvas2-resource-title", children: group.title }),
+      /* @__PURE__ */ jsx("div", { className: "canvas2-element-grid", children: group.items.map((item) => /* @__PURE__ */ jsxs("button", { type: "button", onClick: () => api.setActiveTool({ type: item.type }), children: [
+        /* @__PURE__ */ jsx(item.icon, {}),
+        /* @__PURE__ */ jsx("span", { children: item.label })
+      ] }, item.type)) })
+    ] }, group.title)) : /* @__PURE__ */ jsxs("div", { className: "canvas2-drawing-tools", children: [
       /* @__PURE__ */ jsx("button", { type: "button", onClick: () => api.setActiveTool({ type: "arrow" }), children: L.workspace.arrow }),
       /* @__PURE__ */ jsx("button", { type: "button", onClick: () => api.setActiveTool({ type: "freedraw" }), children: L.workspace.draw })
     ] })
   ] });
 }
+const ALIASES = {
+  assist: "agent",
+  assistant: "agent",
+  ai: "agent",
+  ia: "agent",
+  chat: "agent",
+  comment: "comments",
+  review: "comments"
+};
 function WorkspaceIcon({ name }) {
   const paths = {
     elements: "M3 3h7v7H3z M17 3l4 7h-8z M6.5 14a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7 M14 14h7v7h-7z",
@@ -4808,8 +5345,10 @@ function WorkspaceIcon({ name }) {
     layers: "M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4",
     library: "M3 6h7l2 2h9v12H3z M3 6V4h7l2 2",
     components: "M3 3h8v11H3z M15 3h6v6h-6z M3 18h8v3H3z M15 13h6v8h-6z",
+    comments: "M4 5h16v11H10l-4 4v-4H4z M8 9.5h8 M8 12.5h5",
     agent: "M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"
   };
+  const id = ALIASES[name] ?? name;
   return /* @__PURE__ */ jsx(
     "svg",
     {
@@ -4822,7 +5361,7 @@ function WorkspaceIcon({ name }) {
       strokeLinecap: "round",
       strokeLinejoin: "round",
       "aria-hidden": "true",
-      children: /* @__PURE__ */ jsx("path", { d: paths[name] ?? paths.components })
+      children: /* @__PURE__ */ jsx("path", { d: paths[id] ?? paths.components })
     }
   );
 }
@@ -4987,6 +5526,11 @@ function sceneSignature(api, pageId) {
   const frameName = frame && frame.type === "frame" ? frame.name ?? "" : "";
   return members.map((e) => `${e.id}:${e.version}:${e.locked ? 1 : 0}:${e.opacity}`).join("|") + "#" + selKeys + "#" + frameName;
 }
+const kindOf = (node) => {
+  const type = isValidElement(node) ? node.type : null;
+  if (type === EyeIcon || type === EyeOffIcon) return "eye";
+  return type === LockIcon || type === UnlockIcon ? "lock" : void 0;
+};
 function LayersPanel({
   api,
   activePageId,
@@ -5132,6 +5676,7 @@ function LayersPanel({
         ["--layer-danger"]: c.danger
       },
       "data-danger": danger ? "" : void 0,
+      "data-kind": kindOf(node),
       className: "canvas2-layer-btn",
       children: node
     }
@@ -5139,6 +5684,7 @@ function LayersPanel({
   return /* @__PURE__ */ jsxs(
     "div",
     {
+      className: "canvas2-layers",
       style: {
         // Empotrado dentro de una pestaña de la barra lateral, el panel no debe
         // flotar ni traer marco propio: la barra ya pone el suyo, y un panel
@@ -5260,7 +5806,7 @@ function LayersPanel({
                         children: open ? /* @__PURE__ */ jsx(ChevronDownIcon, {}) : /* @__PURE__ */ jsx(ChevronRightIcon, {})
                       }
                     ),
-                    /* @__PURE__ */ jsx("span", { style: { width: 32, height: 32, flexShrink: 0, display: "inline-grid", placeItems: "center", borderRadius: 6, background: c.hover, color: c.sub }, children: /* @__PURE__ */ jsx(GroupIcon, {}) }),
+                    /* @__PURE__ */ jsx("span", { className: "canvas2-layer-thumb", style: { width: 32, height: 32, flexShrink: 0, display: "inline-grid", placeItems: "center", borderRadius: 6, background: c.hover, color: c.sub }, children: /* @__PURE__ */ jsx(GroupIcon, {}) }),
                     /* @__PURE__ */ jsx(
                       "span",
                       {
@@ -5319,7 +5865,7 @@ function LayersPanel({
                   opacity: hidden ? 0.45 : 1
                 },
                 children: [
-                  /* @__PURE__ */ jsx("span", { style: { width: 32, height: 32, flexShrink: 0, display: "inline-grid", placeItems: "center", borderRadius: 0, overflow: "hidden", background: c.hover, color: c.sub }, children: thumb(el) ? /* @__PURE__ */ jsx(
+                  /* @__PURE__ */ jsx("span", { className: "canvas2-layer-thumb", style: { width: 32, height: 32, flexShrink: 0, display: "inline-grid", placeItems: "center", borderRadius: 0, overflow: "hidden", background: c.hover, color: c.sub }, children: thumb(el) ? /* @__PURE__ */ jsx(
                     "img",
                     {
                       src: thumb(el),
@@ -5374,6 +5920,7 @@ function LayersPanel({
               setRenamingPage(frame.name ?? "");
             },
             title: viewMode ? void 0 : L.layers.renameHint,
+            className: "canvas2-layer-page",
             style: {
               display: "flex",
               alignItems: "center",
@@ -5425,140 +5972,247 @@ function LayersPanel({
     }
   );
 }
-function DesignWorkspace({ panels }) {
-  const [selected, setSelected] = useState();
-  const [collapsed, setCollapsed] = useState(false);
-  const id = useId();
-  const active = panels.find((p) => p.id === selected) ?? panels[0];
-  return /* @__PURE__ */ jsxs(Fragment$1, { children: [
-    /* @__PURE__ */ jsx("div", { className: "canvas2-workspace-tabs", role: "toolbar", "aria-orientation": "vertical", children: panels.map((panel) => /* @__PURE__ */ jsxs(
-      "button",
-      {
-        type: "button",
-        "aria-pressed": !collapsed && panel.id === (active == null ? void 0 : active.id),
-        "aria-controls": id,
-        onClick: () => {
-          setCollapsed(panel.id === (active == null ? void 0 : active.id) && !collapsed);
-          setSelected(panel.id);
-        },
-        children: [
-          panel.icon,
-          /* @__PURE__ */ jsx("span", { children: panel.title })
-        ]
-      },
-      panel.id
-    )) }),
-    !collapsed && /* @__PURE__ */ jsxs("section", { id, className: "canvas2-resource-panel", role: "region", "aria-label": active == null ? void 0 : active.title, children: [
-      /* @__PURE__ */ jsx("header", { className: "canvas2-resource-heading", children: active == null ? void 0 : active.title }),
-      /* @__PURE__ */ jsx("div", { className: "canvas2-workspace-panel", children: active == null ? void 0 : active.content })
-    ] })
-  ] });
+function CloseButton({ label, onClick }) {
+  return /* @__PURE__ */ jsx("button", { type: "button", className: "canvas2-resource-close", "aria-label": label, title: label, onClick, children: /* @__PURE__ */ jsx("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", "aria-hidden": "true", children: /* @__PURE__ */ jsx("path", { d: "M6 6l12 12M18 6L6 18" }) }) });
 }
-function AdvancedWorkspace({ panels }) {
-  const [selected, setSelected] = useState("design");
-  const resources = panels.filter((panel) => panel.id !== "layers");
-  const active = resources.find((panel) => panel.id === selected) ?? resources[0];
-  const layers = panels.find((panel) => panel.id === "layers");
-  return /* @__PURE__ */ jsxs("div", { className: "canvas2-advanced-panels", children: [
-    active && /* @__PURE__ */ jsxs("section", { className: "canvas2-advanced-properties", children: [
-      /* @__PURE__ */ jsx("div", { className: "canvas2-workspace-tabs", children: resources.map((panel) => /* @__PURE__ */ jsx(
-        "button",
-        {
-          type: "button",
-          "aria-pressed": active.id === panel.id,
-          onClick: () => setSelected(panel.id),
-          children: panel.title
-        },
-        panel.id
-      )) }),
-      /* @__PURE__ */ jsx("div", { className: "canvas2-workspace-panel", role: "region", "aria-label": active.title, children: active.content })
+function PanelFrame({ id, panel, heading, closeLabel, onClose }) {
+  return /* @__PURE__ */ jsxs("section", { id, className: "canvas2-resource-panel", role: "region", "aria-label": panel.title, children: [
+    /* @__PURE__ */ jsxs("header", { className: "canvas2-resource-heading", children: [
+      heading ?? /* @__PURE__ */ jsx("span", { children: panel.title }),
+      /* @__PURE__ */ jsx(CloseButton, { label: closeLabel, onClick: onClose })
     ] }),
-    layers && /* @__PURE__ */ jsxs("section", { className: "canvas2-advanced-layers", "aria-label": layers.title, children: [
-      /* @__PURE__ */ jsxs("div", { className: "canvas2-advanced-panel-heading", children: [
-        layers.icon,
-        layers.title
-      ] }),
-      /* @__PURE__ */ jsx("div", { className: "canvas2-workspace-panel", children: layers.content })
-    ] })
+    /* @__PURE__ */ jsx("div", { className: "canvas2-workspace-panel", "data-bleed": panel.bleed ? "" : void 0, children: panel.content })
   ] });
 }
-function ExcalidrawWorkspace({ panels, narrow = false, actions = [], openPanel, onOpenPanelChange, closeLabel = "Cerrar", openLabel = "Abrir el panel" }) {
-  const active = panels.find((panel) => panel.id === openPanel);
+const ORDER = ["design", "elements", "text", "brand", "components", "library", "layers"];
+function DesignWorkspace({ panels, actions = [], openPanel, onOpenPanelChange, closeLabel = "Cerrar", label }) {
   const id = useId();
-  const strip = panels.filter((panel) => narrow || !panel.inToolbar);
-  const lastRef = useRef(null);
-  if (active && strip.some((panel) => panel.id === active.id)) lastRef.current = active.id;
-  const reopen = strip.find((panel) => panel.id === lastRef.current) ?? strip[0];
-  const tabbed = Boolean(active && strip.some((panel) => panel.id === active.id) && strip.length > 1);
+  const active = panels.find((panel) => panel.id === openPanel);
+  const main = ORDER.map((key) => panels.find((panel) => panel.id === key)).filter((p) => Boolean(p));
+  const rest = panels.filter((panel) => !ORDER.includes(panel.id));
+  const button = (panel) => /* @__PURE__ */ jsxs(
+    "button",
+    {
+      type: "button",
+      "aria-pressed": panel.id === (active == null ? void 0 : active.id),
+      "aria-controls": panel.id === (active == null ? void 0 : active.id) ? id : void 0,
+      onClick: () => onOpenPanelChange(panel.id === (active == null ? void 0 : active.id) ? null : panel.id),
+      children: [
+        panel.icon,
+        /* @__PURE__ */ jsx("span", { children: panel.title })
+      ]
+    },
+    panel.id
+  );
   return /* @__PURE__ */ jsxs(Fragment$1, { children: [
-    narrow ? /* @__PURE__ */ jsxs("div", { className: "canvas2-native-tools", role: "toolbar", "aria-orientation": "vertical", children: [
-      strip.map((panel) => /* @__PURE__ */ jsx(
-        "button",
-        {
-          type: "button",
-          title: panel.title,
-          "aria-label": panel.title,
-          "aria-pressed": (active == null ? void 0 : active.id) === panel.id,
-          "aria-controls": (active == null ? void 0 : active.id) === panel.id ? id : void 0,
-          onClick: () => onOpenPanelChange((active == null ? void 0 : active.id) === panel.id ? null : panel.id),
-          children: panel.icon
-        },
-        panel.id
-      )),
-      actions.map((action) => /* @__PURE__ */ jsx(
-        "button",
-        {
-          type: "button",
-          title: action.label,
-          "aria-label": action.label,
-          "aria-pressed": action.pressed ?? void 0,
-          onClick: action.onSelect,
-          children: action.icon
-        },
-        action.id
-      ))
-    ] }) : !active && reopen ? /* @__PURE__ */ jsx("div", { className: "canvas2-native-tools", "data-arrow": "", children: /* @__PURE__ */ jsx(
-      "button",
-      {
-        type: "button",
-        className: "canvas2-panel-arrow",
-        title: openLabel,
-        "aria-label": openLabel,
-        "aria-expanded": false,
-        onClick: () => onOpenPanelChange(reopen.id),
-        children: /* @__PURE__ */ jsxs("svg", { viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
-          /* @__PURE__ */ jsx("rect", { x: "3.5", y: "4", width: "17", height: "16", rx: "2.5" }),
-          /* @__PURE__ */ jsx("path", { d: "M14.5 4v16" })
-        ] })
-      }
-    ) }) : null,
-    active && /* @__PURE__ */ jsxs("section", { id, className: "canvas2-resource-panel", role: "region", "aria-label": active.title, children: [
-      /* @__PURE__ */ jsxs("header", { className: "canvas2-resource-heading", "data-tabbed": tabbed ? "" : void 0, children: [
-        tabbed ? /* @__PURE__ */ jsx("div", { className: "canvas2-resource-tabs", role: "tablist", "aria-label": active.title, children: strip.map((panel) => /* @__PURE__ */ jsx(
+    /* @__PURE__ */ jsxs("div", { className: "canvas2-workspace-tabs", role: "toolbar", "aria-orientation": "vertical", "aria-label": label, children: [
+      main.map(button),
+      actions.map((action) => /* @__PURE__ */ jsxs("button", { type: "button", "aria-pressed": action.pressed ?? void 0, onClick: action.onSelect, children: [
+        action.icon,
+        /* @__PURE__ */ jsx("span", { children: action.label })
+      ] }, action.id)),
+      main.length > 0 && rest.length > 0 && /* @__PURE__ */ jsx("i", { className: "canvas2-rail-space", "aria-hidden": "true" }),
+      rest.map(button)
+    ] }),
+    active && /* @__PURE__ */ jsx(PanelFrame, { id, panel: active, closeLabel, onClose: () => onOpenPanelChange(null) })
+  ] });
+}
+const GROUPS = [["design", "brand", "text"], ["components", "library", "elements"]];
+function AdvancedWorkspace({ panels, actions = [], openPanel, onOpenPanelChange, collapseLabel = "Plegar", expandLabel = "Desplegar" }) {
+  const [chosen, setChosen] = useState({});
+  const [shut, setShut] = useState({});
+  const known = GROUPS.flat();
+  const groups = [
+    ...GROUPS.map((ids) => ids.map((id) => panels.find((panel) => panel.id === id)).filter((p) => Boolean(p))),
+    [...panels.filter((panel) => panel.id === "layers"), ...panels.filter((panel) => panel.id !== "layers" && !known.includes(panel.id))]
+  ];
+  const wanted = openPanel ? groups.findIndex((group) => group.some((panel) => panel.id === openPanel)) : -1;
+  useEffect(() => {
+    if (wanted < 0 || !openPanel) return;
+    setChosen((prev) => prev[wanted] === openPanel ? prev : { ...prev, [wanted]: openPanel });
+    setShut((prev) => prev[wanted] ? { ...prev, [wanted]: false } : prev);
+  }, [wanted, openPanel]);
+  return /* @__PURE__ */ jsx("div", { className: "canvas2-advanced-panels", children: groups.map((group, index) => {
+    const extra = index === 1 ? actions : [];
+    if (!group.length && !extra.length) return null;
+    const active = group.find((panel) => panel.id === chosen[index]) ?? group[0];
+    const closed = Boolean(shut[index]);
+    return /* @__PURE__ */ jsxs("section", { className: "canvas2-dock-group", "data-grow": index === 2 ? "" : void 0, "data-shut": closed ? "" : void 0, children: [
+      /* @__PURE__ */ jsxs("div", { className: "canvas2-dock-tabs", children: [
+        /* @__PURE__ */ jsxs("div", { children: [
+          group.map((panel) => /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              "aria-pressed": !closed && (active == null ? void 0 : active.id) === panel.id,
+              onClick: () => {
+                setChosen((prev) => ({ ...prev, [index]: panel.id }));
+                setShut((prev) => ({ ...prev, [index]: false }));
+                onOpenPanelChange == null ? void 0 : onOpenPanelChange(panel.id);
+              },
+              children: panel.title
+            },
+            panel.id
+          )),
+          extra.map((action) => /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              "aria-pressed": action.pressed ?? void 0,
+              onClick: action.onSelect,
+              children: action.label
+            },
+            action.id
+          ))
+        ] }),
+        active && /* @__PURE__ */ jsx(
           "button",
           {
             type: "button",
-            role: "tab",
-            "aria-selected": panel.id === active.id,
+            className: "canvas2-dock-fold",
+            "aria-expanded": !closed,
+            "aria-label": `${closed ? expandLabel : collapseLabel}: ${active.title}`,
+            title: closed ? expandLabel : collapseLabel,
+            onClick: () => setShut((prev) => ({ ...prev, [index]: !closed })),
+            children: /* @__PURE__ */ jsx("svg", { viewBox: "0 0 24 24", width: "14", height: "14", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: /* @__PURE__ */ jsx("path", { d: "M6 9l6 6 6-6" }) })
+          }
+        )
+      ] }),
+      active && !closed && /* @__PURE__ */ jsx(
+        "div",
+        {
+          className: "canvas2-workspace-panel",
+          role: "region",
+          "aria-label": active.title,
+          "data-bleed": active.bleed ? "" : void 0,
+          children: active.content
+        }
+      )
+    ] }, index);
+  }) });
+}
+const INSERT = ["components", "library"];
+const DESIGN = ["design", "brand", "layers"];
+function ExcalidrawWorkspace({ panels, actions = [], openPanel, onOpenPanelChange, onWidth, closeLabel = "Cerrar", label, insertLabel = "Insertar", designLabel = "Diseño" }) {
+  const id = useId();
+  const pillRef = useRef(null);
+  const last = useRef({});
+  const pick = (ids) => ids.map((key) => panels.find((panel) => panel.id === key)).filter((p) => Boolean(p));
+  const insert = pick(INSERT);
+  const design = pick(DESIGN);
+  const known = [...INSERT, ...DESIGN];
+  const groups = [
+    ...insert.length ? [{ id: "insert", title: insert.length + actions.length > 1 ? insertLabel : insert[0].title, panels: insert, actions }] : [],
+    ...design.length ? [{ id: "design", title: design.length > 1 ? designLabel : design[0].title, panels: design, actions: [] }] : [],
+    ...panels.filter((panel) => !known.includes(panel.id)).map((panel) => ({ id: panel.id, title: panel.title, panels: [panel], actions: [] }))
+  ];
+  const active = panels.find((panel) => panel.id === openPanel);
+  const group = active && groups.find((g) => g.panels.includes(active));
+  if (active && group) last.current[group.id] = active.id;
+  useLayoutEffect(() => {
+    const el = pillRef.current;
+    if (!el || !onWidth) return;
+    const report = () => onWidth(el.offsetWidth);
+    report();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(report);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onWidth]);
+  const open = (g) => {
+    if (g === group) {
+      onOpenPanelChange(null);
+      return;
+    }
+    onOpenPanelChange((g.panels.find((panel) => panel.id === last.current[g.id]) ?? g.panels[0]).id);
+  };
+  return /* @__PURE__ */ jsxs(Fragment$1, { children: [
+    /* @__PURE__ */ jsxs("div", { ref: pillRef, className: "canvas2-panel-pill", role: "toolbar", "aria-label": label, children: [
+      groups.map((g) => /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": g === group,
+          "aria-controls": g === group ? id : void 0,
+          onClick: () => open(g),
+          children: g.title
+        },
+        g.id
+      )),
+      !insert.length && actions.map((action) => /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": action.pressed ?? void 0,
+          onClick: action.onSelect,
+          children: action.label
+        },
+        action.id
+      ))
+    ] }),
+    active && group && /* @__PURE__ */ jsx(
+      PanelFrame,
+      {
+        id,
+        panel: active,
+        closeLabel,
+        onClose: () => onOpenPanelChange(null),
+        heading: group.panels.length + group.actions.length > 1 ? /* @__PURE__ */ jsxs("div", { className: "canvas2-resource-tabs", children: [
+          group.panels.map((panel) => /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              "aria-pressed": panel.id === active.id,
+              onClick: () => onOpenPanelChange(panel.id),
+              children: panel.title
+            },
+            panel.id
+          )),
+          group.actions.map((action) => /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              "aria-pressed": action.pressed ?? void 0,
+              onClick: action.onSelect,
+              children: action.label
+            },
+            action.id
+          ))
+        ] }) : void 0
+      }
+    )
+  ] });
+}
+function MobilePanels({ panels, actions = [], openPanel, onOpenPanelChange, closeLabel = "Cerrar" }) {
+  const id = useId();
+  const active = panels.find((panel) => panel.id === openPanel);
+  if (!active) return null;
+  return /* @__PURE__ */ jsxs("section", { className: "canvas2-mobile-sheet", role: "region", "aria-label": active.title, children: [
+    /* @__PURE__ */ jsxs("header", { children: [
+      /* @__PURE__ */ jsxs("div", { className: "canvas2-mobile-tabs", children: [
+        panels.map((panel) => /* @__PURE__ */ jsx(
+          "button",
+          {
+            type: "button",
+            "aria-pressed": panel.id === active.id,
+            "aria-controls": id,
+            ref: (el) => {
+              var _a;
+              if (el && panel.id === active.id) (_a = el.scrollIntoView) == null ? void 0 : _a.call(el, { inline: "nearest", block: "nearest" });
+            },
             onClick: () => onOpenPanelChange(panel.id),
             children: panel.title
           },
           panel.id
-        )) }) : /* @__PURE__ */ jsx("span", { children: active.title }),
-        /* @__PURE__ */ jsx(
-          "button",
-          {
-            type: "button",
-            className: "canvas2-resource-close",
-            "aria-label": closeLabel,
-            title: closeLabel,
-            onClick: () => onOpenPanelChange(null),
-            children: /* @__PURE__ */ jsx("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", "aria-hidden": "true", children: /* @__PURE__ */ jsx("path", { d: "M6 6l12 12M18 6L6 18" }) })
-          }
-        )
+        )),
+        actions.map((action) => /* @__PURE__ */ jsx("button", { type: "button", onClick: () => {
+          onOpenPanelChange(null);
+          action.onSelect();
+        }, children: action.label }, action.id))
       ] }),
-      /* @__PURE__ */ jsx("div", { className: "canvas2-workspace-panel", "data-bleed": active.bleed ? "" : void 0, children: active.content })
-    ] })
+      /* @__PURE__ */ jsx(CloseButton, { label: closeLabel, onClick: () => onOpenPanelChange(null) })
+    ] }),
+    /* @__PURE__ */ jsx("div", { id, className: "canvas2-workspace-panel", "data-bleed": active.bleed ? "" : void 0, children: active.content })
   ] });
 }
 function WorkspaceLayout({
@@ -5570,19 +6224,25 @@ function WorkspaceLayout({
   labels,
   narrow = false,
   actions = [],
+  chrome,
   openPanel,
   onOpenPanelChange
 }) {
   const all = mergeLabels(labels);
   const L = all.workspace;
   const c = palette[theme];
+  const [pill, setPill] = useState(0);
+  const open = { openPanel, onOpenPanelChange };
+  const sheet = narrow && panels.some((panel) => panel.id === openPanel);
   return /* @__PURE__ */ jsx(
     "div",
     {
       className: `canvas2-workspace ${className ?? ""}`,
       "data-workspace": workspace,
+      "data-theme": theme,
       "data-panel-collapsed": !panels.length ? "" : void 0,
       "data-narrow": narrow ? "" : void 0,
+      "data-panel-sheet": sheet ? "" : void 0,
       style: {
         "--workspace-bg": c.bg,
         "--workspace-fg": c.fg,
@@ -5592,6 +6252,12 @@ function WorkspaceLayout({
         "--workspace-accent-fg": c.activeFg,
         "--workspace-sub": c.sub,
         "--workspace-shadow": ISLAND_SHADOW[theme],
+        "--workspace-pop-shadow": POPOVER_SHADOW[theme],
+        "--c2-panel": `${(chrome == null ? void 0 : chrome.panel) ?? 320}px`,
+        "--c2-left": `${(chrome == null ? void 0 : chrome.left) ?? 0}px`,
+        "--c2-right": `${(chrome == null ? void 0 : chrome.right) ?? 0}px`,
+        "--c2-pill": `${workspace === "excalidraw" && !narrow && panels.length ? pill : 0}px`,
+        colorScheme: theme,
         fontFamily: PANEL_FONT
       },
       children: /* @__PURE__ */ jsxs("div", { className: "canvas2-workspace-body", children: [
@@ -5600,14 +6266,217 @@ function WorkspaceLayout({
           {
             className: "canvas2-workspace-sidebar",
             "aria-label": L.panels,
-            hidden: workspace === "slides" || !actions.length && !panels.some((panel) => workspace !== "excalidraw" || narrow || !panel.inToolbar || panel.id === openPanel),
-            children: workspace === "slides" ? null : workspace === "excalidraw" ? /* @__PURE__ */ jsx(ExcalidrawWorkspace, { panels, narrow, actions, openPanel, onOpenPanelChange, closeLabel: all.library.close, openLabel: L.openPanel }) : workspace === "design" ? /* @__PURE__ */ jsx(DesignWorkspace, { panels }) : /* @__PURE__ */ jsx(AdvancedWorkspace, { panels })
+            hidden: workspace === "slides" || (narrow ? !sheet : !actions.length && !panels.length),
+            children: workspace === "slides" ? null : narrow ? /* @__PURE__ */ jsx(MobilePanels, { panels, actions, ...open, closeLabel: all.library.close }) : workspace === "excalidraw" ? /* @__PURE__ */ jsx(
+              ExcalidrawWorkspace,
+              {
+                panels,
+                actions,
+                ...open,
+                onWidth: setPill,
+                label: L.panels,
+                insertLabel: L.insertGroup,
+                designLabel: L.designGroup,
+                closeLabel: all.library.close
+              }
+            ) : workspace === "design" ? /* @__PURE__ */ jsx(DesignWorkspace, { panels, actions, ...open, label: L.panels, closeLabel: all.library.close }) : /* @__PURE__ */ jsx(AdvancedWorkspace, { panels, actions, ...open, collapseLabel: L.collapsePanel, expandLabel: L.expandPanel })
           }
         ),
         /* @__PURE__ */ jsx("div", { className: "canvas2-workspace-surface", children })
       ] })
     }
   );
+}
+const icon = (d) => /* @__PURE__ */ jsx(
+  "svg",
+  {
+    viewBox: "0 0 24 24",
+    width: "16",
+    height: "16",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.7",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": "true",
+    children: /* @__PURE__ */ jsx("path", { d })
+  }
+);
+function AdvancedChrome({ api, root, labels, pages: withPages, pageSize, activePageId, onActiveChange, viewMode }) {
+  const L = labels;
+  const names = useRef(L.pages);
+  names.current = L.pages;
+  const [{ pages, zoom }, setSnapshot] = useState(() => {
+    var _a;
+    return { pages: withPages ? listPages(api, L.pages) : [], zoom: ((_a = api.getAppState().zoom) == null ? void 0 : _a.value) ?? 1 };
+  });
+  const [renaming, setRenaming] = useState(null);
+  const tabsRef = useRef(null);
+  useEffect(() => {
+    let last2 = null;
+    const read = () => {
+      var _a;
+      const elements = api.getSceneElements();
+      const nextZoom = ((_a = api.getAppState().zoom) == null ? void 0 : _a.value) ?? 1;
+      const changed = elements !== last2;
+      last2 = elements;
+      setSnapshot((prev) => {
+        const next = changed && withPages ? listPages(api, names.current) : prev.pages;
+        const same = next === prev.pages || JSON.stringify(next) === JSON.stringify(prev.pages);
+        return same && nextZoom === prev.zoom ? prev : { pages: same ? prev.pages : next, zoom: nextZoom };
+      });
+    };
+    read();
+    return api.onChange(read);
+  }, [api, withPages]);
+  useEffect(() => {
+    var _a, _b, _c;
+    (_c = (_b = (_a = tabsRef.current) == null ? void 0 : _a.querySelector('[aria-pressed="true"]')) == null ? void 0 : _b.scrollIntoView) == null ? void 0 : _c.call(_b, { inline: "nearest", block: "nearest" });
+  }, [activePageId, pages.length]);
+  const select = (id) => {
+    onActiveChange(id);
+    goToPage(api, id);
+  };
+  const commit = () => {
+    if (renaming == null ? void 0 : renaming.value.trim()) renamePage(api, renaming.id, renaming.value.trim());
+    setRenaming(null);
+  };
+  const index = pages.findIndex((page) => page.id === activePageId);
+  const active = index < 0 ? null : pages[index];
+  const last = pages[pages.length - 1];
+  const button = (label, path, onClick) => /* @__PURE__ */ jsx("button", { type: "button", "aria-label": label, title: label, onClick, children: icon(path) });
+  return /* @__PURE__ */ jsxs("div", { className: "canvas2-adv", "data-readonly": viewMode ? "" : void 0, children: [
+    /* @__PURE__ */ jsx("div", { className: "canvas2-adv-bar", children: !viewMode && /* @__PURE__ */ jsxs(Fragment$1, { children: [
+      /* @__PURE__ */ jsx("span", { className: "canvas2-adv-idle", children: L.workspace.nothingSelected }),
+      /* @__PURE__ */ jsxs("span", { className: "canvas2-adv-undo", children: [
+        button(L.slides.undo, "M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3", () => runCanvasKey(root.current, "undo")),
+        button(L.slides.redo, "M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3", () => runCanvasKey(root.current, "redo"))
+      ] })
+    ] }) }),
+    !viewMode && /* @__PURE__ */ jsx("div", { className: "canvas2-adv-tools" }),
+    withPages && /* @__PURE__ */ jsxs("div", { className: "canvas2-adv-tabs", children: [
+      /* @__PURE__ */ jsx("div", { ref: tabsRef, role: "toolbar", "aria-label": L.slides.panels, children: pages.map((page) => (renaming == null ? void 0 : renaming.id) === page.id ? /* @__PURE__ */ jsx(
+        "input",
+        {
+          autoFocus: true,
+          "aria-label": L.pages.rename,
+          value: renaming.value,
+          onFocus: (e) => e.currentTarget.select(),
+          onChange: (e) => setRenaming({ id: page.id, value: e.target.value }),
+          onKeyDown: (e) => {
+            e.stopPropagation();
+            if (e.key === "Enter" && !isComposing(e)) commit();
+            if (e.key === "Escape") setRenaming(null);
+          },
+          onBlur: commit
+        },
+        page.id
+      ) : /* @__PURE__ */ jsxs(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": page.id === activePageId,
+          title: viewMode || page.locked ? void 0 : L.layers.renameHint,
+          onClick: () => select(page.id),
+          onDoubleClick: () => {
+            if (!viewMode && !page.locked) setRenaming({ id: page.id, value: displayPageName(page.name, L.pages) });
+          },
+          children: [
+            displayPageName(page.name, L.pages),
+            page.locked && /* @__PURE__ */ jsx(LockIcon, {})
+          ]
+        },
+        page.id
+      )) }),
+      !viewMode && /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          className: "canvas2-adv-add",
+          "aria-label": L.pages.addAtEnd,
+          title: L.pages.addAtEnd,
+          onClick: () => select(addPage(api, last ? { width: last.width, height: last.height } : pageSize, { names: L.pages })),
+          children: /* @__PURE__ */ jsx(PlusIcon, {})
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxs("div", { className: "canvas2-adv-status", children: [
+      button(L.slides.zoomOut, "M6 12h12", () => runCanvasKey(root.current, "zoomOut")),
+      /* @__PURE__ */ jsxs(
+        "button",
+        {
+          type: "button",
+          className: "canvas2-adv-zoom",
+          title: L.slides.zoomFit,
+          onClick: () => {
+            if (activePageId) goToPage(api, activePageId);
+          },
+          children: [
+            Math.round(zoom * 100),
+            " %"
+          ]
+        }
+      ),
+      button(L.slides.zoomIn, "M12 6v12M6 12h12", () => runCanvasKey(root.current, "zoomIn")),
+      active && /* @__PURE__ */ jsxs(Fragment$1, { children: [
+        /* @__PURE__ */ jsxs("span", { children: [
+          Math.round(active.width),
+          " × ",
+          Math.round(active.height),
+          " px"
+        ] }),
+        /* @__PURE__ */ jsx("span", { children: L.workspace.pageOf(index + 1, pages.length) })
+      ] }),
+      pages.length > 1 && /* @__PURE__ */ jsxs("button", { type: "button", className: "canvas2-adv-all", onClick: () => fitAllPages(api), children: [
+        /* @__PURE__ */ jsx(FitAllIcon, {}),
+        L.pages.fitAll
+      ] })
+    ] })
+  ] });
+}
+const RAIL = 84;
+const GAP = 12;
+const TOOLS = 42;
+const OPTIONS_BAR = 42;
+const PAGE_TABS = 32;
+const STATUS_BAR = 28;
+const PAGE_LABEL = 34;
+const isCompactWidth = (width) => width < 1100;
+const isWideWidth = (width) => width >= 1800;
+const SHEET = 0.46;
+function workspaceChrome(s) {
+  if (s.narrow) {
+    if (s.height < 500) return { panel: 0, left: 0, right: 0, insets: null };
+    const bottom = s.panelOpen ? Math.round(s.height * SHEET) + GAP : 156;
+    const top = s.viewMode ? 60 : s.panelOpen ? 62 + PAGE_LABEL : 112 + PAGE_LABEL;
+    return { panel: 0, left: 0, right: 0, insets: { top, right: GAP, bottom, left: GAP } };
+  }
+  const label = s.viewMode ? 0 : PAGE_LABEL;
+  const strip = s.compact && s.panelOpen ? 128 : 76;
+  if (s.workspace === "design") {
+    const panel2 = s.compact ? 296 : s.wide ? 340 : 320;
+    const left = s.hasPanels ? RAIL + (s.panelOpen ? panel2 : 0) : 0;
+    return { panel: panel2, left, right: 0, insets: { top: 60 + label, right: 16, bottom: strip, left: left + 16 } };
+  }
+  if (s.workspace === "advanced") {
+    const panel2 = s.compact ? 272 : 300;
+    const left = s.viewMode ? 0 : TOOLS;
+    const right2 = s.hasPanels ? panel2 + 2 : 0;
+    return {
+      panel: panel2,
+      left,
+      right: right2,
+      insets: { top: OPTIONS_BAR + PAGE_TABS + label + 8, right: right2 + 16, bottom: STATUS_BAR + 16, left: left + 16 }
+    };
+  }
+  const panel = s.compact ? 316 : 340;
+  const right = s.panelOpen ? panel + GAP : 0;
+  return {
+    panel,
+    left: 0,
+    right,
+    insets: { top: 60 + label, right: right + 16, bottom: strip, left: s.viewMode ? 16 : 76 }
+  };
 }
 function insertPagesIntoScene(api, incoming, { afterPageId } = {}) {
   var _a;
@@ -5716,54 +6585,6 @@ function fitPageInRect(api, pageId, rect, coverage = SLIDE_COVERAGE) {
   });
   return true;
 }
-function frameIn(elements, pageId) {
-  return elements.find((e) => e.id === pageId && e.type === "frame");
-}
-function setSlideMetaInArray(elements, pageId, key, value) {
-  const index = elements.findIndex((e) => e.id === pageId && e.type === "frame");
-  if (index < 0) return elements;
-  const frame = elements[index];
-  const current = { ...frame.customData ?? {} };
-  if (current[key] === value || value === void 0 && !(key in current)) return elements;
-  if (value === void 0) delete current[key];
-  else current[key] = value;
-  const next = elements.slice();
-  next[index] = patchElement(frame, { customData: current });
-  return next;
-}
-function commitMeta(api, pageId, key, value, capture) {
-  const elements = api.getSceneElements();
-  const next = setSlideMetaInArray(elements, pageId, key, value);
-  if (next === elements) return false;
-  commitElements(api, next, capture);
-  return true;
-}
-function getPageNotes(api, pageId) {
-  return notesOf(frameIn(api.getSceneElements(), pageId));
-}
-function setPageNotes(api, pageId, text, capture = "undoable") {
-  const value = text.replace(/\s+$/, "");
-  return commitMeta(api, pageId, SLIDE_NOTES_KEY, value || void 0, capture);
-}
-function isPageSkipped(api, pageId) {
-  return isSkippedFrame(frameIn(api.getSceneElements(), pageId));
-}
-function setPageSkipped(api, pageId, skipped) {
-  return commitMeta(api, pageId, SLIDE_SKIP_KEY, skipped || void 0, "undoable");
-}
-function getPageTransition(api, pageId) {
-  return transitionOf(frameIn(api.getSceneElements(), pageId));
-}
-function setPageTransition(api, pageId, transition) {
-  const value = transition === "none" ? void 0 : transition;
-  const elements = api.getSceneElements();
-  const ids = pageId ? [pageId] : elements.filter((e) => e.type === "frame").map((e) => e.id);
-  let next = elements;
-  for (const id of ids) next = setSlideMetaInArray(next, id, SLIDE_TRANSITION_KEY, value);
-  if (next === elements) return false;
-  commitElements(api, next, "undoable");
-  return true;
-}
 const EMPTY = { slides: [], hasSelection: false, activeTool: "selection", zoom: 1 };
 function useDeck(api, names) {
   const [state, setState] = useState(EMPTY);
@@ -5813,7 +6634,7 @@ function useDeck(api, names) {
   }, [api]);
   return state;
 }
-function Icon({ children, size = 18, fill = "none", stroke = 1.7 }) {
+function Icon({ children, size = 18, fill = "none", stroke: stroke2 = 1.7 }) {
   return /* @__PURE__ */ jsx(
     "svg",
     {
@@ -5822,7 +6643,7 @@ function Icon({ children, size = 18, fill = "none", stroke = 1.7 }) {
       viewBox: "0 0 24 24",
       fill,
       stroke: "currentColor",
-      strokeWidth: stroke,
+      strokeWidth: stroke2,
       strokeLinecap: "round",
       strokeLinejoin: "round",
       "aria-hidden": "true",
@@ -6342,7 +7163,7 @@ function SlidesToolbar(props) {
     const r = button.getBoundingClientRect();
     setDropdown((d) => (d == null ? void 0 : d.id) === id ? null : { id, left: r.left - ((bar == null ? void 0 : bar.left) ?? 0) });
   };
-  const toolButton = (tool, label, icon) => /* @__PURE__ */ jsx(
+  const toolButton = (tool, label, icon2) => /* @__PURE__ */ jsx(
     "button",
     {
       type: "button",
@@ -6352,7 +7173,7 @@ function SlidesToolbar(props) {
       "aria-pressed": activeTool === tool,
       disabled: viewMode,
       onClick: () => props.onTool(tool),
-      children: icon
+      children: icon2
     }
   );
   const shapeIcon = (tool) => tool === "ellipse" ? /* @__PURE__ */ jsx(SlidesIcon.ellipse, {}) : tool === "diamond" ? /* @__PURE__ */ jsx(SlidesIcon.diamond, {}) : /* @__PURE__ */ jsx(SlidesIcon.shape, {});
@@ -6404,7 +7225,7 @@ function SlidesToolbar(props) {
   const rightGroup = [
     panelButton("design", L.background),
     panelButton("components", L.components),
-    panelButton("brand", L.theme),
+    panelButton("brand", labels.workspace.brand),
     panelButton("transition", L.transition)
   ].filter(Boolean);
   return /* @__PURE__ */ jsxs("div", { className: "canvas2-slides-toolbar", "data-menus-hidden": menusHidden ? "" : void 0, children: [
@@ -6469,11 +7290,12 @@ function SlidesToolbar(props) {
             type: "button",
             className: "canvas2-slides-zoom-btn",
             "aria-haspopup": "menu",
+            "aria-label": L.zoomFit,
             "aria-expanded": (dropdown == null ? void 0 : dropdown.id) === "zoom",
             onClick: (e) => open("zoom", e.currentTarget),
             children: [
               /* @__PURE__ */ jsx(SlidesIcon.zoom, {}),
-              /* @__PURE__ */ jsx("span", { children: L.zoomFit }),
+              /* @__PURE__ */ jsx("span", { className: "canvas2-slides-zoom-text", children: L.zoomFit }),
               /* @__PURE__ */ jsx(SlidesIcon.caret, {})
             ]
           }
@@ -6666,7 +7488,7 @@ function SlidesPanels({
     ...RAIL_ORDER.map((id) => panels.find((p) => p.id === id)).filter((p) => Boolean(p)),
     ...panels.filter((p) => !RAIL_ORDER.includes(p.id) && p.id !== "design")
   ];
-  const titleOf = (id, fallback) => id === "brand" ? L.theme : id === "design" ? L.background : id === "transition" ? L.transition : fallback;
+  const titleOf = (id, fallback) => id === "brand" ? labels.workspace.brand : id === "design" ? L.background : id === "transition" ? L.transition : fallback;
   let open = null;
   if (openPanel === "transition") {
     open = { id: "transition", title: L.transition, content: /* @__PURE__ */ jsx(TransitionPanel, { api, pageId: activePageId, labels }) };
@@ -6868,7 +7690,7 @@ function SpeakerNotes({ api, pageId, label, placeholder, readOnly, style }) {
   ] });
 }
 const IDLE_MS = 2500;
-function PresentMode({ api, slides, startId, labels, onExit, presenter: presenterAtStart }) {
+function PresentMode({ api, slides, startId, labels, onExit, presenter: presenterAtStart, presenterView = true }) {
   var _a;
   const L = labels.slides;
   const shown = useMemo(() => slides.filter((s) => !s.skipped), [slides]);
@@ -7054,7 +7876,7 @@ function PresentMode({ api, slides, startId, labels, onExit, presenter: presente
               /* @__PURE__ */ jsx(SlidesIcon.notes, {}),
               /* @__PURE__ */ jsx("span", { children: L.notes })
             ] }),
-            /* @__PURE__ */ jsxs("button", { type: "button", "aria-pressed": Boolean(presenterWin), onClick: openPresenter, children: [
+            presenterView && /* @__PURE__ */ jsxs("button", { type: "button", "aria-pressed": Boolean(presenterWin), onClick: openPresenter, children: [
               /* @__PURE__ */ jsx(SlidesIcon.presenter, {}),
               /* @__PURE__ */ jsx("span", { children: L.presenterView })
             ] }),
@@ -7151,7 +7973,7 @@ function PresenterView({ labels, index, total, startedAt, currentSvg, nextSvg, n
     ] })
   ] });
 }
-function PresentButton({ labels, shortcut, onPresent }) {
+function PresentButton({ labels, shortcut, presenterView = true, onPresent }) {
   const L = labels.slides;
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -7194,7 +8016,7 @@ function PresentButton({ labels, shortcut, onPresent }) {
         items: [
           { label: L.present, icon: /* @__PURE__ */ jsx(SlidesIcon.play, {}), shortcut, onSelect: () => onPresent({ fromStart: false, presenter: false }) },
           { label: L.presentFromStart, onSelect: () => onPresent({ fromStart: true, presenter: false }) },
-          { label: L.presenterView, icon: /* @__PURE__ */ jsx(SlidesIcon.presenter, {}), onSelect: () => onPresent({ fromStart: false, presenter: true }) }
+          ...presenterView ? [{ label: L.presenterView, icon: /* @__PURE__ */ jsx(SlidesIcon.presenter, {}), onSelect: () => onPresent({ fromStart: false, presenter: true }) }] : []
         ]
       }
     )
@@ -7424,196 +8246,10 @@ function useRepaintImagesOnLoad(api) {
     };
   }, [api]);
 }
-const CONTROL_KEYS = /* @__PURE__ */ new Set([
-  "Enter",
-  " ",
-  "Spacebar",
-  "Escape",
-  "Tab",
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowUp",
-  "ArrowDown",
-  "Delete",
-  "Backspace",
-  "Home",
-  "End",
-  "PageUp",
-  "PageDown"
-]);
-const MODIFIERS = /* @__PURE__ */ new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
-function isTypingTarget(target) {
-  if (!(target instanceof Element)) return false;
-  const tag = target.tagName;
-  if (tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (tag === "INPUT") {
-    const type = target.type;
-    return !["button", "checkbox", "radio", "range", "color", "submit", "reset", "file", "image"].includes(type);
-  }
-  return target.isContentEditable === true;
-}
-function shouldForwardKey(event, canvas, scope) {
-  if (!canvas || event.defaultPrevented || event.isComposing) return false;
-  if (MODIFIERS.has(event.key)) return false;
-  if (event.key === "PageUp" || event.key === "PageDown") return false;
-  const target = event.target;
-  const doc = canvas.ownerDocument;
-  const nowhere = target === doc.body || target === doc.documentElement || target === doc || target === doc.defaultView;
-  if (!nowhere) {
-    if (!(target instanceof Node)) return false;
-    if (canvas.contains(target)) return false;
-    if (!scope || !scope.contains(target)) return false;
-  }
-  if (isTypingTarget(target)) return false;
-  if (event.key === "Tab") return false;
-  if (!nowhere && CONTROL_KEYS.has(event.key) && !event.ctrlKey && !event.metaKey) return false;
-  return true;
-}
-function forwardKey(event, canvas) {
-  var _a;
-  const doc = canvas.ownerDocument;
-  const View = ((_a = doc.defaultView) == null ? void 0 : _a.KeyboardEvent) ?? KeyboardEvent;
-  const copy = new View("keydown", {
-    key: event.key,
-    code: event.code,
-    location: event.location,
-    repeat: event.repeat,
-    ctrlKey: event.ctrlKey,
-    shiftKey: event.shiftKey,
-    altKey: event.altKey,
-    metaKey: event.metaKey,
-    bubbles: true,
-    cancelable: true
-  });
-  canvas.focus({ preventScroll: true });
-  const body = doc.body;
-  const stop = (e) => {
-    if (e === copy) e.stopImmediatePropagation();
-  };
-  body == null ? void 0 : body.addEventListener("keydown", stop);
-  try {
-    canvas.dispatchEvent(copy);
-  } finally {
-    body == null ? void 0 : body.removeEventListener("keydown", stop);
-  }
-  if (copy.defaultPrevented) event.preventDefault();
-}
-function installKeyRouting(win, getCanvas, getScope) {
-  const onKey = (event) => {
-    const canvas = getCanvas();
-    if (!canvas || !shouldForwardKey(event, canvas, getScope())) return;
-    forwardKey(event, canvas);
-  };
-  win.addEventListener("keydown", onKey);
-  return () => win.removeEventListener("keydown", onKey);
-}
-function newSlide(api, afterId, size, names, activate) {
-  const id = addPage(api, size, { ...afterId ? { afterPageId: afterId } : {}, names });
-  activate(id);
-}
-function duplicateSlide(api, id, names, activate) {
-  const copy = duplicatePage(api, id, names);
-  if (copy) activate(copy);
-}
-function deleteSlide(api, id, activate) {
-  const before = listPages(api);
-  if (before.length < 2) return;
-  const index = before.findIndex((p) => p.id === id);
-  if (!deletePage(api, id)) return;
-  const after = listPages(api);
-  const next = after[Math.min(Math.max(0, index), after.length - 1)];
-  if (next) activate(next.id);
-}
-function moveSlide(api, id, where) {
-  if (where === "up" || where === "down") {
-    movePage(api, id, where === "up" ? -1 : 1);
-    return;
-  }
-  const count = listPages(api).length;
-  movePageTo(api, id, where === "start" ? 0 : count - 1);
-}
-function toggleSkip(api, id) {
-  setPageSkipped(api, id, !isPageSkipped(api, id));
-}
-function resizeAllSlides(api, size) {
-  const ids = listPages(api).filter((page) => page.width !== size.width || page.height !== size.height).map((page) => page.id);
-  if (ids.length) resizePages(api, ids, size);
-}
-function selectAllInSlide(api, pageId) {
-  if (!pageId) return;
-  const ids = api.getSceneElements().filter((e) => e.frameId === pageId && !e.locked && !isPageBackground(e)).map((e) => [e.id, true]);
-  api.updateScene({
-    appState: { selectedElementIds: Object.fromEntries(ids), selectedGroupIds: {} },
-    captureUpdate: CaptureUpdateAction.NEVER
-  });
-}
-function selectionWithoutFrames(selected, elements) {
-  const ids = Object.keys(selected).filter((id) => selected[id]);
-  if (!ids.length) return null;
-  const frames2 = new Set(elements.filter((e) => e.type === "frame").map((e) => e.id));
-  if (!ids.some((id) => frames2.has(id))) return null;
-  const next = {};
-  for (const id of ids) if (!frames2.has(id)) next[id] = true;
-  return next;
-}
-function canDeleteSlide(pages) {
-  return pages.length > 1;
-}
-function sendCanvasKey(root, key, mods = {}, code) {
-  var _a;
-  const canvas = root == null ? void 0 : root.querySelector(".excalidraw");
-  if (!canvas) return;
-  const isMac2 = IS_MAC;
-  const View = ((_a = canvas.ownerDocument.defaultView) == null ? void 0 : _a.KeyboardEvent) ?? KeyboardEvent;
-  const event = new View("keydown", {
-    key,
-    code: code ?? (key.length === 1 && /[a-z]/i.test(key) ? `Key${key.toUpperCase()}` : key),
-    ctrlKey: Boolean(mods.ctrl) && !isMac2,
-    metaKey: Boolean(mods.ctrl) && isMac2,
-    shiftKey: Boolean(mods.shift),
-    altKey: Boolean(mods.alt),
-    bubbles: true,
-    cancelable: true
-  });
-  forwardKey(event, canvas);
-}
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-const CANVAS_KEYS = {
-  undo: ["z", { ctrl: true }],
-  redo: ["z", { ctrl: true, shift: true }],
-  duplicate: ["d", { ctrl: true }],
-  delete: ["Delete", {}],
-  group: ["g", { ctrl: true }],
-  ungroup: ["g", { ctrl: true, shift: true }],
-  bringToFront: ["]", IS_MAC ? { ctrl: true, alt: true } : { ctrl: true, shift: true }],
-  bringForward: ["]", { ctrl: true }],
-  sendBackward: ["[", { ctrl: true }],
-  sendToBack: ["[", IS_MAC ? { ctrl: true, alt: true } : { ctrl: true, shift: true }],
-  zoomIn: ["=", { ctrl: true }],
-  zoomOut: ["-", { ctrl: true }]
-};
-const KEY_CODES = { "]": "BracketRight", "[": "BracketLeft", "=": "Equal", "-": "Minus" };
-function runCanvasKey(root, name) {
-  const [key, mods] = CANVAS_KEYS[name];
-  sendCanvasKey(root, key, mods, KEY_CODES[key]);
-}
-function shortcutLabel(name, words) {
-  const ctrl = IS_MAC ? "⌘" : "Ctrl+";
-  const shift = IS_MAC ? "⇧" : `${words.shift}+`;
-  const alt = IS_MAC ? "⌥" : "Alt+";
-  if (name === "newSlide") return `${ctrl}M`;
-  if (name === "selectAll") return `${ctrl}A`;
-  if (name === "present") return `${ctrl}${IS_MAC ? "↩" : words.enter}`;
-  if (name === "moveUp") return `${ctrl}${shift}↑`;
-  if (name === "moveDown") return `${ctrl}${shift}↓`;
-  const [key, mods] = CANVAS_KEYS[name];
-  const shown = key === "Delete" ? words.del : key.length === 1 ? key.toUpperCase() : key;
-  return `${mods.ctrl ? ctrl : ""}${mods.alt ? alt : ""}${mods.shift ? shift : ""}${shown}`;
-}
 const MENUBAR_H = 34;
 const TOOLBAR_H = 52;
 const FILMSTRIP_W = 224;
-const RAIL_W = 68;
+const RAIL_W = 80;
 const PANEL_W = 336;
 const NOTES_H = 96;
 const STAGE_PAD = 16;
@@ -7694,9 +8330,9 @@ function SlidesWorkspace(props) {
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
-    measure();
-    const ro = new ResizeObserver(measure);
+    const measure2 = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    measure2();
+    const ro = new ResizeObserver(measure2);
     ro.observe(el);
     return () => ro.disconnect();
   }, [rootRef]);
@@ -7791,7 +8427,8 @@ function SlidesWorkspace(props) {
         fallbackName: labels.menu.exportName,
         pageNames: labels.pages,
         title: host == null ? void 0 : host.title,
-        lang
+        lang,
+        saveFile: props.saveFile ?? void 0
       });
       say(null);
       (_a = props.onExported) == null ? void 0 : _a.call(props, files);
@@ -7841,7 +8478,7 @@ function SlidesWorkspace(props) {
   const slideItems = (id, withSize) => {
     const i = deck.slides.findIndex((s) => s.id === id);
     const slide = deck.slides[i];
-    const panelItem = (panel, label, icon) => panel === "transition" || has(panel) ? [{ label, icon, onSelect: () => {
+    const panelItem = (panel, label, icon2) => panel === "transition" || has(panel) ? [{ label, icon: icon2, onSelect: () => {
       activate(id);
       setOpenPanel(panel);
     } }] : [];
@@ -7887,8 +8524,7 @@ function SlidesWorkspace(props) {
           var _a;
           return (_a = fileInput.current) == null ? void 0 : _a.click();
         } }] : [],
-        { kind: "separator" },
-        ...exportEntries,
+        ...exportEntries.length ? [{ kind: "separator" }, ...exportEntries] : [],
         ...onSaveComponent ? [{ kind: "separator" }, { label: labels.components.save, onSelect: onSaveComponent }] : [],
         { kind: "separator" },
         { kind: "submenu", label: L.pageSize, icon: /* @__PURE__ */ jsx(SlidesIcon.size, {}), items: sizeItems }
@@ -7985,6 +8621,7 @@ function SlidesWorkspace(props) {
     items: menu.items.map((entry) => exportEntries.includes(entry) ? entry : lockEntry(entry))
   }) : editMenus;
   function exportItems() {
+    if (props.saveFile === null) return [];
     return [{
       kind: "submenu",
       label: labels.menu.export,
@@ -8003,7 +8640,7 @@ function SlidesWorkspace(props) {
     return [
       { label: L.present, icon: /* @__PURE__ */ jsx(SlidesIcon.play, {}), shortcut: shortcutLabel("present", keyWords), onSelect: () => present(false) },
       { label: L.presentFromStart, onSelect: () => present(true) },
-      { label: L.presenterView, icon: /* @__PURE__ */ jsx(SlidesIcon.presenter, {}), onSelect: () => present(false, true) },
+      ...(host == null ? void 0 : host.presenterView) !== false ? [{ label: L.presenterView, icon: /* @__PURE__ */ jsx(SlidesIcon.presenter, {}), onSelect: () => present(false, true) }] : [],
       { kind: "separator" },
       { label: L.gridView, checked: view === "grid", onSelect: () => setView((v) => v === "grid" ? "slide" : "grid") },
       { label: L.showNotes, checked: showNotes, onSelect: () => setShowNotes((v) => !v) },
@@ -8113,14 +8750,18 @@ function SlidesWorkspace(props) {
             menus,
             label: L.menubar,
             status,
-            end: /* @__PURE__ */ jsx(
-              PresentButton,
-              {
-                labels,
-                shortcut: shortcutLabel("present", keyWords),
-                onPresent: ({ fromStart, presenter }) => present(fromStart, presenter)
-              }
-            )
+            end: /* @__PURE__ */ jsxs(Fragment$1, { children: [
+              props.modeSwitch,
+              /* @__PURE__ */ jsx(
+                PresentButton,
+                {
+                  labels,
+                  shortcut: shortcutLabel("present", keyWords),
+                  presenterView: host == null ? void 0 : host.presenterView,
+                  onPresent: ({ fromStart, presenter }) => present(fromStart, presenter)
+                }
+              )
+            ] })
           }
         ),
         /* @__PURE__ */ jsx(
@@ -8256,6 +8897,7 @@ function SlidesWorkspace(props) {
             startId: presenting.startId,
             labels,
             presenter: presenting.presenter,
+            presenterView: host == null ? void 0 : host.presenterView,
             onExit: (lastId) => {
               setPresenting(null);
               if (lastId) activate(lastId);
@@ -8300,30 +8942,29 @@ function useIsNarrow(ref, test = isExcalidrawMobile) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => {
+    const measure2 = () => {
       const { width, height } = el.getBoundingClientRect();
       setNarrow(test(width, height));
     };
-    measure();
-    const observer = new ResizeObserver(measure);
+    measure2();
+    const observer = new ResizeObserver(measure2);
     observer.observe(el);
     return () => observer.disconnect();
   }, [ref, test]);
   return narrow;
 }
-const TOOLBAR_ROW = ".App-toolbar > .Stack_horizontal";
-function ToolbarSlot({ root, children }) {
-  const [row, setRow] = useState(null);
+function ToolbarSlot({ root, selector, children }) {
+  const [slot, setSlot] = useState(null);
   useEffect(() => {
     const host = root.current;
     if (!host) return;
-    const find = () => setRow(host.querySelector(TOOLBAR_ROW));
+    const find = () => setSlot(host.querySelector(selector));
     find();
     const observer = new MutationObserver(find);
     observer.observe(host, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [root]);
-  return row ? createPortal(children, row) : null;
+  }, [root, selector]);
+  return slot ? createPortal(children, slot) : null;
 }
 function indexDuplicates(next, prev) {
   var _a, _b;
@@ -9253,6 +9894,7 @@ function Canvas2Editor({
   hydrateFiles,
   hydrateThumbnails,
   onExported,
+  saveFile,
   dockedSidebarBreakpoint = 820,
   library,
   componentsPanel,
@@ -9281,8 +9923,11 @@ function Canvas2Editor({
   const [localWorkspace, setLocalWorkspace] = useState(
     () => opensInSlidesRef.current ? "slides" : readWorkspace(defaultWorkspace)
   );
-  const [localOpenPanel, setLocalOpenPanel] = useState(null);
-  const openPanel = openPanelProp !== void 0 ? openPanelProp : localOpenPanel;
+  const rootRef = useRef(null);
+  const narrow = useIsNarrow(rootRef);
+  const [localOpenPanel, setLocalOpenPanel] = useState(void 0);
+  const initialPanel = (workspaceProp ?? localWorkspace) === "design" && !narrow && !viewMode ? "elements" : null;
+  const openPanel = openPanelProp !== void 0 ? openPanelProp : localOpenPanel === void 0 ? initialPanel : localOpenPanel;
   const openPanelRef = useRef(openPanel);
   openPanelRef.current = openPanel;
   const setOpenPanel = useCallback(
@@ -9295,7 +9940,8 @@ function Canvas2Editor({
     [onOpenPanelChange]
   );
   const workspace = workspaceProp ?? localWorkspace;
-  const theme = themeProp;
+  const themeUnset = themeChoice ? themeChoice.value === "app" : themeProp === void 0;
+  const theme = workspace === "advanced" && themeUnset ? "dark" : themeProp;
   const sceneTheme = pages && theme === "dark" ? "light" : theme;
   const changeWorkspace = (next) => {
     if (next === workspace) return;
@@ -9356,8 +10002,6 @@ ${css}` : css;
       api.updateScene({ appState: { viewBackgroundColor: quiere } });
     }
   }, [api, pages, theme]);
-  const rootRef = useRef(null);
-  const narrow = useIsNarrow(rootRef);
   const tightForSlides = useIsNarrow(rootRef, lacksRoomForSlides);
   const slidesActive = workspace === "slides" && Boolean(pages) && !tightForSlides;
   const layoutWorkspace = workspace === "slides" && !slidesActive ? "design" : workspace;
@@ -9366,6 +10010,53 @@ ${css}` : css;
   const [activePageId, setActivePageId] = useState(null);
   const activePageIdRef = useRef(activePageId);
   activePageIdRef.current = activePageId;
+  const compact = useIsNarrow(rootRef, isCompactWidth);
+  const wide = useIsNarrow(rootRef, isWideWidth);
+  const [rootHeight, setRootHeight] = useState(800);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (el.clientHeight) setRootHeight(el.clientHeight);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const panelIds = [
+    ...viewMode ? [] : [
+      componentsPanel ? "components" : "",
+      library ? "library" : "",
+      agentPanel ? "agent" : "",
+      api && brandKit ? "brand" : "",
+      api && pages ? "design" : "",
+      api && layers && pages ? "layers" : "",
+      ...api && (layoutWorkspace === "design" || layoutWorkspace === "advanced") ? ["elements", "text"] : []
+    ],
+    ...(hostPanels ?? []).map((panel) => panel.id)
+  ].filter(Boolean);
+  const chrome = workspaceChrome({
+    workspace: layoutWorkspace,
+    narrow,
+    compact,
+    wide,
+    viewMode,
+    height: narrow ? rootHeight : 0,
+    hasPanels: panelIds.length > 0 || !viewMode && Boolean(toolbarActions == null ? void 0 : toolbarActions.length),
+    panelOpen: Boolean(openPanel && panelIds.includes(openPanel))
+  });
+  const insets = pages && !slidesActive ? chrome.insets : null;
+  const insetsRef = useRef(null);
+  const insetsReady = useRef(false);
+  useEffect(() => {
+    if (!api) return;
+    const before = insetsRef.current;
+    insetsRef.current = insets;
+    const id = activePageIdRef.current;
+    const move = insetsReady.current && insets && id && (!before || isPageFitted(api, id) || pageIsClear(api, id, before) && !pageIsClear(api, id, insets));
+    setPageInsets(api, insets);
+    insetsReady.current = true;
+    if (move) goToPage(api, id);
+  }, [api, insets == null ? void 0 : insets.top, insets == null ? void 0 : insets.right, insets == null ? void 0 : insets.bottom, insets == null ? void 0 : insets.left]);
   const saltosRef = useRef(0);
   const elegirPagina = useCallback((id) => {
     saltosRef.current += 1;
@@ -9525,7 +10216,8 @@ ${css}` : css;
       if (!page) return false;
       const { scrollX, zoom } = api.getAppState();
       const left = (page.x + scrollX) * zoom.value;
-      return left >= 0 && left + page.width * zoom.value <= viewWidth;
+      const free = insetsRef.current ?? { left: 0, right: 0 };
+      return left >= free.left - 1 && left + page.width * zoom.value <= viewWidth - free.right + 1;
     };
     const observer = new ResizeObserver(() => {
       const next = root.clientWidth;
@@ -9654,13 +10346,13 @@ ${css}` : css;
     return () => window.removeEventListener("keydown", onKey);
   }, [pages, api]);
   const workspacePanels = [];
-  if (!viewMode && componentsPanel) workspacePanels.push({ id: "components", title: L.components.title, content: componentsPanel, inToolbar: true });
+  if (!viewMode && componentsPanel) workspacePanels.push({ id: "components", title: L.components.title, content: componentsPanel });
   if (!viewMode && api) {
     if (layoutWorkspace !== "excalidraw") {
       workspacePanels.push({
         id: "elements",
         title: L.workspace.elements,
-        content: /* @__PURE__ */ jsx(InsertPanel, { api, pageId: activePageId, labels: L })
+        content: /* @__PURE__ */ jsx(InsertPanel, { api, pageId: activePageId, labels: L, tools: layoutWorkspace === "design" })
       });
       workspacePanels.push({
         id: "text",
@@ -9687,7 +10379,18 @@ ${css}` : css;
   if (!viewMode && api && pages) workspacePanels.push({
     id: "design",
     title: L.workspace.page,
-    content: /* @__PURE__ */ jsx(DesignPanel, { api, activePageId, theme, brandKit, labels: L })
+    content: /* @__PURE__ */ jsx(
+      DesignPanel,
+      {
+        api,
+        activePageId,
+        theme,
+        brandKit,
+        labels: L,
+        brand: false,
+        compact: layoutWorkspace === "advanced" && !narrow
+      }
+    )
   });
   if (!viewMode && agentPanel) workspacePanels.push({ id: "agent", title: L.dock.agent, content: agentPanel });
   if (!viewMode && api && layers && pages) workspacePanels.push({
@@ -9710,17 +10413,9 @@ ${css}` : css;
     ].filter((p) => Boolean(p)).map((p) => ({ ...p, content: null, locked: true, icon: /* @__PURE__ */ jsx(WorkspaceIcon, { name: p.id }) })),
     ...workspacePanels
   ] : workspacePanels;
-  const pillPanels = layoutWorkspace === "excalidraw" ? workspacePanels.filter((panel) => panel.inToolbar) : [];
-  const pillActions = [
-    ...pillPanels.map((panel) => ({
-      id: panel.id,
-      label: panel.title,
-      pressed: openPanel === panel.id,
-      onSelect: () => setOpenPanel((current) => current === panel.id ? null : panel.id),
-      icon: panel.icon
-    })),
-    ...layoutWorkspace === "excalidraw" && !viewMode ? toolbarActions ?? [] : []
-  ];
+  const panelActions = viewMode ? void 0 : (toolbarActions ?? []).map((action) => ({ ...action, icon: action.icon ?? /* @__PURE__ */ jsx(WorkspaceIcon, { name: "library" }) }));
+  const modeSwitch = modeControl ? /* @__PURE__ */ jsx(ModeSwitch, { ...modeControl, theme, narrow, labels: L.mode }) : null;
+  const floating = api && !viewMode && !narrow;
   return /* @__PURE__ */ jsx(
     WorkspaceLayout,
     {
@@ -9728,7 +10423,8 @@ ${css}` : css;
       workspace: layoutWorkspace,
       panels: workspacePanels,
       narrow,
-      actions: narrow && layoutWorkspace === "excalidraw" && !viewMode ? (toolbarActions ?? []).map((action) => ({ ...action, icon: action.icon ?? /* @__PURE__ */ jsx(WorkspaceIcon, { name: "library" }) })) : void 0,
+      actions: panelActions,
+      chrome,
       theme,
       labels: L,
       openPanel,
@@ -9745,8 +10441,10 @@ ${css}` : css;
             position: "relative",
             width: "100%",
             height: "100%",
-            ["--c2-frame-tool"]: JSON.stringify(L.workspace.frameTool),
-            ["--c2-find-on-canvas"]: JSON.stringify(L.workspace.findOnCanvas)
+            ["--c2-frame-tool"]: JSON.stringify(L.workspace.frameTool)
+          },
+          onKeyDownCapture: (e) => {
+            if (!slidesActive && isRetiredShortcut(e.nativeEvent)) e.stopPropagation();
           },
           onDragOverCapture: (e) => {
             if (!onFilesDrop || viewMode) return;
@@ -9872,7 +10570,8 @@ ${css}` : css;
                       labels: L,
                       lang: langCode,
                       title: slidesHost == null ? void 0 : slidesHost.title,
-                      onExported
+                      onExported,
+                      saveFile
                     }
                   ),
                   /* @__PURE__ */ jsx(PageDeleteGuard, { api, enabled: Boolean(pages) && !viewMode })
@@ -9914,12 +10613,11 @@ ${css}` : css;
                 onPickFrame: onPickVideoFrame
               }
             ),
-            pages && api && !slidesActive && /* @__PURE__ */ jsx(
+            pages && api && !slidesActive && (narrow || layoutWorkspace !== "advanced") && /* @__PURE__ */ jsx(
               PageNavigator,
               {
                 api,
                 theme,
-                narrow,
                 viewMode,
                 activeId: activePageId,
                 onActiveChange: elegirPagina,
@@ -9930,31 +10628,49 @@ ${css}` : css;
                 labels: L
               }
             ),
-            pillActions.length > 0 && !narrow ? /* @__PURE__ */ jsxs(ToolbarSlot, { root: rootRef, children: [
-              /* @__PURE__ */ jsx("span", { className: "canvas2-toolbar-divider", "aria-hidden": "true" }),
-              pillActions.map((action) => /* @__PURE__ */ jsxs(
-                "button",
-                {
-                  type: "button",
-                  className: "canvas2-toolbar-text",
-                  title: action.label,
-                  "aria-pressed": action.pressed ?? void 0,
-                  onClick: action.onSelect,
-                  children: [
-                    action.icon ?? /* @__PURE__ */ jsx(WorkspaceIcon, { name: "library" }),
-                    /* @__PURE__ */ jsx("span", { className: "canvas2-toolbar-label", children: action.label })
-                  ]
-                },
-                action.id
-              ))
+            api && layoutWorkspace === "advanced" && !narrow ? /* @__PURE__ */ jsx(
+              AdvancedChrome,
+              {
+                api,
+                root: rootRef,
+                labels: L,
+                pages: Boolean(pages),
+                pageSize,
+                activePageId,
+                onActiveChange: elegirPagina,
+                viewMode
+              }
+            ) : null,
+            floating && layoutWorkspace !== "advanced" ? /* @__PURE__ */ jsx(ObjectActions, { api, root: rootRef, labels: L }) : null,
+            floating && layoutWorkspace === "design" ? /* @__PURE__ */ jsxs(Fragment$1, { children: [
+              /* @__PURE__ */ jsx(DrawingDone, { api, labels: L }),
+              /* @__PURE__ */ jsx(ToolbarSlot, { root: rootRef, selector: ".layer-ui__wrapper__footer-left section", children: /* @__PURE__ */ jsx(HandButton, { api, labels: L }) })
             ] }) : null,
+            narrow && workspacePanels.length > 0 ? /* @__PURE__ */ jsx(ToolbarSlot, { root: rootRef, selector: ".App-bottom-bar .App-toolbar-content", children: /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                className: "canvas2-panels-button",
+                title: L.workspace.panelsButton,
+                "aria-label": L.workspace.panelsButton,
+                "aria-expanded": Boolean(openPanel),
+                onClick: () => setOpenPanel((current) => current ? null : (workspacePanels.find((panel) => panel.id === "design") ?? workspacePanels[0]).id),
+                children: [
+                  /* @__PURE__ */ jsxs("svg", { viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+                    /* @__PURE__ */ jsx("rect", { x: "3.5", y: "4", width: "17", height: "16", rx: "2.5" }),
+                    /* @__PURE__ */ jsx("path", { d: "M14.5 4v16" })
+                  ] }),
+                  /* @__PURE__ */ jsx("span", { "aria-hidden": "true", children: L.workspace.panelsButton })
+                ]
+              }
+            ) }) : null,
             rightEdge && !narrow ? /* @__PURE__ */ jsx(
               "div",
               {
                 "data-canvas2-right-edge": "",
                 style: {
                   position: "absolute",
-                  right: slidesActive ? "var(--slides-right, 0px)" : 0,
+                  right: slidesActive ? "var(--slides-right, 0px)" : "var(--c2-right, 0px)",
                   top: "50%",
                   transform: "translateY(-50%)",
                   zIndex: 100,
@@ -9985,13 +10701,15 @@ ${css}` : css;
                 onSaveComponent,
                 host: slidesHostMarked,
                 onExported,
+                saveFile,
                 lang: langCode,
                 openPanel,
-                onOpenPanelChange: setOpenPanel
+                onOpenPanelChange: setOpenPanel,
+                modeSwitch
               }
             ) : null,
             stageOverlay ? /* @__PURE__ */ jsx("div", { className: "canvas2-stage-overlay", children: stageOverlay }) : null,
-            modeControl ? /* @__PURE__ */ jsx(ModeSwitch, { ...modeControl, theme, narrow, labels: L.mode }) : null,
+            slidesActive ? null : modeSwitch,
             pages && api && !viewMode && !slidesActive && /* @__PURE__ */ jsx(
               PageActions,
               {
@@ -10018,7 +10736,7 @@ function LibraryPanel({
   defaultCollapsed = true,
   labels: labelsProp,
   anchorTop = 12,
-  icon,
+  icon: icon2,
   testId = "canvas2-library"
 }) {
   const L = mergeLabels(labelsProp);
@@ -10054,7 +10772,7 @@ function LibraryPanel({
           border: `1px solid ${c.border}`,
           boxShadow: "0 2px 8px rgba(0,0,0,0.14)"
         },
-        children: icon ?? /* @__PURE__ */ jsx(ImageIcon, {})
+        children: icon2 ?? /* @__PURE__ */ jsx(ImageIcon, {})
       }
     );
   }
@@ -10239,4 +10957,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-D1yyU8Qg.js.map
+//# sourceMappingURL=LibraryPanel-Lo-6FMzU.js.map

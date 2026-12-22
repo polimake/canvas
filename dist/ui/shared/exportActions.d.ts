@@ -8,7 +8,11 @@ import type { SvgFontFace } from '../../core/svgFonts';
  * de imágenes y las mismas fuentes embebidas.
  */
 export type ExportKind = 'png' | 'png-all' | 'svg' | 'pdf' | 'pptx' | 'potx';
+/** Guarda un fichero exportado donde decida el host. */
+export type SaveFile = (blob: Blob, name: string) => void | Promise<void>;
 export interface ExportContext {
+    /** Quién guarda lo exportado. Sin él, se descarga con el navegador. */
+    saveFile?: SaveFile;
     activePageId?: string | null;
     /**
      * Trae el mapa de ficheros hidratado justo antes de exportar (ver

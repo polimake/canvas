@@ -7,8 +7,6 @@ export interface PageNavigatorProps {
     theme?: 'light' | 'dark';
     /** Read-only mode: la tira sigue navegando; se ocultan renombrar y reordenar. */
     viewMode?: boolean;
-    /** Excalidraw está en su distribución de móvil: ver `narrow.ts`. */
-    narrow?: boolean;
     /** Controlled active page id. When provided, the strip reflects it instead of
      *  its own local state (so it can stay in sync with the LayersPanel). */
     activeId?: string | null;
@@ -38,5 +36,5 @@ export interface PageNavigatorProps {
  * renombrar con doble clic. Todo lo demás vive donde se opera: las acciones de la página en
  * `PageActions`, sobre el lienzo; fondo, tamaño y exportación en `CanvasMenu`.
  */
-export declare function PageNavigator({ api, theme, viewMode, narrow, activeId: controlledActiveId, onActiveChange, labels: labelsProp, thumbnails, thumbnailFiles, hydrateThumbnailFiles, pageSize, }: PageNavigatorProps): import("react").JSX.Element;
+export declare function PageNavigator({ api, theme, viewMode, activeId: controlledActiveId, onActiveChange, labels: labelsProp, thumbnails, thumbnailFiles, hydrateThumbnailFiles, pageSize, }: PageNavigatorProps): import("react").JSX.Element;
 //# sourceMappingURL=PageNavigator.d.ts.map

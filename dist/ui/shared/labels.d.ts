@@ -28,6 +28,23 @@ export interface Canvas2Labels {
         diamond: string;
         arrow: string;
         draw: string;
+        /** Más herramientas en Elementos (vista Canva) y volver a seleccionar. */
+        line: string;
+        image: string;
+        eraser: string;
+        shapes: string;
+        lines: string;
+        more: string;
+        done: string;
+        hand: string;
+        insertGroup: string;
+        designGroup: string;
+        panelsButton: string;
+        nothingSelected: string;
+        collapsePanel: string;
+        expandPanel: string;
+        /** La barra de estado de Experta. */
+        pageOf: (index: number, total: number) => string;
         label: string;
         excalidraw: string;
         design: string;
@@ -41,9 +58,14 @@ export interface Canvas2Labels {
         hidePanels: string;
         /** La herramienta de marcos de «Más herramientas»: Excalidraw no la trae en español. */
         frameTool: string;
-        /** «Find on canvas» del menú principal: tampoco la trae. */
+        /** @deprecated Ya no se pinta (el menú no ofrece buscar); se queda para no romper a quien la pasa. */
         findOnCanvas: string;
         /** El tema del lienzo en el menú (`themeChoice`): el grupo y sus tres opciones. */
+        /** Qué cambia en cada espacio, bajo su nombre en el menú. */
+        excalidrawHint: string;
+        designHint: string;
+        advancedHint: string;
+        slidesHint: string;
         theme: string;
         themeApp: string;
         themeLight: string;
@@ -72,10 +94,15 @@ export interface Canvas2Labels {
         height: string;
         apply: string;
         scaleContent: string;
+        scaleContentHint: string;
+        /** Encima de Ancho × Alto. */
+        customSize: string;
         insertText: string;
         export: string;
         exporting: string;
         exportFailed: string;
+        /** Los botones de Exportar en el ☰: cortos; el nombre completo va al lector y al pasar el ratón. */
+        exportShort: Record<'png' | 'png-all' | 'svg' | 'pdf' | 'pptx' | 'potx', string>;
         exportPngPage: string;
         exportPngAll: string;
         exportSvg: string;

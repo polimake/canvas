@@ -1,14 +1,15 @@
 import { type ReactNode, type RefObject } from 'react';
 /**
- * Pinta `children` al final de la píldora de herramientas de Excalidraw.
+ * Pinta `children` dentro de una pieza de la interfaz de Excalidraw.
  *
- * Excalidraw no ofrece hueco (túnel) en su barra, así que se busca la fila por
- * su clase y se monta un portal. La barra puede desmontarse y volver (modo
- * lectura, cambio a móvil), por eso se vigila el árbol y se vuelve a buscar:
- * sin fila, no se pinta nada.
+ * Excalidraw no ofrece hueco (túnel) en su pie ni en su barra de móvil, así que
+ * se busca la pieza por su clase (`selector`, fijo) y se monta un portal. Puede
+ * desmontarse y volver (modo lectura, cambio a móvil), por eso se vigila el
+ * árbol y se vuelve a buscar: sin pieza, no se pinta nada.
  */
-export declare function ToolbarSlot({ root, children }: {
+export declare function ToolbarSlot({ root, selector, children }: {
     root: RefObject<HTMLElement | null>;
+    selector: string;
     children: ReactNode;
 }): import("react").ReactPortal | null;
 //# sourceMappingURL=ToolbarSlot.d.ts.map

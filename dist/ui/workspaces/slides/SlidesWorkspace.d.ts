@@ -1,8 +1,8 @@
-import { type RefObject } from 'react';
+import { type ReactNode, type RefObject } from 'react';
 import { type ExcalidrawImperativeAPI } from '../../../core/excal';
 import { type PageSize } from '../../../core/pages';
 import { type FilesMap } from '../../hooks/pageThumbnails';
-import { type ExportContext } from '../../shared/exportActions';
+import { type ExportContext, type SaveFile } from '../../shared/exportActions';
 import type { Canvas2Labels } from '../../shared/labels';
 import type { CanvasWorkspace, WorkspacePanel } from '../types';
 import './slides.css';
@@ -19,6 +19,8 @@ export interface SlidesHostOptions {
     onComment?: () => void;
     /** Archivo › Importar diapositivas: el host lee el fichero, sube sus imágenes y lo convierte. */
     importSlides?: SlidesImport;
+    /** `false` no ofrece la vista del orador: abre otra ventana, y hay sitios que no dejan. */
+    presenterView?: boolean;
 }
 /**
  * Importar diapositivas a la presentación abierta. El host hace lo que solo él
@@ -37,6 +39,8 @@ export interface SlidesImport {
 export interface SlidesWorkspaceProps {
     /** Lo exportado, con sus nombres (ver `CanvasMenu`). */
     onExported?: (files: string[]) => void;
+    /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
+    saveFile?: SaveFile | null;
     api: ExcalidrawImperativeAPI;
     /** El envoltorio `[data-canvas2]`: dentro está Excalidraw. */
     rootRef: RefObject<HTMLDivElement | null>;
@@ -61,6 +65,8 @@ export interface SlidesWorkspaceProps {
     /** El panel abierto del editor (`Canvas2`), el mismo en todos los espacios. */
     openPanel?: string | null;
     onOpenPanelChange?: (id: string | null) => void;
+    /** Ver · Comentar · Editar, en la cabecera junto a Presentar. */
+    modeSwitch?: ReactNode;
     /**
      * El color de la mesa que pinta el lienzo (claro u oscuro, según el tema).
      * Llega por aquí y no leyendo `appState`: al cambiar de tema, el lienzo
