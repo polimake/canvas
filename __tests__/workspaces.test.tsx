@@ -29,6 +29,10 @@ vi.mock('../src/core/excal', () => ({
   },
 }));
 const { Canvas2Editor } = await import('../src/ui/editor/Canvas2');
+/** Un contenedor de escritorio: en jsdom todo mide 0 y saldría la distribución de móvil. */
+const escritorio = (width = 1600) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+  { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 900, width, height: 900, toJSON: () => ({}) } as DOMRect,
+);
 const choose = (name: string) => fireEvent.click(screen.getByRole('menuitemradio', { name }));
 const checked = (name: string) => screen.getByRole('menuitemradio', { name }).getAttribute('aria-checked');
 
@@ -44,6 +48,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('workspace switching', () => {
   it('preserves the engine, scene, selection and history across menu choices', () => {
+    escritorio();
     engine.setSelected(['shape']);
     const onChange = vi.fn();
     const onSceneChange = vi.fn();
@@ -90,6 +95,7 @@ describe('workspace switching', () => {
   });
 
   it('keeps translated choices in the menu without a toolbar or hide button', () => {
+    escritorio();
     const { container } = render(<Canvas2Editor defaultWorkspace="advanced" library={<div>Assets</div>}
       labels={{ workspace: { label: 'Workspace', advanced: 'Advanced', hidePanels: 'Hide', showPanels: 'Show' } }} />);
     expect(screen.getByRole('group', { name: 'Workspace' })).toBeTruthy();
@@ -139,6 +145,7 @@ describe('workspace switching', () => {
   });
 
   it('offers the host agent in both workspaces without remounting the editor', () => {
+    escritorio();
     render(<Canvas2Editor library={<div>Assets</div>} agentPanel={<div>Agent conversation</div>}
       labels={{ dock: { agent: 'Assistant' } }} />);
     expect(screen.queryByText('Agent conversation')).toBeNull();
@@ -201,6 +208,20 @@ it('clamps a preview page that was removed before entering the editor', () => {
 });
 
 describe('dark theme', () => {
+  const tema = (c: HTMLElement) => c.querySelector('[data-canvas2]')?.getAttribute('data-canvas2-theme');
+  it('Experta abre en oscuro mientras nadie elija tema; elegido, manda lo elegido', () => {
+    const { container, rerender } = render(<Canvas2Editor workspace="advanced" pages />);
+    expect(tema(container)).toBe('dark');
+    rerender(<Canvas2Editor workspace="advanced" pages theme="light" themeChoice={{ value: 'app', onChange: vi.fn() }} />);
+    expect(tema(container)).toBe('dark');
+    rerender(<Canvas2Editor workspace="advanced" pages theme="light" themeChoice={{ value: 'light', onChange: vi.fn() }} />);
+    expect(tema(container)).toBe('light');
+    rerender(<Canvas2Editor workspace="advanced" pages theme="light" />);
+    expect(tema(container)).toBe('light');
+    rerender(<Canvas2Editor workspace="design" pages />);
+    expect(tema(container)).not.toBe('dark');
+  });
+
   it('keeps a page design in its real colours: dark chrome, light scene', () => {
     const { container, unmount } = render(<Canvas2Editor theme="dark" pages />);
     // El oscuro de Excalidraw invierte el lienzo: un diseño rojo salía rosa.
@@ -210,6 +231,37 @@ describe('dark theme', () => {
     // Una pizarra sin páginas conserva el modo noche nativo.
     render(<Canvas2Editor theme="dark" />);
     expect(screen.getByTestId('engine').getAttribute('data-theme')).toBe('dark');
+  });
+});
+
+describe('paneles', () => {
+  it('Canva abre en Elementos, y lo que se cierra se queda cerrado', () => {
+    escritorio();
+    render(<Canvas2Editor workspace="design" pages />);
+    expect(screen.getByRole('region', { name: 'Elementos' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Elementos' }));
+    expect(screen.queryByRole('region', { name: 'Elementos' })).toBeNull();
+  });
+
+  it('Experta lleva las páginas en pestañas: se cambia, se añade y se renombra', () => {
+    escritorio();
+    engine = fakeApi([frame('p1', 0, 0, 300, 400), frame('p2', 420, 0, 300, 400)]);
+    const active = vi.fn();
+    const { container } = render(<Canvas2Editor workspace="advanced" pages onActivePageChange={active} />);
+    act(() => { engine.api.updateScene({ elements: engine.get() }); });
+    const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('.canvas2-adv-tabs > div > button')];
+    expect(tabs()).toHaveLength(2);
+    expect(container.querySelector('[data-canvas2-pages]')).toBeNull();
+    fireEvent.click(tabs()[1]);
+    expect(active).toHaveBeenLastCalledWith('p2');
+    expect(tabs()[1].getAttribute('aria-pressed')).toBe('true');
+    fireEvent.doubleClick(tabs()[1]);
+    const input = container.querySelector<HTMLInputElement>('.canvas2-adv-tabs input')!;
+    fireEvent.change(input, { target: { value: 'Portada' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(engine.get().find((e) => e.id === 'p2')?.name).toBe('Portada');
+    fireEvent.click(container.querySelector('.canvas2-adv-add')!);
+    expect(engine.get().filter((e) => e.type === 'frame' && !e.isDeleted)).toHaveLength(3);
   });
 });
 

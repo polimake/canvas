@@ -13,7 +13,7 @@ import {
   fitAllPages,
 } from '../../core/pages';
 import { usePageThumbnails, type FilesMap } from '../hooks/pageThumbnails';
-import { PANEL_FONT, palette } from '../shared/theme';
+import { ISLAND_SHADOW, PANEL_FONT, palette } from '../shared/theme';
 import { FitAllIcon, LockIcon, PlusIcon } from '../shared/icons';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { displayPageName } from '../../core/pageNames';
@@ -26,8 +26,6 @@ export interface PageNavigatorProps {
   theme?: 'light' | 'dark';
   /** Read-only mode: la tira sigue navegando; se ocultan renombrar y reordenar. */
   viewMode?: boolean;
-  /** Excalidraw está en su distribución de móvil: ver `narrow.ts`. */
-  narrow?: boolean;
   /** Controlled active page id. When provided, the strip reflects it instead of
    *  its own local state (so it can stay in sync with the LayersPanel). */
   activeId?: string | null;
@@ -58,8 +56,14 @@ function pagesSignature(pages: PageInfo[]): string {
     .join('|');
 }
 
-/** Ancho de la miniatura del chip; el alto sale de la proporción de la página. */
-const THUMB_W = 38;
+/** Lado mayor de la miniatura: todas caben en la misma fila, sea historia o cuadrado. */
+const THUMB_BOX = 28;
+const thumbSize = (page: { width: number; height: number }) => {
+  const k = THUMB_BOX / Math.max(1, page.width, page.height);
+  return { width: Math.max(8, Math.round(page.width * k)), height: Math.max(8, Math.round(page.height * k)) };
+};
+/** Ancho de cada ficha, igual para todas. */
+const CHIP_W = 38;
 /** Sombra de cada miniatura: sin ella, una página blanca no se distingue de la
  *  isla blanca de la tira. Sombra y no borde, como el resto del cromo. */
 const THUMB_SHADOW = {
@@ -77,7 +81,6 @@ export function PageNavigator({
   api,
   theme = 'light',
   viewMode = false,
-  narrow = false,
   activeId: controlledActiveId,
   onActiveChange,
   labels: labelsProp,
@@ -86,8 +89,6 @@ export function PageNavigator({
   hydrateThumbnailFiles,
   pageSize,
 }: PageNavigatorProps) {
-  // La tira va SIN tarjeta, directamente sobre la mesa, que sigue el tema del
-  // editor (`mesaDelTema`): sus números y «Añadir», también.
   const c = palette[theme];
   const L = mergeLabels(labelsProp);
   // El nombre de una página sin nombre se enseña en el chip: sale del host. Por
@@ -224,13 +225,6 @@ export function PageNavigator({
     setGrabThumb(null);
   };
 
-  // Proporción de la ficha "añadir": la de la última página, para que el hueco
-  // que se ve al final sea del tamaño de lo que se va a crear.
-  const ultima = pages[pages.length - 1];
-  const ghostRatio = ultima
-    ? { width: ultima.width, height: ultima.height }
-    : (pageSize ?? { width: 1080, height: 1350 });
-
   const inputStyle: CSSProperties = {
     width: 64,
     padding: '4px 6px',
@@ -248,31 +242,21 @@ export function PageNavigator({
       // ancla y el lienzo visible deja de ser el contenedor entero.
       data-canvas2-pages=""
       style={{
+        '--strip-hover': c.hover,
         position: 'absolute',
-        // En la distribución de móvil de Excalidraw la altura y el ancho los
-        // pone canvas2.css: en reposo la tira baja a la fila de la isla
-        // inferior (entre el menú y deshacer), y con algo elegido, cuando esa
-        // isla se llena de acciones, sube por encima.
-        // En escritorio, el ancho máximo también lo pone canvas2.css.
-        bottom: narrow ? undefined : 16,
-        left: '50%',
-        transform: 'translateX(-50%)',
+        // Dónde va (centrada en el hueco libre, o encima de la barra del móvil) lo
+        // pone canvas2.css.
         zIndex: 100,
         display: 'flex',
         alignItems: 'center',
         gap: 4,
-        // El mismo aire a los dos lados: la juntura de delante de la primera
-        // página se mete en este relleno (margen negativo, abajo) en vez de
-        // sumarle 10px solo a la izquierda.
-        // 7 aquí + 3 del carril = 10 a cada lado (ver el carril, abajo).
-        padding: '1px 7px',
-        // Sin tarjeta: las miniaturas (con su sombra) sueltas sobre la mesa.
-        borderRadius: 16,
-        background: 'transparent',
+        padding: 4,
+        borderRadius: 18,
+        background: c.bg,
         color: c.fg,
-        boxShadow: 'none',
+        boxShadow: ISLAND_SHADOW[theme],
         fontFamily: PANEL_FONT,
-      }}
+      } as CSSProperties}
     >
       <div
         style={{
@@ -284,9 +268,8 @@ export function PageNavigator({
           gap: 0,
           minWidth: 0,
           overflowX: 'auto',
-          // Aire para la sombra de las miniaturas: el desplazamiento recorta
-          // lo que sale de su caja y la primera salía cortada por la izquierda.
-          padding: 3,
+          scrollbarWidth: 'none',
+          borderRadius: 12,
         }}
       >
       {pages.map((page, index) => {
@@ -311,10 +294,7 @@ export function PageNavigator({
               all: 'unset',
               alignSelf: 'stretch',
               flexShrink: 0,
-              width: 10,
-              // La primera, sobre el relleno de la tira: si no, la izquierda
-              // tenía 10px más de aire que la derecha.
-              marginLeft: index === 0 ? -10 : 0,
+              width: index === 0 ? 0 : 8,
               cursor: 'pointer',
               display: 'grid',
               placeContent: 'center',
@@ -348,7 +328,7 @@ export function PageNavigator({
         // La miniatura respeta la proporción real de la página, así que una
         // story alargada y un cuadrado se distinguen de un vistazo aunque
         // todavía no se haya rasterizado ninguna de las dos.
-        const thumbH = Math.round(THUMB_W * (page.height / Math.max(1, page.width)));
+        const size = thumbSize(page);
         const shift = shiftFor(index);
         return (
           <Fragment key={page.id}>
@@ -384,7 +364,7 @@ export function PageNavigator({
                   if (img && img.complete && img.naturalWidth > 0) {
                     try {
                       const canvas = document.createElement('canvas');
-                      canvas.width = THUMB_W * 2;
+                      canvas.width = size.width * 2;
                       canvas.height = Math.round(canvas.width * (img.naturalHeight / img.naturalWidth));
                       canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
                       snap = canvas.toDataURL('image/png');
@@ -431,19 +411,23 @@ export function PageNavigator({
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: 2,
+              gap: 3,
               cursor: draggingId === page.id ? 'grabbing' : 'pointer',
-              padding: '4px 0',
-              borderRadius: 8,
-              fontSize: 11,
-              fontWeight: 600,
+              justifyContent: 'center',
+              boxSizing: 'border-box',
+              minWidth: CHIP_W,
+              height: 44,
+              borderRadius: 11,
+              fontSize: 9.5,
+              lineHeight: 1,
+              fontWeight: 700,
               flexShrink: 0,
-              color: c.fg,
-              // La activa, entera; las demás, apagadas. Sin fondo ni filo
-              // encima: competían con el contenido (y el cromo no lleva bordes).
+              color: isActive ? c.fg : c.sub,
+              background: isActive ? c.hover : 'transparent',
+              // La activa, sobre gris; todas a plena vista.
               // La que se arrastra deja su hueco tenue en el puesto donde caería.
               opacity:
-                draggingId === page.id ? 0.25 : isActive ? 1 : 0.55,
+                draggingId === page.id ? 0.25 : 1,
               // Mientras arrastras, las demás se deslizan al puesto que les
               // quedaría al soltar: se ve el orden antes de soltar. El destino
               // sale de las posiciones del principio (`slotsRef`), así que
@@ -457,8 +441,7 @@ export function PageNavigator({
             <div
               style={{
                 position: 'relative',
-                width: THUMB_W,
-                height: thumbH,
+                ...size,
                 // El contenido casi recto: la miniatura es la pieza.
                 borderRadius: 2,
                 background: c.hover,
@@ -511,7 +494,7 @@ export function PageNavigator({
                   if (e.key === 'Escape') setRenaming(null);
                 }}
                 onBlur={commitRename}
-                style={{ ...inputStyle, width: THUMB_W + 24 }}
+                style={{ ...inputStyle, width: CHIP_W + 40 }}
               />
             ) : (
               <span>{page.index + 1}</span>
@@ -521,18 +504,13 @@ export function PageNavigator({
         );
       })}
 
-      {/* Añadir al FINAL. Es una ficha del tamaño de una miniatura y con el
-          borde a puntos: se lee como "aquí va la siguiente página", no como un
-          botón más de una barra de herramientas. Sustituye al botón con texto
-          que cerraba la tira, que ocupaba el ancho de dos páginas para decir
-          algo que la propia forma ya dice.
+      </div>
 
-          Va DENTRO del carril, al final, como en Canva: con muchas páginas hay
-          que desplazarse hasta él, pero para eso está la juntura, que siempre
-          tienes al lado de la página que estás mirando. */}
+      {/* Añadir al FINAL. Fuera del carril: con muchas páginas sigue a mano. */}
       {!viewMode && (
         <button
           type="button"
+          className="canvas2-strip-button"
           data-testid="canvas2-add-page"
           aria-label={L.pages.addAtEnd}
           title={L.pages.addAtEnd}
@@ -540,82 +518,18 @@ export function PageNavigator({
             const last = pages[pages.length - 1];
             createPage(last ? { width: last.width, height: last.height } : pageSize);
           }}
-          style={{
-            all: 'unset',
-            cursor: 'pointer',
-            flexShrink: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 2,
-            padding: '4px 0',
-            // El mismo aire que hay entre dos páginas (la juntura mide 10):
-            // pegada a la última, su sombra y la ficha se montaban.
-            marginLeft: pages.length > 0 ? 10 : 0,
-            borderRadius: 8,
-            color: c.sub,
-            fontSize: 11,
-            fontWeight: 600,
-          }}
         >
-          <span
-            className="canvas2-page-ghost"
-            style={{
-              width: THUMB_W,
-              height: Math.round(THUMB_W * (ghostRatio.height / Math.max(1, ghostRatio.width))),
-              borderRadius: 2,
-              // Relleno suave, sin filo: nada del cromo lleva borde.
-              background: c.hover,
-              display: 'grid',
-              placeContent: 'center',
-              lineHeight: 0,
-            }}
-          >
-            <PlusIcon />
-          </span>
-          {/* «Añadir» en palabras: el número de la siguiente página no decía
-              qué hacía la ficha. */}
-          <span aria-hidden="true" style={{ fontWeight: 500 }}>{L.pages.addShort}</span>
+          <PlusIcon />
         </button>
       )}
-      </div>
 
-      {/* Ver todas. Va PEGADO al carril y fuera de su scroll horizontal: en un
-          diseño de 20 páginas el botón se iría a la derecha con la tira y
-          justo entonces es cuando más falta hace. Con una sola página no
-          aporta nada sobre el encuadre que ya tienes.
-
-          Separado por un filo: es lo único de la tira que NO es una página, y
-          sin la línea se leía como una ficha más del carril. */}
+      {/* Ver todas, también fuera del carril: en un diseño de 20 páginas es cuando
+          más falta hace. Con una sola no aporta nada. */}
       {pages.length > 1 && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexShrink: 0,
-            paddingLeft: 8,
-            marginLeft: 6,
-            borderLeft: `1px solid ${c.border}`,
-          }}
-        >
-          <button
-            type="button"
-            aria-label={L.pages.fitAll}
-            title={L.pages.fitAll}
-            onClick={() => fitAllPages(api)}
-            style={{
-              all: 'unset',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              padding: '4px 5px',
-              borderRadius: 6,
-              color: c.sub,
-            }}
-          >
-            <FitAllIcon />
-          </button>
-        </div>
+        <button type="button" className="canvas2-strip-button" aria-label={L.pages.fitAll} title={L.pages.fitAll}
+          onClick={() => fitAllPages(api)}>
+          <FitAllIcon />
+        </button>
       )}
 
       {/* Por qué no ha aparecido la página. Va sobre la tira y no dentro del
@@ -674,8 +588,7 @@ export function PageNavigator({
             >
               <div
                 style={{
-                  width: THUMB_W,
-                  height: Math.round(THUMB_W * (page.height / Math.max(1, page.width))),
+                  ...thumbSize(page),
                   borderRadius: 2,
                   background: c.hover,
                   overflow: 'hidden',

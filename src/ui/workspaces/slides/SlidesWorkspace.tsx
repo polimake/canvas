@@ -87,6 +87,8 @@ export interface SlidesWorkspaceProps {
   /** El panel abierto del editor (`Canvas2`), el mismo en todos los espacios. */
   openPanel?: string | null;
   onOpenPanelChange?: (id: string | null) => void;
+  /** Ver · Comentar · Editar, en la cabecera junto a Presentar. */
+  modeSwitch?: ReactNode;
   /**
    * El color de la mesa que pinta el lienzo (claro u oscuro, según el tema).
    * Llega por aquí y no leyendo `appState`: al cambiar de tema, el lienzo
@@ -99,7 +101,7 @@ export interface SlidesWorkspaceProps {
 const MENUBAR_H = 34;
 const TOOLBAR_H = 52;
 const FILMSTRIP_W = 224;
-const RAIL_W = 68;
+const RAIL_W = 80;
 const PANEL_W = 336;
 const NOTES_H = 96;
 const STAGE_PAD = 16;
@@ -584,8 +586,8 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
 
       {!menusHidden && (
         <SlidesMenuBar title={host?.title} menus={menus} label={L.menubar} status={status}
-          end={<PresentButton labels={labels} shortcut={shortcutLabel('present', keyWords)}
-            presenterView={host?.presenterView} onPresent={({ fromStart, presenter }) => present(fromStart, presenter)} />} />
+          end={<>{props.modeSwitch}<PresentButton labels={labels} shortcut={shortcutLabel('present', keyWords)}
+            presenterView={host?.presenterView} onPresent={({ fromStart, presenter }) => present(fromStart, presenter)} /></>} />
       )}
 
       <SlidesToolbar

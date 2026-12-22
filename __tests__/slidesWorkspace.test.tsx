@@ -140,18 +140,19 @@ describe('espacio Presentación', () => {
     expect(notes.value).toBe('');
   });
 
-  it('con una herramienta de dibujo, Fondo · Componentes · Tema dejan sitio a las opciones de formato', () => {
+  it('con una herramienta de dibujo, Fondo · Componentes · Marca dejan sitio a las opciones de formato', () => {
+    const barra = () => within(document.querySelector<HTMLElement>('.canvas2-slides-pill')!);
     mount({ brandKit: { mainColor: '#3a39f5' } });
-    expect(screen.getByRole('button', { name: 'Tema' })).toBeTruthy();
+    expect(barra().getByRole('button', { name: 'Marca' })).toBeTruthy();
     act(() => { engine.api.updateScene({ appState: { activeTool: { type: 'rectangle' } } }); });
-    expect(screen.queryByRole('button', { name: 'Tema' })).toBeNull();
+    expect(barra().queryByRole('button', { name: 'Marca' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Fondo' })).toBeNull();
     act(() => { engine.api.updateScene({ appState: { activeTool: { type: 'selection' } } }); });
-    expect(screen.getByRole('button', { name: 'Tema' })).toBeTruthy();
+    expect(barra().getByRole('button', { name: 'Marca' })).toBeTruthy();
     // Algo de DENTRO de la diapositiva: el marco no se deja seleccionar (es fijo).
     act(() => { engine.api.updateScene({ elements: [...engine.get(), member('caja', 'p1', 100, 100, 200, 200)] }); });
     act(() => { engine.setSelected(['caja']); });
-    expect(screen.queryByRole('button', { name: 'Tema' })).toBeNull();
+    expect(barra().queryByRole('button', { name: 'Marca' })).toBeNull();
   });
 
   it('las herramientas van al motor; la imagen abre la biblioteca del host', () => {

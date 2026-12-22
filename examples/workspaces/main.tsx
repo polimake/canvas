@@ -6,7 +6,7 @@ import './demo.css';
 
 /** Standalone browser fixture: no Studio services or private documents. */
 function Demo() {
-  const [choice, setChoice] = useState<CanvasThemeChoiceValue>('light');
+  const [choice, setChoice] = useState<CanvasThemeChoiceValue>('app');
   const theme = choice === 'dark' ? 'dark' : 'light';
   const [resources, setResources] = useState(false);
   // `?view` abre el lienzo en solo lectura, como la pestaña Lienzo en modo Ver.

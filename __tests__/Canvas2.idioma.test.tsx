@@ -34,6 +34,11 @@ vi.mock('../src/core/excal', () => ({
 const { Canvas2Editor } = await import('../src/ui/editor/Canvas2');
 const { DEFAULT_LABELS, EN_LABELS } = await import('../src/ui/shared/labels');
 
+/** Un contenedor de escritorio: en jsdom todo mide 0 y saldría la distribución de móvil. */
+const escritorio = (width = 1600) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+  { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 900, width, height: 900, toJSON: () => ({}) } as DOMRect,
+);
+
 const papel = (id: string, frameId: string, x: number) => ({
   ...member(id, frameId, x, 0, 1080, 1080),
   locked: true,
@@ -97,6 +102,7 @@ const aparece = (visto: string, texto: string) =>
  */
 function montar(langCode?: string) {
   engine = fakeApi(escena());
+  Object.assign(engine.api, { setActiveTool: vi.fn() });
   engine.setSelected(['caja']);
   render(
     <Canvas2Editor
@@ -130,6 +136,7 @@ function recorrer(langCode?: string): string {
 
 beforeEach(() => {
   localStorage.clear();
+  escritorio();
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -29,6 +29,23 @@ export interface Canvas2Labels {
     diamond: string;
     arrow: string;
     draw: string;
+    /** Más herramientas en Elementos (vista Canva) y volver a seleccionar. */
+    line: string;
+    image: string;
+    eraser: string;
+    shapes: string;
+    lines: string;
+    more: string;
+    done: string;
+    hand: string;
+    insertGroup: string;
+    designGroup: string;
+    panelsButton: string;
+    nothingSelected: string;
+    collapsePanel: string;
+    expandPanel: string;
+    /** La barra de estado de Experta. */
+    pageOf: (index: number, total: number) => string;
     label: string;
     excalidraw: string;
     design: string;
@@ -598,6 +615,21 @@ export const DEFAULT_LABELS: Canvas2Labels = {
     diamond: 'Rombo',
     arrow: 'Flecha',
     draw: 'Dibujar',
+    line: 'Línea',
+    image: 'Imagen',
+    eraser: 'Borrador',
+    shapes: 'Formas',
+    lines: 'Líneas y dibujo',
+    more: 'Más',
+    done: 'Listo',
+    hand: 'Mover el lienzo',
+    insertGroup: 'Insertar',
+    designGroup: 'Diseño',
+    panelsButton: 'Paneles',
+    nothingSelected: 'Nada seleccionado',
+    collapsePanel: 'Plegar',
+    expandPanel: 'Desplegar',
+    pageOf: (index, total) => `Página ${index} de ${total}`,
     label: 'Espacio de trabajo',
     excalidraw: 'Libre',
     design: 'Canva',
@@ -609,9 +641,9 @@ export const DEFAULT_LABELS: Canvas2Labels = {
     hidePanels: 'Ocultar paneles',
     frameTool: 'Marco',
     findOnCanvas: 'Buscar en el lienzo',
-    excalidrawHint: 'Lienzo libre, con las herramientas a la izquierda.',
-    designHint: 'Elementos, texto y marca en una columna a la izquierda.',
-    advancedHint: 'Propiedades y capas siempre abiertas a la derecha.',
+    excalidrawHint: 'Lo mínimo a la vista: herramientas y la página.',
+    designHint: 'Paneles con nombre a la izquierda, opciones arriba.',
+    advancedHint: 'Todo acoplado, con las capas siempre a mano.',
     slidesHint: 'Diapositivas en fila, notas y botón Presentar.',
     theme: 'Tema del lienzo',
     themeApp: 'Como la app',
@@ -800,6 +832,21 @@ export const EN_LABELS: Canvas2Labels = {
     diamond: 'Diamond',
     arrow: 'Arrow',
     draw: 'Draw',
+    line: 'Line',
+    image: 'Image',
+    eraser: 'Eraser',
+    shapes: 'Shapes',
+    lines: 'Lines and drawing',
+    more: 'More',
+    done: 'Done',
+    hand: 'Move the canvas',
+    insertGroup: 'Insert',
+    designGroup: 'Design',
+    panelsButton: 'Panels',
+    nothingSelected: 'Nothing selected',
+    collapsePanel: 'Collapse',
+    expandPanel: 'Expand',
+    pageOf: (index, total) => `Page ${index} of ${total}`,
     label: 'Workspace',
     excalidraw: 'Free',
     design: 'Design',
@@ -811,9 +858,9 @@ export const EN_LABELS: Canvas2Labels = {
     hidePanels: 'Hide panels',
     frameTool: 'Frame tool',
     findOnCanvas: 'Find on canvas',
-    excalidrawHint: 'Free canvas, with the tools on the left.',
-    designHint: 'Elements, text and brand in a column on the left.',
-    advancedHint: 'Properties and layers always open on the right.',
+    excalidrawHint: 'The bare minimum: tools and the page.',
+    designHint: 'Named panels on the left, options on top.',
+    advancedHint: 'Everything docked, layers always at hand.',
     slidesHint: 'Slides in a row, notes and a Present button.',
     theme: 'Canvas theme',
     themeApp: 'Same as the app',

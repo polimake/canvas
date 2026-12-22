@@ -28,12 +28,15 @@ export function PageSizePicker({
   page,
   theme = 'light',
   labels: L,
+  compact = false,
   onResized,
 }: {
   api: ExcalidrawImperativeAPI;
   page: PageInfo;
   theme?: 'light' | 'dark';
   labels: Canvas2Labels;
+  /** En el dock de Experta: los formatos en un desplegable, sin explicación. */
+  compact?: boolean;
   /** Tras cambiar el tamaño (para llevar la vista a la página, cerrar…). */
   onResized?: (size: PageSize) => void;
 }) {
@@ -76,10 +79,20 @@ export function PageSizePicker({
   );
 
   return (
-    <div data-testid="canvas2-page-size" className="canvas2-size"
+    <div data-testid="canvas2-page-size" className="canvas2-size" data-compact={compact ? '' : undefined}
       style={{ '--size-fg': c.fg, '--size-sub': c.sub, '--size-hover': c.hover, '--size-ink': c.active,
         '--size-ink-fg': c.activeFg, '--size-bg': c.bg, fontFamily: PANEL_FONT } as CSSProperties}>
-      <div className="canvas2-size-list">
+      {compact ? (
+        <select className="canvas2-size-select" aria-label={L.menu.size}
+          value={PAGE_SIZE_PRESETS.find((p) => p.width === page.width && p.height === page.height)?.key ?? ''}
+          onChange={(e) => {
+            const preset = PAGE_SIZE_PRESETS.find((p) => p.key === e.target.value);
+            if (preset) apply(preset);
+          }}>
+          <option value="" disabled>{L.menu.customSize}</option>
+          {PAGE_SIZE_PRESETS.map((preset) => <option key={preset.key} value={preset.key}>{L.sizes[preset.key] ?? preset.label}</option>)}
+        </select>
+      ) : <><div className="canvas2-size-list">
         {PAGE_SIZE_PRESETS.map((preset) => {
           const scale = GLYPH / Math.max(preset.width, preset.height);
           return (
@@ -95,7 +108,7 @@ export function PageSizePicker({
         })}
       </div>
 
-      <div className="canvas2-size-heading">{L.menu.customSize}</div>
+      <div className="canvas2-size-heading">{L.menu.customSize}</div></>}
       <div className="canvas2-size-custom">
         {field(L.menu.width, customW, setCustomW)}
         <span aria-hidden="true">×</span>
@@ -109,7 +122,7 @@ export function PageSizePicker({
       <label className="canvas2-size-switch">
         <span>
           <b>{L.menu.scaleContent}</b>
-          <small>{L.menu.scaleContentHint}</small>
+          {!compact && <small>{L.menu.scaleContentHint}</small>}
         </span>
         <input type="checkbox" checked={scaleContent} onChange={(e) => setScaleContent(e.target.checked)} />
         <i aria-hidden="true" />

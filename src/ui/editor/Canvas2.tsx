@@ -15,6 +15,8 @@ import { PageNavigator } from '../navigation/PageNavigator';
 import { VideoFramePicker } from '../overlays/VideoFramePicker';
 import { CanvasMenu, type CanvasThemeChoice } from '../navigation/CanvasMenu';
 import { PageActions } from '../navigation/PageActions';
+import { ObjectActions } from '../navigation/ObjectActions';
+import { DrawingDone, HandButton } from '../navigation/DrawingTools';
 import { ModeSwitch, type Canvas2ModeControl } from '../navigation/ModeSwitch';
 import { DesignPanel } from '../panels/DesignPanel';
 import { InsertPanel } from '../panels/InsertPanel';
@@ -22,6 +24,8 @@ import { BrandGallery } from '../panels/BrandGallery';
 import { WorkspaceIcon } from '../workspaces/WorkspaceIcon';
 import { LayersPanel } from '../panels/LayersPanel';
 import { WorkspaceLayout } from '../workspaces/WorkspaceLayout';
+import { AdvancedChrome } from '../workspaces/advanced/AdvancedChrome';
+import { isCompactWidth, isWideWidth, workspaceChrome } from '../workspaces/chrome';
 import { CANVAS_WORKSPACES, type CanvasWorkspace, type WorkspacePanel } from '../workspaces/types';
 import { SlidesWorkspace, type SlidesHostOptions } from '../workspaces/slides/SlidesWorkspace';
 import { readWorkspace, saveWorkspace } from '../workspaces/preference';
@@ -30,7 +34,7 @@ import { useIsNarrow } from '../hooks/narrow';
 import { EXCALIDRAW_MOBILE, lacksRoomForSlides } from '../../core/mobile';
 import { ToolbarSlot } from './ToolbarSlot';
 import type { FilesMap } from '../hooks/pageThumbnails';
-import { addPage, createBlankScene, goToPage, listPages, pageInView, relayoutPages, type PageSize } from '../../core/pages';
+import { addPage, createBlankScene, goToPage, isPageFitted, listPages, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
 import { commitElements } from '../../core/mutate';
 import { indexDuplicates } from '../../core/duplicate';
 import { ensurePagePapers, hasRaisedPaper, mesaDelTema, mesaGuardada } from '../../core/background';
@@ -343,15 +347,15 @@ export interface Canvas2EditorProps {
    */
   rightEdge?: ReactNode;
   /**
-   * Selector de modo del host (Ver · Comentar · Editar), en una píldora abajo
-   * a la derecha con solo los modos permitidos. canvas2 solo lo pinta; el host
-   * decide qué significa cada modo (y pasa `viewMode`).
+   * Selector de modo del host (Ver · Comentar · Editar), en una píldora con solo
+   * los modos permitidos: abajo a la derecha, arriba en Experta y Presentación.
+   * canvas2 solo lo pinta; el host decide qué significa cada modo (y pasa `viewMode`).
    */
   modeControl?: Canvas2ModeControl;
   /**
-   * Botones del host en texto al final de la píldora de herramientas (p. ej.
-   * «Recursos», que abre la mediateca en la columna de al lado). Solo en la
-   * vista Excalidraw y en pantalla ancha.
+   * Botones del host junto a los paneles (p. ej.
+   * «Recursos», que abre la mediateca en la columna de al lado). Salen junto a
+   * los paneles en Libre, Canva, Experta y en la hoja del móvil.
    */
   toolbarActions?: Canvas2ToolbarAction[];
 }
@@ -372,7 +376,7 @@ export interface Canvas2ToolbarAction {
   label: string;
   pressed?: boolean;
   onSelect: () => void;
-  /** Icono en móvil, donde la acción va en la tira de iconos y no en texto. Sin él, una carpeta. */
+  /** Icono en la barra lateral de Canva. Sin él, una carpeta. */
   icon?: ReactNode;
 }
 
@@ -549,9 +553,18 @@ export function Canvas2Editor({
   const [localWorkspace, setLocalWorkspace] = useState(() =>
     opensInSlidesRef.current ? 'slides' : readWorkspace(defaultWorkspace),
   );
-  /** Panel abierto en la vista Excalidraw (flecha, pestañas o píldora); el host puede llevarlo. */
-  const [localOpenPanel, setLocalOpenPanel] = useState<string | null>(null);
-  const openPanel = openPanelProp !== undefined ? openPanelProp : localOpenPanel;
+  // Nuestro cromo se coloca por píxeles sobre el lienzo, así que tiene que saber
+  // cuándo Excalidraw ha cambiado a su distribución de móvil y ha puesto sus
+  // propias islas justo ahí. Ver narrow.ts.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const narrow = useIsNarrow(rootRef);
+  /** Panel abierto, el mismo en todas las vistas; el host puede llevarlo.
+   *  `undefined`: nadie ha abierto ni cerrado ninguno todavía. */
+  const [localOpenPanel, setLocalOpenPanel] = useState<string | null | undefined>(undefined);
+  // Canva no tiene barra de herramientas: se dibuja desde Elementos, así que
+  // sale abierto hasta que alguien elija otro o lo cierre.
+  const initialPanel = (workspaceProp ?? localWorkspace) === 'design' && !narrow && !viewMode ? 'elements' : null;
+  const openPanel = openPanelProp !== undefined ? openPanelProp : localOpenPanel === undefined ? initialPanel : localOpenPanel;
   const openPanelRef = useRef(openPanel);
   openPanelRef.current = openPanel;
   const setOpenPanel = useCallback(
@@ -564,9 +577,11 @@ export function Canvas2Editor({
     [onOpenPanelChange],
   );
   const workspace = workspaceProp ?? localWorkspace;
-  // El tema lo elige quien monta el editor (Ajustes > Canvas en el desktop);
-  // el espacio avanzado ya no se lo cambia por su cuenta.
-  const theme = themeProp;
+  // El tema lo elige quien monta el editor o quien edita en el menú ☰. Si nadie ha
+  // elegido, la vista Experta abre en oscuro (Oliver, 22/12): el diseño conserva
+  // sus colores, solo cambia lo de alrededor.
+  const themeUnset = themeChoice ? themeChoice.value === 'app' : themeProp === undefined;
+  const theme = workspace === 'advanced' && themeUnset ? 'dark' : themeProp;
   /**
    * El tema con el que Excalidraw PINTA la escena. Su oscuro invierte el lienzo
    * entero con un filtro CSS (`invert(93%) hue-rotate(180deg)`) y contrainvierte
@@ -670,11 +685,6 @@ export function Canvas2Editor({
       api.updateScene({ appState: { viewBackgroundColor: quiere } });
     }
   }, [api, pages, theme]);
-  // Nuestro cromo flotante (tira de páginas, dock) se coloca por píxeles sobre
-  // el lienzo, así que tiene que saber cuándo Excalidraw ha cambiado a su
-  // distribución de móvil y ha puesto sus propias islas justo ahí. Ver narrow.ts.
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const narrow = useIsNarrow(rootRef);
   const tightForSlides = useIsNarrow(rootRef, lacksRoomForSlides);
   /**
    * Presentación necesita páginas y sitio: sin páginas (pizarra libre) o en
@@ -692,6 +702,48 @@ export function Canvas2Editor({
   // La misma, a mano para los manejadores de teclado, que la leen fuera del render.
   const activePageIdRef = useRef(activePageId);
   activePageIdRef.current = activePageId;
+
+  // ── Lo que tapan los paneles y dónde cabe la página (workspaces/chrome.ts) ──
+  const compact = useIsNarrow(rootRef, isCompactWidth);
+  const wide = useIsNarrow(rootRef, isWideWidth);
+  const [rootHeight, setRootHeight] = useState(800);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => { if (el.clientHeight) setRootHeight(el.clientHeight); });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const panelIds = [
+    ...(viewMode ? [] : [
+      componentsPanel ? 'components' : '', library ? 'library' : '', agentPanel ? 'agent' : '',
+      api && brandKit ? 'brand' : '', api && pages ? 'design' : '', api && layers && pages ? 'layers' : '',
+      ...(api && (layoutWorkspace === 'design' || layoutWorkspace === 'advanced') ? ['elements', 'text'] : []),
+    ]),
+    ...(hostPanels ?? []).map((panel) => panel.id),
+  ].filter(Boolean);
+  const chrome = workspaceChrome({
+    workspace: layoutWorkspace, narrow, compact, wide, viewMode, height: narrow ? rootHeight : 0,
+    hasPanels: panelIds.length > 0 || (!viewMode && Boolean(toolbarActions?.length)),
+    panelOpen: Boolean(openPanel && panelIds.includes(openPanel)),
+  });
+  const insets = pages && !slidesActive ? chrome.insets : null;
+  const insetsRef = useRef<PageInsets | null>(null);
+  const insetsReady = useRef(false);
+  // Al abrir o cerrar un panel, la página se recoloca en el hueco que queda: si
+  // estaba encajada, o si el panel la iba a tapar. A quien se ha acercado a un
+  // detalle no se le mueve la vista.
+  useEffect(() => {
+    if (!api) return;
+    const before = insetsRef.current;
+    insetsRef.current = insets;
+    const id = activePageIdRef.current;
+    const move = insetsReady.current && insets && id
+      && (!before || isPageFitted(api, id) || (pageIsClear(api, id, before) && !pageIsClear(api, id, insets)));
+    setPageInsets(api, insets);
+    insetsReady.current = true;
+    if (move) goToPage(api, id);
+  }, [api, insets?.top, insets?.right, insets?.bottom, insets?.left]);
   /**
    * Cuántos saltos a una página se han pedido (tira, acciones del rótulo,
    * RePág/AvPág). El seguimiento del encuadre decide la activa 150 ms después
@@ -983,7 +1035,8 @@ export function Canvas2Editor({
       if (!page) return false;
       const { scrollX, zoom } = api.getAppState();
       const left = (page.x + scrollX) * zoom.value;
-      return left >= 0 && left + page.width * zoom.value <= viewWidth;
+      const free = insetsRef.current ?? { left: 0, right: 0 };
+      return left >= free.left - 1 && left + page.width * zoom.value <= viewWidth - free.right + 1;
     };
     const observer = new ResizeObserver(() => {
       const next = root.clientWidth;
@@ -1173,15 +1226,14 @@ export function Canvas2Editor({
   }, [pages, api]);
 
   const workspacePanels: WorkspacePanel[] = [];
-  // Componentes va en la píldora de herramientas, como en el diseño.
-  if (!viewMode && componentsPanel) workspacePanels.push({ id: 'components', title: L.components.title, content: componentsPanel, inToolbar: true });
+  if (!viewMode && componentsPanel) workspacePanels.push({ id: 'components', title: L.components.title, content: componentsPanel });
   if (!viewMode && api) {
     // «Elementos» y «Texto» repetían la barra de herramientas de arriba: en la
     // vista Excalidraw sobran. Las otras vistas los conservan porque su barra
     // se esconde o cambia de sitio.
     if (layoutWorkspace !== 'excalidraw') {
       workspacePanels.push({ id: 'elements', title: L.workspace.elements,
-        content: <InsertPanel api={api} pageId={activePageId} labels={L} /> });
+        content: <InsertPanel api={api} pageId={activePageId} labels={L} tools={layoutWorkspace === 'design'} /> });
       workspacePanels.push({ id: 'text', title: L.workspace.text,
         content: <InsertPanel api={api} pageId={activePageId} text labels={L}
           families={{ heading: brand.headingFamily, body: brand.bodyFamily }} /> });
@@ -1191,7 +1243,8 @@ export function Canvas2Editor({
   if (!viewMode && api && brandKit) workspacePanels.push({ id: 'brand', title: L.workspace.brand,
     content: <BrandGallery api={api} activePageId={activePageId} brandKit={brandKit} theme={theme} labels={L} embedded /> });
   if (!viewMode && api && pages) workspacePanels.push({ id: 'design', title: L.workspace.page,
-    content: <DesignPanel api={api} activePageId={activePageId} theme={theme} brandKit={brandKit} labels={L} /> });
+    content: <DesignPanel api={api} activePageId={activePageId} theme={theme} brandKit={brandKit} labels={L}
+      brand={false} compact={layoutWorkspace === 'advanced' && !narrow} /> });
   if (!viewMode && agentPanel) workspacePanels.push({ id: 'agent', title: L.dock.agent, content: agentPanel });
   if (!viewMode && api && layers && pages) workspacePanels.push({ id: 'layers', title: L.dock.layers,
     content: <LayersPanel api={api} activePageId={activePageId} theme={theme} labels={L} embedded /> });
@@ -1218,28 +1271,15 @@ export function Canvas2Editor({
     ]
     : workspacePanels;
 
-  // Tras un separador, en texto: los paneles que van en la píldora y los
-  // botones del host. Fuera de la vista Excalidraw esos paneles siguen en su
-  // lista de siempre.
-  const pillPanels = layoutWorkspace === 'excalidraw' ? workspacePanels.filter(panel => panel.inToolbar) : [];
-  const pillActions: Canvas2ToolbarAction[] = [
-    ...pillPanels.map(panel => ({
-      id: panel.id,
-      label: panel.title,
-      pressed: openPanel === panel.id,
-      onSelect: () => setOpenPanel(current => (current === panel.id ? null : panel.id)),
-      icon: panel.icon,
-    })),
-    ...(layoutWorkspace === 'excalidraw' && !viewMode ? toolbarActions ?? [] : []),
-  ];
+  const panelActions = viewMode ? undefined
+    : (toolbarActions ?? []).map(action => ({ ...action, icon: action.icon ?? <WorkspaceIcon name="library" /> }));
+  const modeSwitch = modeControl ? <ModeSwitch {...modeControl} theme={theme} narrow={narrow} labels={L.mode} /> : null;
+  // Presentación tiene su barra; en móvil, Excalidraw pinta duplicar y borrar abajo.
+  const floating = api && !viewMode && !narrow;
 
   return (
     <WorkspaceLayout className={className} workspace={layoutWorkspace}
-      panels={workspacePanels} narrow={narrow}
-      // En móvil la píldora no se pinta: los botones del host van a la tira.
-      actions={narrow && layoutWorkspace === 'excalidraw' && !viewMode
-        ? (toolbarActions ?? []).map(action => ({ ...action, icon: action.icon ?? <WorkspaceIcon name="library" /> }))
-        : undefined}
+      panels={workspacePanels} narrow={narrow} actions={panelActions} chrome={chrome}
       theme={theme} labels={L} openPanel={openPanel} onOpenPanelChange={setOpenPanel}>
     <div
       ref={rootRef}
@@ -1486,11 +1526,10 @@ export function Canvas2Editor({
         onPickFrame={onPickVideoFrame}
       />
       {/* En Presentación la tira de páginas es la de diapositivas (SlidesWorkspace). */}
-      {pages && api && !slidesActive && (
+      {pages && api && !slidesActive && (narrow || layoutWorkspace !== 'advanced') && (
         <PageNavigator
           api={api}
           theme={theme}
-          narrow={narrow}
           viewMode={viewMode}
           activeId={activePageId}
           onActiveChange={elegirPagina}
@@ -1501,20 +1540,25 @@ export function Canvas2Editor({
           labels={L}
         />
       )}
-      {pillActions.length > 0 && !narrow ? (
-        <ToolbarSlot root={rootRef}>
-          <span className="canvas2-toolbar-divider" aria-hidden="true" />
-          {/* En el riel de la izquierda (vista Excalidraw, escritorio) se ve el
-              icono y el nombre queda para el lector y el `title`; en las otras
-              vistas, el texto como siempre (canvas2.css). */}
-          {pillActions.map(action => (
-            <button key={action.id} type="button" className="canvas2-toolbar-text"
-              title={action.label}
-              aria-pressed={action.pressed ?? undefined} onClick={action.onSelect}>
-              {action.icon ?? <WorkspaceIcon name="library" />}
-              <span className="canvas2-toolbar-label">{action.label}</span>
-            </button>
-          ))}
+      {api && layoutWorkspace === 'advanced' && !narrow ? (
+        <AdvancedChrome api={api} root={rootRef} labels={L} pages={Boolean(pages)} pageSize={pageSize}
+          activePageId={activePageId} onActiveChange={elegirPagina} viewMode={viewMode} />
+      ) : null}
+      {floating && layoutWorkspace !== 'advanced' ? <ObjectActions api={api} root={rootRef} labels={L} /> : null}
+      {floating && layoutWorkspace === 'design' ? <>
+        <DrawingDone api={api} labels={L} />
+        <ToolbarSlot root={rootRef} selector=".layer-ui__wrapper__footer-left section"><HandButton api={api} labels={L} /></ToolbarSlot>
+      </> : null}
+      {/* Móvil: los paneles se abren desde la barra de abajo de Excalidraw. */}
+      {narrow && workspacePanels.length > 0 ? (
+        <ToolbarSlot root={rootRef} selector=".App-bottom-bar .App-toolbar-content">
+          <button type="button" className="canvas2-panels-button" title={L.workspace.panelsButton}
+            aria-label={L.workspace.panelsButton} aria-expanded={Boolean(openPanel)}
+            onClick={() => setOpenPanel((current) => (current ? null
+              : (workspacePanels.find((panel) => panel.id === 'design') ?? workspacePanels[0]).id))}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><path d="M14.5 4v16" /></svg>
+            <span aria-hidden="true">{L.workspace.panelsButton}</span>
+          </button>
         </ToolbarSlot>
       ) : null}
       {/* En Presentación, a la izquierda de la tira de paneles (y del panel
@@ -1524,7 +1568,7 @@ export function Canvas2Editor({
           data-canvas2-right-edge=""
           style={{
             position: 'absolute',
-            right: slidesActive ? 'var(--slides-right, 0px)' : 0,
+            right: slidesActive ? 'var(--slides-right, 0px)' : 'var(--c2-right, 0px)',
             top: '50%',
             transform: 'translateY(-50%)',
             zIndex: 100,
@@ -1559,12 +1603,11 @@ export function Canvas2Editor({
           lang={langCode}
           openPanel={openPanel}
           onOpenPanelChange={setOpenPanel}
+          modeSwitch={modeSwitch}
         />
       ) : null}
       {stageOverlay ? <div className="canvas2-stage-overlay">{stageOverlay}</div> : null}
-      {modeControl ? (
-        <ModeSwitch {...modeControl} theme={theme} narrow={narrow} labels={L.mode} />
-      ) : null}
+      {slidesActive ? null : modeSwitch}
       {pages && api && !viewMode && !slidesActive && (
         <PageActions
           api={api}
