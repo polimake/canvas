@@ -61,7 +61,7 @@ describe('workspace switching', () => {
     expect(surface.getAttribute('data-grid')).toBe('false');
     choose('Canva');
     expect(surface.hasAttribute('data-grid')).toBe(false);
-    choose('Excalidraw');
+    choose('Libre');
     expect(container.querySelector('[data-workspace="excalidraw"]')).toBeTruthy();
     expect(screen.getByTestId('engine')).toBe(surface);
     expect(mounted).toHaveBeenCalledTimes(1);
@@ -154,7 +154,7 @@ describe('workspace switching', () => {
   it.each([undefined, 'invalid'])('defaults to Excalidraw for a missing or invalid preference (%s)', (saved) => {
     if (saved) localStorage.setItem(WORKSPACE_STORAGE_KEY, saved);
     render(<Canvas2Editor />);
-    expect(checked('Excalidraw')).toBe('true');
+    expect(checked('Libre')).toBe('true');
   });
 
   it('remembers the selection on remount, including the page editor', () => {

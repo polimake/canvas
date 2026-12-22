@@ -220,7 +220,7 @@ describe('espacio Presentación', () => {
     expect(root.style.getPropertyValue('--slides-top')).not.toBe('');
     openMenu('Ver');
     fireEvent.pointerEnter(screen.getByRole('menuitem', { name: 'Espacio de trabajo' }).parentElement!);
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Excalidraw' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Libre' }));
     expect(container.querySelector('[data-workspace="excalidraw"]')).toBeTruthy();
     expect(screen.queryByRole('menubar')).toBeNull();
     expect(root.style.getPropertyValue('--slides-top')).toBe('');
