@@ -120,7 +120,8 @@ const PRUEBAS = [
     await p.pagina.keyboard.press("End");
     await p.pagina.keyboard.type(" y adiós");
     await p.pagina.keyboard.press("Control+s");
-    await p.pagina.waitForFunction(() => nucleo.texto("ref-opaca").includes("Hola y adiós"));
+    // Sobre «Hola» o en un texto nuevo: depende de dónde caiga la página.
+    await p.pagina.waitForFunction(() => nucleo.texto("ref-opaca").includes(" y adiós\""));
   }],
   ["un cambio de fuera entra sin mover la vista, y no se deshace", "", async (p) => {
     await abierto(p);
