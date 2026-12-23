@@ -13,3 +13,7 @@ artifacts/
 
 # Caché de yarn de scripts/excalidraw.mjs (se borra sola al acabar)
 vendor/.yarn-cache/
+
+# El plugin del escritorio: su compilación y dónde está el kit de marca en este PC
+dist-plugin/
+plugin/.env.local

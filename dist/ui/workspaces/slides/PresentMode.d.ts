@@ -11,6 +11,8 @@ export interface PresentModeProps {
     onExit: (lastId: string | null) => void;
     /** Abrir directamente con la vista del orador. */
     presenter?: boolean;
+    /** Ofrecer la vista del orador, que abre otra ventana. Por defecto, sí. */
+    presenterView?: boolean;
 }
 /**
  * Presentar a pantalla completa, como en Slides.
@@ -20,5 +22,5 @@ export interface PresentModeProps {
  * las imágenes por su URL, sin hidratarlas. Se pintan bajo demanda (la actual
  * y la siguiente) y se guardan para no repetir. Las que se saltan no salen.
  */
-export declare function PresentMode({ api, slides, startId, labels, onExit, presenter: presenterAtStart }: PresentModeProps): import("react").ReactPortal;
+export declare function PresentMode({ api, slides, startId, labels, onExit, presenter: presenterAtStart, presenterView }: PresentModeProps): import("react").ReactPortal;
 //# sourceMappingURL=PresentMode.d.ts.map

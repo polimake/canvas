@@ -27,6 +27,11 @@ export declare function isTypingTarget(target: EventTarget | null): boolean;
  * Excalidraw y `scope` el espacio de trabajo del editor (la tira, los paneles).
  */
 export declare function shouldForwardKey(event: KeyboardEvent, canvas: Element | null, scope: Element | null): boolean;
+/**
+ * Atajos de Excalidraw que este editor no ofrece: «Buscar en el lienzo»
+ * (Ctrl/Cmd+F) y «Ayuda» (?). Al escribir en un campo son teclas normales.
+ */
+export declare function isRetiredShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'target'>): boolean;
 /** Le da el foco al lienzo y le despacha una copia de `event`. */
 export declare function forwardKey(event: KeyboardEvent, canvas: HTMLElement): void;
 /**

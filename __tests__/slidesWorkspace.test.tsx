@@ -3,6 +3,7 @@ import { useEffect, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { excalMock, fakeApi, frame, member } from './helpers';
+import type { Canvas2Controls } from '../src/ui/editor/Canvas2';
 
 let engine = fakeApi([]);
 const mounted = vi.fn();
@@ -106,6 +107,19 @@ describe('espacio Presentación', () => {
     expect(current()).toBe(2);
   });
 
+  it('una página que trae el host no cambia de diapositiva; la que llega de otra forma, sí', () => {
+    let host!: Canvas2Controls;
+    mount({ onReady: (_api, controls) => { host = controls; } });
+    fireEvent.click(thumbs()[1]);
+    const page = (id: string, index: number) => frame(id, index * 1968, 0, 1920, 1080, { customData: { c2page: { index } } });
+    act(() => host.changeFromHost(() => engine.api.updateScene({ elements: [...engine.get(), page('p4', 3)] })));
+    expect(thumbs()).toHaveLength(4);
+    expect(current()).toBe(2);
+    act(() => { engine.api.updateScene({ elements: [...engine.get(), page('p5', 4)] }); });
+    expect(thumbs()).toHaveLength(5);
+    expect(current()).toBe(5);
+  });
+
   it('Ctrl+M crea una diapositiva detrás de la activa, pero no mientras se escriben las notas', () => {
     mount();
     fireEvent.keyDown(document.body, { key: 'm', ctrlKey: true });
@@ -140,18 +154,19 @@ describe('espacio Presentación', () => {
     expect(notes.value).toBe('');
   });
 
-  it('con una herramienta de dibujo, Fondo · Componentes · Tema dejan sitio a las opciones de formato', () => {
+  it('con una herramienta de dibujo, Fondo · Componentes · Marca dejan sitio a las opciones de formato', () => {
+    const barra = () => within(document.querySelector<HTMLElement>('.canvas2-slides-pill')!);
     mount({ brandKit: { mainColor: '#3a39f5' } });
-    expect(screen.getByRole('button', { name: 'Tema' })).toBeTruthy();
+    expect(barra().getByRole('button', { name: 'Marca' })).toBeTruthy();
     act(() => { engine.api.updateScene({ appState: { activeTool: { type: 'rectangle' } } }); });
-    expect(screen.queryByRole('button', { name: 'Tema' })).toBeNull();
+    expect(barra().queryByRole('button', { name: 'Marca' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Fondo' })).toBeNull();
     act(() => { engine.api.updateScene({ appState: { activeTool: { type: 'selection' } } }); });
-    expect(screen.getByRole('button', { name: 'Tema' })).toBeTruthy();
+    expect(barra().getByRole('button', { name: 'Marca' })).toBeTruthy();
     // Algo de DENTRO de la diapositiva: el marco no se deja seleccionar (es fijo).
     act(() => { engine.api.updateScene({ elements: [...engine.get(), member('caja', 'p1', 100, 100, 200, 200)] }); });
     act(() => { engine.setSelected(['caja']); });
-    expect(screen.queryByRole('button', { name: 'Tema' })).toBeNull();
+    expect(barra().queryByRole('button', { name: 'Marca' })).toBeNull();
   });
 
   it('las herramientas van al motor; la imagen abre la biblioteca del host', () => {
@@ -220,7 +235,7 @@ describe('espacio Presentación', () => {
     expect(root.style.getPropertyValue('--slides-top')).not.toBe('');
     openMenu('Ver');
     fireEvent.pointerEnter(screen.getByRole('menuitem', { name: 'Espacio de trabajo' }).parentElement!);
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Excalidraw' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Libre' }));
     expect(container.querySelector('[data-workspace="excalidraw"]')).toBeTruthy();
     expect(screen.queryByRole('menubar')).toBeNull();
     expect(root.style.getPropertyValue('--slides-top')).toBe('');

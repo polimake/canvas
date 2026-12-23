@@ -29,6 +29,23 @@ export interface Canvas2Labels {
     diamond: string;
     arrow: string;
     draw: string;
+    /** Más herramientas en Elementos (vista Canva) y volver a seleccionar. */
+    line: string;
+    image: string;
+    eraser: string;
+    shapes: string;
+    lines: string;
+    more: string;
+    done: string;
+    hand: string;
+    insertGroup: string;
+    designGroup: string;
+    panelsButton: string;
+    nothingSelected: string;
+    collapsePanel: string;
+    expandPanel: string;
+    /** La barra de estado de Experta. */
+    pageOf: (index: number, total: number) => string;
     label: string;
     excalidraw: string;
     design: string;
@@ -42,9 +59,14 @@ export interface Canvas2Labels {
     hidePanels: string;
     /** La herramienta de marcos de «Más herramientas»: Excalidraw no la trae en español. */
     frameTool: string;
-    /** «Find on canvas» del menú principal: tampoco la trae. */
+    /** @deprecated Ya no se pinta (el menú no ofrece buscar); se queda para no romper a quien la pasa. */
     findOnCanvas: string;
     /** El tema del lienzo en el menú (`themeChoice`): el grupo y sus tres opciones. */
+    /** Qué cambia en cada espacio, bajo su nombre en el menú. */
+    excalidrawHint: string;
+    designHint: string;
+    advancedHint: string;
+    slidesHint: string;
     theme: string;
     themeApp: string;
     themeLight: string;
@@ -73,10 +95,15 @@ export interface Canvas2Labels {
     height: string;
     apply: string;
     scaleContent: string;
+    scaleContentHint: string;
+    /** Encima de Ancho × Alto. */
+    customSize: string;
     insertText: string;
     export: string;
     exporting: string;
     exportFailed: string;
+    /** Los botones de Exportar en el ☰: cortos; el nombre completo va al lector y al pasar el ratón. */
+    exportShort: Record<'png' | 'png-all' | 'svg' | 'pdf' | 'pptx' | 'potx', string>;
     exportPngPage: string;
     exportPngAll: string;
     exportSvg: string;
@@ -588,8 +615,23 @@ export const DEFAULT_LABELS: Canvas2Labels = {
     diamond: 'Rombo',
     arrow: 'Flecha',
     draw: 'Dibujar',
+    line: 'Línea',
+    image: 'Imagen',
+    eraser: 'Borrador',
+    shapes: 'Formas',
+    lines: 'Líneas y dibujo',
+    more: 'Más',
+    done: 'Listo',
+    hand: 'Mover el lienzo',
+    insertGroup: 'Insertar',
+    designGroup: 'Diseño',
+    panelsButton: 'Paneles',
+    nothingSelected: 'Nada seleccionado',
+    collapsePanel: 'Plegar',
+    expandPanel: 'Desplegar',
+    pageOf: (index, total) => `Página ${index} de ${total}`,
     label: 'Espacio de trabajo',
-    excalidraw: 'Excalidraw',
+    excalidraw: 'Libre',
     design: 'Canva',
     advanced: 'Experta',
     slides: 'Presentación',
@@ -599,6 +641,10 @@ export const DEFAULT_LABELS: Canvas2Labels = {
     hidePanels: 'Ocultar paneles',
     frameTool: 'Marco',
     findOnCanvas: 'Buscar en el lienzo',
+    excalidrawHint: 'Lo mínimo a la vista: herramientas y la página.',
+    designHint: 'Paneles con nombre a la izquierda, opciones arriba.',
+    advancedHint: 'Todo acoplado, con las capas siempre a mano.',
+    slidesHint: 'Diapositivas en fila, notas y botón Presentar.',
     theme: 'Tema del lienzo',
     themeApp: 'Como la app',
     themeLight: 'Claro',
@@ -627,10 +673,13 @@ export const DEFAULT_LABELS: Canvas2Labels = {
     height: 'Alto',
     apply: 'Aplicar',
     scaleContent: 'Escalar el contenido',
+    scaleContentHint: 'Lo que hay en la página crece o encoge con ella.',
+    customSize: 'A medida',
     insertText: 'Insertar texto',
     export: 'Exportar',
     exporting: 'Exportando…',
     exportFailed: 'Exportar · falló',
+    exportShort: { png: 'PNG', 'png-all': 'PNG · todas', svg: 'SVG', pdf: 'PDF', pptx: 'PowerPoint', potx: 'Plantilla' },
     exportPngPage: 'PNG · página actual',
     exportPngAll: 'PNG · todas las páginas',
     exportSvg: 'SVG · página actual',
@@ -783,8 +832,23 @@ export const EN_LABELS: Canvas2Labels = {
     diamond: 'Diamond',
     arrow: 'Arrow',
     draw: 'Draw',
+    line: 'Line',
+    image: 'Image',
+    eraser: 'Eraser',
+    shapes: 'Shapes',
+    lines: 'Lines and drawing',
+    more: 'More',
+    done: 'Done',
+    hand: 'Move the canvas',
+    insertGroup: 'Insert',
+    designGroup: 'Design',
+    panelsButton: 'Panels',
+    nothingSelected: 'Nothing selected',
+    collapsePanel: 'Collapse',
+    expandPanel: 'Expand',
+    pageOf: (index, total) => `Page ${index} of ${total}`,
     label: 'Workspace',
-    excalidraw: 'Excalidraw',
+    excalidraw: 'Free',
     design: 'Design',
     advanced: 'Advanced',
     slides: 'Presentation',
@@ -794,6 +858,10 @@ export const EN_LABELS: Canvas2Labels = {
     hidePanels: 'Hide panels',
     frameTool: 'Frame tool',
     findOnCanvas: 'Find on canvas',
+    excalidrawHint: 'The bare minimum: tools and the page.',
+    designHint: 'Named panels on the left, options on top.',
+    advancedHint: 'Everything docked, layers always at hand.',
+    slidesHint: 'Slides in a row, notes and a Present button.',
     theme: 'Canvas theme',
     themeApp: 'Same as the app',
     themeLight: 'Light',
@@ -822,10 +890,13 @@ export const EN_LABELS: Canvas2Labels = {
     height: 'Height',
     apply: 'Apply',
     scaleContent: 'Scale contents',
+    scaleContentHint: 'What is on the page grows or shrinks with it.',
+    customSize: 'Custom',
     insertText: 'Insert text',
     export: 'Export',
     exporting: 'Exporting…',
     exportFailed: 'Export · failed',
+    exportShort: { png: 'PNG', 'png-all': 'PNG · all', svg: 'SVG', pdf: 'PDF', pptx: 'PowerPoint', potx: 'Template' },
     exportPngPage: 'PNG · current page',
     exportPngAll: 'PNG · all pages',
     exportSvg: 'SVG · current page',

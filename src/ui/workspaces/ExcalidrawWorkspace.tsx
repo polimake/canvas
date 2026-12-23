@@ -1,67 +1,71 @@
-import { useId, useRef } from 'react';
-import type { OpenPanelProps, WorkspaceAction, WorkspacePanelsProps } from './types';
+import { useId, useLayoutEffect, useRef } from 'react';
+import type { OpenPanelProps, WorkspaceAction, WorkspacePanel, WorkspacePanelsProps } from './types';
+import { PanelFrame } from './PanelFrame';
+
+const INSERT = ['components', 'library'];
+const DESIGN = ['design', 'brand', 'layers'];
+
+interface Group { id: string; title: string; panels: WorkspacePanel[]; actions: WorkspaceAction[] }
 
 /**
- * El inspector de la derecha en la vista Excalidraw.
- *
- * En escritorio, cerrado, es UNA flecha a la altura del ☰ (25/11): la tira de
- * iconos (Marca · Página · Capas) obligaba a adivinar qué era cada uno. La
- * flecha abre el panel en la última pestaña usada; dentro, las pestañas en
- * texto cambian de panel —los nuestros y los del host, como Comentarios o IA—
- * y la ✕ lo cierra. En móvil sigue la tira de iconos: allí no hay sitio para
- * un panel que tape medio lienzo sin saber antes cuál se abre.
+ * La vista Libre: arriba a la derecha, una píldora de palabras (Insertar ·
+ * Diseño · Comentarios · IA) que abre UNA tarjeta. Insertar y Diseño reúnen
+ * varios paneles, que se cambian dentro de la tarjeta; lo que pone el host va
+ * con su nombre. Pulsar la palabra abierta la cierra, y volver a abrirla
+ * enseña lo último que se miró.
  */
-export function ExcalidrawWorkspace({ panels, narrow = false, actions = [], openPanel, onOpenPanelChange, closeLabel = 'Cerrar', openLabel = 'Abrir el panel' }: WorkspacePanelsProps & OpenPanelProps & { narrow?: boolean; actions?: WorkspaceAction[]; closeLabel?: string; openLabel?: string }) {
-  const active = panels.find(panel => panel.id === openPanel);
+export function ExcalidrawWorkspace({ panels, actions = [], openPanel, onOpenPanelChange, onWidth, closeLabel = 'Cerrar', label, insertLabel = 'Insertar', designLabel = 'Diseño' }: WorkspacePanelsProps & OpenPanelProps & {
+  actions?: WorkspaceAction[];
+  /** Ancho de la píldora: las opciones de lo seleccionado acaban antes de ella. */
+  onWidth?: (width: number) => void;
+  closeLabel?: string; label?: string; insertLabel?: string; designLabel?: string;
+}) {
   const id = useId();
-  // Los del inspector (en móvil, también los de la píldora).
-  const strip = panels.filter(panel => narrow || !panel.inToolbar);
-  const lastRef = useRef<string | null>(null);
-  if (active && strip.some(panel => panel.id === active.id)) lastRef.current = active.id;
-  const reopen = strip.find(panel => panel.id === lastRef.current) ?? strip[0];
-  // Uno de la píldora (Componentes) lleva su título a secas; los del inspector, pestañas.
-  const tabbed = Boolean(active && strip.some(panel => panel.id === active.id) && strip.length > 1);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const last = useRef<Record<string, string>>({});
+  const pick = (ids: string[]) => ids.map(key => panels.find(panel => panel.id === key)).filter((p): p is WorkspacePanel => Boolean(p));
+  const insert = pick(INSERT);
+  const design = pick(DESIGN);
+  const known = [...INSERT, ...DESIGN];
+  const groups: Group[] = [
+    ...(insert.length ? [{ id: 'insert', title: insert.length + actions.length > 1 ? insertLabel : insert[0].title, panels: insert, actions }] : []),
+    ...(design.length ? [{ id: 'design', title: design.length > 1 ? designLabel : design[0].title, panels: design, actions: [] }] : []),
+    ...panels.filter(panel => !known.includes(panel.id)).map(panel => ({ id: panel.id, title: panel.title, panels: [panel], actions: [] })),
+  ];
+  const active = panels.find(panel => panel.id === openPanel);
+  const group = active && groups.find(g => g.panels.includes(active));
+  if (active && group) last.current[group.id] = active.id;
+
+  useLayoutEffect(() => {
+    const el = pillRef.current;
+    if (!el || !onWidth) return;
+    const report = () => onWidth(el.offsetWidth);
+    report();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(report);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onWidth]);
+
+  const open = (g: Group) => {
+    if (g === group) { onOpenPanelChange(null); return; }
+    onOpenPanelChange((g.panels.find(panel => panel.id === last.current[g.id]) ?? g.panels[0]).id);
+  };
   return <>
-    {narrow ? (
-      <div className="canvas2-native-tools" role="toolbar" aria-orientation="vertical">
-        {strip.map(panel => <button key={panel.id} type="button" title={panel.title}
-          aria-label={panel.title} aria-pressed={active?.id === panel.id}
-          aria-controls={active?.id === panel.id ? id : undefined}
-          onClick={() => onOpenPanelChange(active?.id === panel.id ? null : panel.id)}>
-          {panel.icon}
-        </button>)}
-        {actions.map(action => <button key={action.id} type="button" title={action.label}
-          aria-label={action.label} aria-pressed={action.pressed ?? undefined}
-          onClick={action.onSelect}>
-          {action.icon}
-        </button>)}
-      </div>
-    ) : !active && reopen ? (
-      <div className="canvas2-native-tools" data-arrow="">
-        <button type="button" className="canvas2-panel-arrow" title={openLabel} aria-label={openLabel}
-          aria-expanded={false} onClick={() => onOpenPanelChange(reopen.id)}>
-          {/* Un panel a la derecha: dice qué se abre mejor que una flecha. */}
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><path d="M14.5 4v16" /></svg>
-        </button>
-      </div>
-    ) : null}
-    {active && <section id={id} className="canvas2-resource-panel" role="region" aria-label={active.title}>
-      <header className="canvas2-resource-heading" data-tabbed={tabbed ? '' : undefined}>
-        {tabbed
-          ? <div className="canvas2-resource-tabs" role="tablist" aria-label={active.title}>
-              {strip.map(panel => <button key={panel.id} type="button" role="tab"
-                aria-selected={panel.id === active.id}
-                onClick={() => onOpenPanelChange(panel.id)}>
-                {panel.title}
-              </button>)}
-            </div>
-          : <span>{active.title}</span>}
-        <button type="button" className="canvas2-resource-close" aria-label={closeLabel} title={closeLabel}
-          onClick={() => onOpenPanelChange(null)}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-        </button>
-      </header>
-      <div className="canvas2-workspace-panel" data-bleed={active.bleed ? '' : undefined}>{active.content}</div>
-    </section>}
+    <div ref={pillRef} className="canvas2-panel-pill" role="toolbar" aria-label={label}>
+      {groups.map(g => <button key={g.id} type="button" aria-pressed={g === group}
+        aria-controls={g === group ? id : undefined} onClick={() => open(g)}>{g.title}</button>)}
+      {!insert.length && actions.map(action => <button key={action.id} type="button"
+        aria-pressed={action.pressed ?? undefined} onClick={action.onSelect}>{action.label}</button>)}
+    </div>
+    {active && group && <PanelFrame id={id} panel={active} closeLabel={closeLabel} onClose={() => onOpenPanelChange(null)}
+      heading={group.panels.length + group.actions.length > 1
+        ? <div className="canvas2-resource-tabs">
+            {group.panels.map(panel => <button key={panel.id} type="button" aria-pressed={panel.id === active.id}
+              onClick={() => onOpenPanelChange(panel.id)}>{panel.title}</button>)}
+            {group.actions.map(action => <button key={action.id} type="button" aria-pressed={action.pressed ?? undefined}
+              onClick={action.onSelect}>{action.label}</button>)}
+          </div>
+        : undefined} />}
   </>;
 }

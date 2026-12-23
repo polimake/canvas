@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, isValidElement, type ReactNode } from 'react';
 import {
   CaptureUpdateAction,
   type ExcalidrawImperativeAPI,
@@ -171,6 +171,13 @@ function sceneSignature(api: ExcalidrawImperativeAPI, pageId: string | null): st
     frameName
   );
 }
+
+/** El ojo y el candado, para que el dock de Experta los coloque a los lados del nombre. */
+const kindOf = (node: ReactNode): string | undefined => {
+  const type = isValidElement(node) ? node.type : null;
+  if (type === EyeIcon || type === EyeOffIcon) return 'eye';
+  return type === LockIcon || type === UnlockIcon ? 'lock' : undefined;
+};
 
 /**
  * Right-docked layers panel. Lists the active page's elements (top of stack
@@ -356,6 +363,7 @@ export function LayersPanel({
         ['--layer-danger' as string]: c.danger,
       }}
       data-danger={danger ? '' : undefined}
+      data-kind={kindOf(node)}
       className="canvas2-layer-btn"
     >
       {node}
@@ -364,6 +372,7 @@ export function LayersPanel({
 
   return (
     <div
+      className="canvas2-layers"
       style={{
         // Empotrado dentro de una pestaña de la barra lateral, el panel no debe
         // flotar ni traer marco propio: la barra ya pone el suyo, y un panel
@@ -500,7 +509,7 @@ export function LayersPanel({
                 >
                   {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
                 </button>
-                <span style={{ width: 32, height: 32, flexShrink: 0, display: 'inline-grid', placeItems: 'center', borderRadius: 6, background: c.hover, color: c.sub }}>
+                <span className="canvas2-layer-thumb" style={{ width: 32, height: 32, flexShrink: 0, display: 'inline-grid', placeItems: 'center', borderRadius: 6, background: c.hover, color: c.sub }}>
                   <GroupIcon />
                 </span>
                 <span
@@ -561,7 +570,7 @@ export function LayersPanel({
                 opacity: hidden ? 0.45 : 1,
               }}
             >
-              <span style={{ width: 32, height: 32, flexShrink: 0, display: 'inline-grid', placeItems: 'center', borderRadius: 0, overflow: 'hidden', background: c.hover, color: c.sub }}>
+              <span className="canvas2-layer-thumb" style={{ width: 32, height: 32, flexShrink: 0, display: 'inline-grid', placeItems: 'center', borderRadius: 0, overflow: 'hidden', background: c.hover, color: c.sub }}>
                 {/* La miniatura de la propia imagen en vez del icono genérico:
                     en una escena con decenas de capas es lo único que permite
                     saber CUÁL es cuál sin ir pinchando una por una. */}
@@ -624,6 +633,7 @@ export function LayersPanel({
           setRenamingPage(frame.name ?? '');
         }}
         title={viewMode ? undefined : L.layers.renameHint}
+        className="canvas2-layer-page"
         style={{
           display: 'flex',
           alignItems: 'center',

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { excalMock, fakeApi, frame, member } from './helpers';
-import { installKeyRouting, shouldForwardKey } from '../src/ui/editor/keyRouting';
+import { installKeyRouting, isRetiredShortcut, shouldForwardKey } from '../src/ui/editor/keyRouting';
 
 /**
  * Excalidraw solo oye el teclado con el foco dentro de `.excalidraw`. El banco
@@ -141,5 +141,28 @@ describe('installKeyRouting', () => {
     expect(shouldForwardKey(e, canvas, scope)).toBe(false);
     scope.remove();
     ajeno.remove();
+  });
+});
+
+// Oliver, 22/12: el editor no ofrece «Buscar en el lienzo» ni «Ayuda», así que
+// su atajo no puede abrirlos por detrás.
+describe('atajos retirados de Excalidraw', () => {
+  it('Ctrl+F, Cmd+F y ? no llegan al lienzo; los demás sí', () => {
+    engine = fakeApi(dosPaginas());
+    oido = [];
+    const { container } = render(<Canvas2Editor pages />);
+    const canvas = container.querySelector('.excalidraw-container') as HTMLElement;
+    fireEvent.keyDown(canvas, { key: 'f', ctrlKey: true });
+    fireEvent.keyDown(canvas, { key: 'f', metaKey: true });
+    fireEvent.keyDown(canvas, { key: '?', shiftKey: true });
+    expect(oido).toEqual([]);
+    fireEvent.keyDown(canvas, { key: 'z', ctrlKey: true });
+    fireEvent.keyDown(canvas, { key: 'f' });
+    expect(oido).toEqual(['Ctrl+z', 'f']);
+  });
+
+  it('escribiendo en un campo son teclas normales', () => {
+    const campo = document.createElement('textarea');
+    expect(isRetiredShortcut({ key: '?', ctrlKey: false, metaKey: false, altKey: false, shiftKey: true, target: campo })).toBe(false);
   });
 });

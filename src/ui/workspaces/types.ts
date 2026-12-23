@@ -11,9 +11,6 @@ export interface WorkspacePanel {
   title: string;
   content: ReactNode;
   icon?: ReactNode;
-  /** En la vista Excalidraw se abre desde la píldora de herramientas (con su
-   *  nombre en texto) y no desde la tira de iconos. */
-  inToolbar?: boolean;
   /** Sin el relleno del panel: el contenido trae el suyo (Comentarios, IA). */
   bleed?: boolean;
   /** Al mirar: el panel se ve en la tira, apagado, para que la interfaz sea la
@@ -25,7 +22,7 @@ export interface WorkspacePanelsProps {
   panels: WorkspacePanel[];
 }
 
-/** Botón del host en la tira de iconos (en móvil, donde no hay píldora). */
+/** Botón del host junto a los paneles: abre algo suyo (la mediateca). */
 export interface WorkspaceAction {
   id: string;
   label: string;
@@ -34,8 +31,7 @@ export interface WorkspaceAction {
   icon?: ReactNode;
 }
 
-/** Panel abierto en la vista Excalidraw; lo controla el editor para que la
- *  píldora y la tira de iconos abran el mismo. */
+/** El panel abierto; lo lleva el editor para que sea el mismo en todas las vistas. */
 export interface OpenPanelProps {
   openPanel: string | null;
   onOpenPanelChange: (id: string | null) => void;

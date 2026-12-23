@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ExcalidrawImperativeAPI } from '../../core/excal';
 import {
   listPages,
@@ -14,7 +14,7 @@ import {
 } from '../../core/pages';
 import { MOBILE_TOOLBAR_HEIGHT } from '../../core/mobile';
 import { displayPageName, isDefaultPageName } from '../../core/pageNames';
-import { ISLAND_SHADOW, PANEL_FONT, palette } from '../shared/theme';
+import { ISLAND_SHADOW, PANEL_FONT, POPOVER_SHADOW, palette } from '../shared/theme';
 import { PageSizePicker } from '../shared/PageSizePicker';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
 import {
@@ -47,6 +47,13 @@ import {
 const OFFSET_Y = 30;
 /** Lo que ocupan las acciones a la derecha del rótulo de la página activa. */
 const ACTIONS_W = 160;
+/** Lo que añade el botón de tamaño cuando dice las medidas en vez de un icono. */
+const SIZE_TEXT_W = 84;
+/** Con la página más estrecha que esto (px en pantalla), el tamaño va en icono. */
+const ROOM_FOR_SIZE_TEXT = 340;
+/** Ancho del desplegable de tamaño y aire hasta el borde del lienzo. */
+const POPOVER_W = 296;
+const POPOVER_GAP = 12;
 
 export interface PageActionsProps {
   api: ExcalidrawImperativeAPI;
@@ -91,6 +98,8 @@ export function PageActions({
   // El desplegable de tamaño y proporción, junto a duplicar.
   const [sizeOpen, setSizeOpen] = useState(false);
   const sizeRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [popoverAt, setPopoverAt] = useState<{ left: number; top: number } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; value: string; original: string } | null>(null);
   // Esc cancela: al quitar el campo, el navegador manda un blur que, sin esto,
   // guardaba el nombre a medio escribir.
@@ -143,7 +152,8 @@ export function PageActions({
   useEffect(() => {
     if (!sizeOpen) return;
     const onDown = (e: PointerEvent) => {
-      if (!sizeRef.current?.contains(e.target as Node)) setSizeOpen(false);
+      const target = e.target as Node;
+      if (!sizeRef.current?.contains(target) && !popoverRef.current?.contains(target)) setSizeOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSizeOpen(false);
@@ -166,11 +176,30 @@ export function PageActions({
     setRenaming(null);
   }, [renamingHidden]);
 
-  if (placed.length === 0) return null;
-  const pageCount = placed.length;
   // Debajo de la barra de herramientas del móvil no se pinta nada (ver `narrow`).
   const visible = placed.filter((p) => !hidden(p));
   const active = visible.find((p) => p.page.id === activePageId) ?? null;
+
+  // El desplegable cuelga del borde derecho de la página, sin salirse nunca del
+  // lienzo: con la página abajo o a un lado se quedaba cortado.
+  const right = active ? active.left + active.width : 0;
+  const under = active ? active.top + OFFSET_Y + 4 : 0;
+  useLayoutEffect(() => {
+    const box = popoverRef.current;
+    const area = box?.offsetParent;
+    if (!sizeOpen || narrow || !box) return;
+    const maxLeft = area ? area.clientWidth - POPOVER_W - POPOVER_GAP : Infinity;
+    const maxTop = area ? area.clientHeight - box.offsetHeight - POPOVER_GAP : Infinity;
+    const next = {
+      left: Math.max(POPOVER_GAP, Math.min(right - POPOVER_W, maxLeft)),
+      top: Math.max(POPOVER_GAP, Math.min(under, maxTop)),
+    };
+    setPopoverAt((prev) => (prev && prev.left === next.left && prev.top === next.top ? prev : next));
+  }, [sizeOpen, narrow, right, under]);
+
+  if (placed.length === 0) return null;
+  const pageCount = placed.length;
+  const sizeText = Boolean(active && active.width >= ROOM_FOR_SIZE_TEXT);
 
   const select = (id: string) => {
     onActiveChange?.(id);
@@ -223,7 +252,7 @@ export function PageActions({
           const editing = renaming?.id === page.id;
           // Con poco zoom la hoja es estrecha: el rótulo no pasa de su ancho
           // (menos lo de las acciones, en la activa) y se corta con «…».
-          const maxWidth = Math.max(28, width - (isActive ? ACTIONS_W : 0));
+          const maxWidth = Math.max(28, width - (isActive ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
           return (
             <div
               key={page.id}
@@ -347,7 +376,15 @@ export function PageActions({
           {active.page.index < pageCount - 1 &&
             iconButton(L.pages.moveRight, () => movePage(api, active.page.id, 1), <ChevronRightIcon />)}
           {/* Bloqueada no se redimensiona: el candado ya dice por qué. */}
-          {iconButton(L.menu.size, active.page.locked ? null : () => setSizeOpen((open) => !open), <ResizeIcon />)}
+          {sizeText ? (
+            <button type="button" className="canvas2-page-size-button" aria-label={L.menu.size} title={L.menu.size}
+              aria-expanded={sizeOpen} disabled={active.page.locked} onClick={() => setSizeOpen((open) => !open)}
+              style={{ background: c.bg, color: c.fg, boxShadow: ISLAND_SHADOW[theme] }}>
+              {Math.round(active.page.width)} × {Math.round(active.page.height)}
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </button>
+          ) : iconButton(L.menu.size, active.page.locked ? null : () => setSizeOpen((open) => !open), <ResizeIcon />)}
           {iconButton(L.pages.duplicate, () => {
             const id = duplicatePage(api, active.page.id, L.pages);
             if (id) select(id);
@@ -396,34 +433,36 @@ export function PageActions({
               iconButton(L.pages.delete, () => setArmedDelete(true), <TrashIcon />, true)
             )
           )}
-          {sizeOpen && !active.page.locked && (
-            <div
-              role="dialog"
-              aria-label={L.menu.size}
-              data-testid="canvas2-page-size-popover"
-              style={{
-                position: 'absolute',
-                top: 'calc(100% + 6px)',
-                right: 0,
-                width: 280,
-                padding: 12,
-                boxSizing: 'border-box',
-                borderRadius: 14,
-                background: c.bg,
-                boxShadow: ISLAND_SHADOW[theme],
-                color: c.fg,
-                fontSize: 12,
-              }}
-            >
-              <PageSizePicker
-                api={api}
-                page={active.page}
-                theme={theme}
-                labels={L}
-                onResized={() => goToPage(api, active.page.id)}
-              />
-            </div>
-          )}
+        </div>
+      )}
+
+      {/* Fuera de la barra: su `transform` impediría colocarlo respecto al lienzo. */}
+      {active && sizeOpen && !active.page.locked && (
+        <div
+          ref={popoverRef}
+          role="dialog"
+          aria-label={L.menu.size}
+          data-testid="canvas2-page-size-popover"
+          className="canvas2-size-popover"
+          data-sheet={narrow ? '' : undefined}
+          style={{
+            // En móvil, una hoja abajo a todo el ancho: colgada de la página se
+            // salía por la izquierda. La coloca canvas2.css.
+            ...(narrow ? null : { width: POPOVER_W, left: popoverAt?.left ?? right - POPOVER_W, top: popoverAt?.top ?? under }),
+            background: c.bg,
+            boxShadow: POPOVER_SHADOW[theme],
+            color: c.fg,
+            fontFamily: PANEL_FONT,
+          }}
+        >
+          <div className="canvas2-size-popover-title">{L.menu.size}</div>
+          <PageSizePicker
+            api={api}
+            page={active.page}
+            theme={theme}
+            labels={L}
+            onResized={() => goToPage(api, active.page.id)}
+          />
         </div>
       )}
     </>

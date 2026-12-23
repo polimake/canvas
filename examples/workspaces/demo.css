@@ -1,7 +1,7 @@
-/* The monorepo fixture reuses the host's local font asset. */
+/* The host declares the UI font; here, the example does (Funnel Sans, OFL). */
 @font-face {
-  font-family: "Funnel Sans";
-  src: url("../../../../apps/tauri/src/fuentes/FunnelSans-Variable.woff2") format("woff2");
+  font-family: "Polimake Funnel Sans";
+  src: url("./FunnelSans-Variable.woff2") format("woff2");
   font-weight: 300 800;
   font-display: swap;
 }

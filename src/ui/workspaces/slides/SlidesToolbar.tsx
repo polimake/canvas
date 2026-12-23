@@ -33,6 +33,8 @@ export interface SlidesToolbarProps {
   onZoomStep: (dir: 1 | -1) => void;
   onTool: (tool: SlidesTool) => void;
   onImage: () => void;
+  /** La imagen la elige el host: el botón no abre el panel de la biblioteca ni se llama como él. */
+  imageFromHost?: boolean;
   onComment?: () => void;
   onPanel: (panel: ToolbarPanel) => void;
   onToggleMenus: () => void;
@@ -52,13 +54,14 @@ const LINES: SlidesTool[] = ['line', 'arrow'];
  * La barra de herramientas del espacio Presentación: la píldora de Slides.
  *
  * Izquierda fija (buscar, nueva, deshacer, zoom, herramientas); a la derecha,
- * sin selección, Fondo · Componentes · Tema · Transición, y con selección, las
+ * sin selección, Fondo · Componentes · Marca · Transición, y con selección, las
  * opciones de formato NATIVAS de Excalidraw, que el CSS coloca en ese hueco: son
  * las que saben qué propiedades tiene cada elemento y cómo deshacerlas.
  */
 export function SlidesToolbar(props: SlidesToolbarProps) {
   const { labels, activeTool, formatting, zoom, openPanel, available, menusHidden, viewMode } = props;
   const L = labels.slides;
+  const imageLabel = props.imageFromHost ? labels.workspace.image : L.image;
   const fixedRef = useRef<HTMLDivElement | null>(null);
   const [dropdown, setDropdown] = useState<{ id: Dropdown; left: number } | null>(null);
   const [lastShape, setLastShape] = useState<SlidesTool>('rectangle');
@@ -136,7 +139,7 @@ export function SlidesToolbar(props: SlidesToolbarProps) {
   const rightGroup = [
     panelButton('design', L.background),
     panelButton('components', L.components),
-    panelButton('brand', L.theme),
+    panelButton('brand', labels.workspace.brand),
     panelButton('transition', L.transition),
   ].filter(Boolean);
 
@@ -170,10 +173,10 @@ export function SlidesToolbar(props: SlidesToolbarProps) {
             <SlidesIcon.redo />
           </button>
           <span className="canvas2-slides-divider" aria-hidden="true" />
-          <button type="button" className="canvas2-slides-zoom-btn" aria-haspopup="menu"
+          <button type="button" className="canvas2-slides-zoom-btn" aria-haspopup="menu" aria-label={L.zoomFit}
             aria-expanded={dropdown?.id === 'zoom'} onClick={(e) => open('zoom', e.currentTarget)}>
             <SlidesIcon.zoom />
-            <span>{L.zoomFit}</span>
+            <span className="canvas2-slides-zoom-text">{L.zoomFit}</span>
             <SlidesIcon.caret />
           </button>
           <>
@@ -184,8 +187,8 @@ export function SlidesToolbar(props: SlidesToolbarProps) {
               </button>
               {toolButton('text', L.textBox, <SlidesIcon.text />)}
               {available.library && (
-                <button type="button" className="canvas2-slides-icon-btn" aria-label={L.image} title={L.image}
-                  aria-pressed={openPanel === 'library'} disabled={viewMode} onClick={props.onImage}>
+                <button type="button" className="canvas2-slides-icon-btn" aria-label={imageLabel} title={imageLabel}
+                  aria-pressed={props.imageFromHost ? undefined : openPanel === 'library'} disabled={viewMode} onClick={props.onImage}>
                   <SlidesIcon.image />
                 </button>
               )}

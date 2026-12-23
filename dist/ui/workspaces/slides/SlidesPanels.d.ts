@@ -18,7 +18,7 @@ export interface SlidesPanelsProps {
  * A la derecha, como en Slides: la tira de iconos y, al pulsar uno, su panel
  * entre la tira y el lienzo. Son los MISMOS paneles que el resto de espacios
  * (Canvas2.tsx los construye una vez); aquí solo cambia dónde se abren. Fondo
- * es el panel de la página (DesignPanel), Tema el de la marca (BrandGallery) y
+ * es el panel de la página (DesignPanel), Marca el de la marca (BrandGallery) y
  * Transición el único propio del espacio.
  */
 export declare function SlidesPanels({ api, activePageId, panels, openPanel, onOpenPanel, labels, onDetails, detailsOpen, onImportTheme, }: SlidesPanelsProps): import("react").JSX.Element;

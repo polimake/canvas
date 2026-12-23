@@ -16,7 +16,21 @@ import { documentToPptx } from '../../converters/documentToPptx';
  */
 export type ExportKind = 'png' | 'png-all' | 'svg' | 'pdf' | 'pptx' | 'potx';
 
+/** Guarda un fichero exportado donde decida el host. `false`: la persona lo ha cancelado. */
+export type SaveFile = (blob: Blob, name: string) => void | boolean | Promise<void | boolean>;
+
+/**
+ * Para exportar varios ficheros con una sola pregunta: pide dónde y devuelve
+ * cómo guardar ahí cada uno. `null`: no se sigue (cancelado, o el host ya ha
+ * dicho por qué no). `undefined`: aquí no se puede, y se pregunta por cada uno.
+ */
+export type SaveFolder = (name: string) => Promise<SaveFile | null | undefined>;
+
 export interface ExportContext {
+  /** Quién guarda lo exportado. Sin él, se descarga con el navegador. */
+  saveFile?: SaveFile;
+  /** Dónde van todas las páginas, si el host puede preguntarlo una vez. */
+  saveFolder?: SaveFolder;
   activePageId?: string | null;
   /**
    * Trae el mapa de ficheros hidratado justo antes de exportar (ver
@@ -109,20 +123,28 @@ export function exportBaseName(
   return safeFilename(`${title} - ${pageName}`, ctx.fallbackName);
 }
 
-/** Exporta y devuelve los nombres de los ficheros que ha dado al navegador. */
+/** Exporta y devuelve los nombres de los ficheros que ha dado a guardar, sin los cancelados. */
 export async function runCanvasExport(
   api: ExcalidrawImperativeAPI,
   kind: ExportKind,
   ctx: ExportContext,
 ): Promise<string[]> {
   const saved: string[] = [];
-  const save = (blob: Blob, name: string) => {
-    downloadBlob(blob, name);
-    saved.push(name);
+  let saveFile: SaveFile = ctx.saveFile ?? downloadBlob;
+  const save = async (blob: Blob, name: string) => {
+    const done = (await saveFile(blob, name)) !== false;
+    if (done) saved.push(name);
+    return done;
   };
   const pages: PageInfo[] = listPages(api, ctx.pageNames);
   const activePage = pages.find((p) => p.id === ctx.activePageId) ?? null;
   const base = exportBaseName(activePage, pages.length, ctx);
+  if (kind === 'png-all' && pages.length > 1 && ctx.saveFolder) {
+    // Antes de dibujar nada: si se cancela, no se ha esperado para nada.
+    const inFolder = await ctx.saveFolder(safeFilename(ctx.title?.trim(), ctx.fallbackName));
+    if (inFolder === null) return saved;
+    if (inFolder) saveFile = inFolder;
+  }
   // Los bytes de las imágenes remotas, traídos por el host. Sin esto el canvas
   // está contaminado y cualquier rasterizado muere. El SVG necesita los bytes en
   // base64: van DENTRO del fichero, y un `blob:` moriría con la pestaña. El
@@ -136,13 +158,15 @@ export async function runCanvasExport(
   const elements = files ? await elementosParaExportar(api.getSceneElements(), files as never) : undefined;
   const pageId = ctx.activePageId ?? undefined;
   if (kind === 'png') {
-    save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
+    await save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
   } else if (kind === 'png-all') {
     for (const page of pages) {
-      save(
+      const done = await save(
         await exportScenePng(api, { pageId: page.id, files, elements }),
         `${exportBaseName(page, pages.length, ctx)}.png`,
       );
+      // Cancelar una es dejarlo: si no, saldría un diálogo por cada página que queda.
+      if (!done) break;
     }
   } else if (kind === 'svg') {
     const svg = await exportSceneSvg(api, {
@@ -156,7 +180,7 @@ export async function runCanvasExport(
       fontFetcher: (url) => fetch(url).then((r) => r.blob()),
     });
     const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
-    save(blob, `${base}.svg`);
+    await save(blob, `${base}.svg`);
   } else if (office) {
     // Escena → documento → PowerPoint: las mismas piezas que importar, al revés.
     const sceneFiles = await officeFiles((files ?? api.getFiles()) as unknown as Record<string, SceneFile>);
@@ -165,9 +189,9 @@ export async function runCanvasExport(
     const out = documentToPptx(doc, { template: kind === 'potx', title, lang: ctx.lang });
     if (out.warnings.length) console.info('[canvas2] PowerPoint: avisos', out.warnings);
     // `slice()`: un ArrayBuffer propio para el Blob (el de fflate puede ser compartido).
-    save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
+    await save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
   } else {
-    save(
+    await save(
       await exportScenePdf(api, { files, elements }),
       `${safeFilename(ctx.title?.trim() || pages[0]?.name, ctx.fallbackName)}.pdf`,
     );

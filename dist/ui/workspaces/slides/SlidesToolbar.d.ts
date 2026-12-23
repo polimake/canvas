@@ -25,6 +25,8 @@ export interface SlidesToolbarProps {
     onZoomStep: (dir: 1 | -1) => void;
     onTool: (tool: SlidesTool) => void;
     onImage: () => void;
+    /** La imagen la elige el host: el botón no abre el panel de la biblioteca ni se llama como él. */
+    imageFromHost?: boolean;
     onComment?: () => void;
     onPanel: (panel: ToolbarPanel) => void;
     onToggleMenus: () => void;
@@ -38,7 +40,7 @@ export interface SlidesToolbarProps {
  * La barra de herramientas del espacio Presentación: la píldora de Slides.
  *
  * Izquierda fija (buscar, nueva, deshacer, zoom, herramientas); a la derecha,
- * sin selección, Fondo · Componentes · Tema · Transición, y con selección, las
+ * sin selección, Fondo · Componentes · Marca · Transición, y con selección, las
  * opciones de formato NATIVAS de Excalidraw, que el CSS coloca en ese hueco: son
  * las que saben qué propiedades tiene cada elemento y cómo deshacerlas.
  */
