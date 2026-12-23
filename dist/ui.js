@@ -1,5 +1,5 @@
 "use client";
-import { B, C, a, b, D, c, d, E, L, e, M, P, f, g, V, a as a2, l, m, p } from "./chunks/LibraryPanel-Lo-6FMzU.js";
+import { B, C, a, b, D, c, d, E, L, e, M, P, f, g, V, a as a2, l, m, p } from "./chunks/LibraryPanel-CJ6Mi_SN.js";
 export {
   B as BrandGallery,
   C as Canvas2,

@@ -2687,7 +2687,7 @@ function dataUrlToBlob(dataUrl) {
 }
 function insertImageByReference(api, file, opts) {
   var _a, _b;
-  const fileId = createFileId();
+  const fileId = file.id ?? createFileId();
   (_a = opts == null ? void 0 : opts.onFileId) == null ? void 0 : _a.call(opts, fileId);
   const mimeType = ((_b = file.mimeType) == null ? void 0 : _b.startsWith("image/")) ? file.mimeType : "image/png";
   api.addFiles([
@@ -2760,7 +2760,7 @@ async function replaceImageFromUrl(api, elementId, url2) {
   commitElements(
     api,
     api.getSceneElements().map(
-      (el) => el.id === elementId ? patchElement(el, { fileId, x, y, width: w, height: h }) : el
+      (el) => el.id === elementId ? patchElement(el, { fileId, x, y, width: w, height: h, crop: null }) : el
     ),
     "undoable",
     { selectedElementIds: { [elementId]: true } }
@@ -3549,8 +3549,9 @@ async function runCanvasExport(api, kind, ctx) {
   var _a, _b, _c, _d;
   const saved = [];
   const save = async (blob, name) => {
-    await (ctx.saveFile ?? downloadBlob)(blob, name);
-    saved.push(name);
+    const done = await (ctx.saveFile ?? downloadBlob)(blob, name) !== false;
+    if (done) saved.push(name);
+    return done;
   };
   const pages = listPages(api, ctx.pageNames);
   const activePage = pages.find((p) => p.id === ctx.activePageId) ?? null;
@@ -3563,10 +3564,11 @@ async function runCanvasExport(api, kind, ctx) {
     await save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
   } else if (kind === "png-all") {
     for (const page of pages) {
-      await save(
+      const done = await save(
         await exportScenePng(api, { pageId: page.id, files, elements }),
         `${exportBaseName(page, pages.length, ctx)}.png`
       );
+      if (!done) break;
     }
   } else if (kind === "svg") {
     const svg = await exportSceneSvg(api, {
@@ -3711,7 +3713,7 @@ function CanvasMenu({
         lang,
         saveFile: saveFile ?? void 0
       });
-      onExported == null ? void 0 : onExported(files);
+      if (files.length) onExported == null ? void 0 : onExported(files);
     } catch (err) {
       console.error("[canvas2] export failed", err);
       setExportError(true);
@@ -7141,6 +7143,7 @@ const LINES = ["line", "arrow"];
 function SlidesToolbar(props) {
   const { labels, activeTool, formatting, zoom, openPanel, available, menusHidden, viewMode } = props;
   const L = labels.slides;
+  const imageLabel = props.imageFromHost ? labels.workspace.image : L.image;
   const fixedRef = useRef(null);
   const [dropdown, setDropdown] = useState(null);
   const [lastShape, setLastShape] = useState("rectangle");
@@ -7321,9 +7324,9 @@ function SlidesToolbar(props) {
             {
               type: "button",
               className: "canvas2-slides-icon-btn",
-              "aria-label": L.image,
-              title: L.image,
-              "aria-pressed": openPanel === "library",
+              "aria-label": imageLabel,
+              title: imageLabel,
+              "aria-pressed": props.imageFromHost ? void 0 : openPanel === "library",
               disabled: viewMode,
               onClick: props.onImage,
               children: /* @__PURE__ */ jsx(SlidesIcon.image, {})
@@ -8431,7 +8434,7 @@ function SlidesWorkspace(props) {
         saveFile: props.saveFile ?? void 0
       });
       say(null);
-      (_a = props.onExported) == null ? void 0 : _a.call(props, files);
+      if (files.length) (_a = props.onExported) == null ? void 0 : _a.call(props, files);
     } catch (err) {
       console.error("[canvas2] export failed", err);
       say(labels.menu.exportFailed, 4e3);
@@ -8549,7 +8552,7 @@ function SlidesWorkspace(props) {
       label: L.insert,
       items: [
         { label: L.textBox, icon: /* @__PURE__ */ jsx(SlidesIcon.text, {}), onSelect: () => setTool("text") },
-        ...has("library") ? [{ label: L.image, icon: /* @__PURE__ */ jsx(SlidesIcon.image, {}), onSelect: () => setOpenPanel("library") }] : [],
+        ...(host == null ? void 0 : host.onInsertImage) || has("library") ? [{ label: (host == null ? void 0 : host.onInsertImage) ? labels.workspace.image : L.image, icon: /* @__PURE__ */ jsx(SlidesIcon.image, {}), onSelect: (host == null ? void 0 : host.onInsertImage) ?? (() => setOpenPanel("library")) }] : [],
         {
           kind: "submenu",
           label: L.shape,
@@ -8777,7 +8780,7 @@ function SlidesWorkspace(props) {
               components: has("components"),
               brand: has("brand"),
               transition: true,
-              library: has("library"),
+              library: Boolean(host == null ? void 0 : host.onInsertImage) || has("library"),
               search: typeof api.toggleSidebar === "function",
               comment: Boolean(host == null ? void 0 : host.onComment)
             },
@@ -8791,7 +8794,8 @@ function SlidesWorkspace(props) {
             onZoomTo: zoomTo,
             onZoomStep: (dir) => runCanvasKey(root(), dir > 0 ? "zoomIn" : "zoomOut"),
             onTool: setTool,
-            onImage: () => togglePanel("library"),
+            imageFromHost: Boolean(host == null ? void 0 : host.onInsertImage),
+            onImage: (host == null ? void 0 : host.onInsertImage) ?? (() => togglePanel("library")),
             onComment: host == null ? void 0 : host.onComment,
             onPanel: (panel) => togglePanel(panel),
             onToggleMenus: () => setMenusHidden((v) => !v),
@@ -10957,4 +10961,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-Lo-6FMzU.js.map
+//# sourceMappingURL=LibraryPanel-CJ6Mi_SN.js.map

@@ -25,6 +25,8 @@ export interface SlidesToolbarProps {
     onZoomStep: (dir: 1 | -1) => void;
     onTool: (tool: SlidesTool) => void;
     onImage: () => void;
+    /** La imagen la elige el host: el botón no abre el panel de la biblioteca ni se llama como él. */
+    imageFromHost?: boolean;
     onComment?: () => void;
     onPanel: (panel: ToolbarPanel) => void;
     onToggleMenus: () => void;

@@ -19,6 +19,8 @@ export interface SlidesHostOptions {
     onComment?: () => void;
     /** Archivo › Importar diapositivas: el host lee el fichero, sube sus imágenes y lo convierte. */
     importSlides?: SlidesImport;
+    /** Insertar una imagen que elige el host. Sin ella, se abre su panel `library`, si lo hay. */
+    onInsertImage?: () => void;
     /** `false` no ofrece la vista del orador: abre otra ventana, y hay sitios que no dejan. */
     presenterView?: boolean;
 }

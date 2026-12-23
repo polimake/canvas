@@ -8,8 +8,8 @@ import type { SvgFontFace } from '../../core/svgFonts';
  * de imágenes y las mismas fuentes embebidas.
  */
 export type ExportKind = 'png' | 'png-all' | 'svg' | 'pdf' | 'pptx' | 'potx';
-/** Guarda un fichero exportado donde decida el host. */
-export type SaveFile = (blob: Blob, name: string) => void | Promise<void>;
+/** Guarda un fichero exportado donde decida el host. `false`: la persona lo ha cancelado. */
+export type SaveFile = (blob: Blob, name: string) => void | boolean | Promise<void | boolean>;
 export interface ExportContext {
     /** Quién guarda lo exportado. Sin él, se descarga con el navegador. */
     saveFile?: SaveFile;
@@ -44,6 +44,6 @@ export declare function safeFilename(name: string | undefined, fallback: string)
 export declare function exportBaseName(page: {
     name: string;
 } | null | undefined, pageCount: number, ctx: Pick<ExportContext, 'title' | 'fallbackName'>): string;
-/** Exporta y devuelve los nombres de los ficheros que ha dado al navegador. */
+/** Exporta y devuelve los nombres de los ficheros que ha dado a guardar, sin los cancelados. */
 export declare function runCanvasExport(api: ExcalidrawImperativeAPI, kind: ExportKind, ctx: ExportContext): Promise<string[]>;
 //# sourceMappingURL=exportActions.d.ts.map
