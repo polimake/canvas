@@ -176,6 +176,8 @@ const PRUEBAS = [
   ...[["", {}], [", en Presentación", { workspace: "slides" }]].map(([donde, marca]) => [`una página que llega de fuera sin papel no se guarda sola${donde}`, "?sinabrir", async (p) => {
     await p.abrirCon({}, comoFichero({ ...variado(), ...marca }));
     // Un fichero como los deja el lienzo, y encima lo que añadiría otro programa.
+    // El clic lleva el teclado al lienzo: el marco no le deja cogerlo solo.
+    await p.pagina.mouse.click(640, 560);
     await p.pagina.keyboard.press("Control+a");
     await p.pagina.keyboard.press("ArrowRight");
     await cambiaron(p, 1);
@@ -452,7 +454,7 @@ const PRUEBAS = [
     await p.pagina.evaluate((t) => (nucleo.poner("ref-opaca", t), void nucleo.abrir("ref-opaca", "Prueba.excalidraw")), roto);
     const aviso = p.marco.getByText("Este diseño tiene algo que no se puede mostrar");
     await aviso.waitFor();
-    assert.equal(await p.marco.getByText("Abriendo…").count(), 0);
+    assert.equal(await p.marco.getByText(/Abriendo…|Buscar foto…/).count(), 0);
     await p.pagina.evaluate(() => nucleo.cerrar());
     assert.deepEqual([await p.sucios(), await p.cuantos("documento.guardar"), await p.texto()], [[], 0, roto]);
     await p.pagina.evaluate((t) => nucleo.cambiarFuera("ref-opaca", t), ORIGINAL);
