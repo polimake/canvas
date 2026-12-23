@@ -10,8 +10,9 @@ const { useRepaintImagesOnLoad } = await import('../src/ui/workspaces/slides/use
 /**
  * polimake/desktop#710: al abrir un diseño directamente en Presentación, una
  * foto se quedaba como hueco hasta recargar. Cuando una foto termina de cargar,
- * sus imágenes tienen que subir de versión (eso hace que Excalidraw las pinte
- * otra vez), sin entrar en el deshacer y sin tocar lo demás.
+ * sus imágenes tienen que ser otro objeto (eso hace que Excalidraw las pinte
+ * otra vez), pero iguales y con la misma versión: si no, abrir el diseño contaba
+ * como un cambio y se reescribía el fichero (polimake/desktop#819).
  */
 let decodes: Array<{ src: string; resolve: () => void; reject: () => void }> = [];
 
@@ -36,9 +37,11 @@ afterEach(() => {
 const image = (id: string, fileId: string) => ({ id, type: 'image', fileId, version: 1, x: 0, y: 0, width: 10, height: 10 });
 
 describe('useRepaintImagesOnLoad', () => {
-  it('al cargar una foto, sube la versión de sus imágenes dos veces y de nada más, fuera del deshacer', async () => {
+  it('al cargar una foto, repinta sus imágenes dos veces y nada más, sin cambiar el diseño', async () => {
+    const initial = [frame('p', 0, 0, 100, 100), image('i1', 'f1'), image('i2', 'f2')];
+    const before = structuredClone(initial);
     const { api, get, commits } = fakeApi(
-      [frame('p', 0, 0, 100, 100), image('i1', 'f1'), image('i2', 'f2')],
+      initial,
       { f1: { id: 'f1', dataURL: 'http://x/f1.png' }, f2: { id: 'f2', dataURL: 'http://x/f2.png' } },
     );
     renderHook(() => useRepaintImagesOnLoad(api as never));
@@ -46,14 +49,15 @@ describe('useRepaintImagesOnLoad', () => {
 
     decodes[0]!.resolve();
     await vi.advanceTimersByTimeAsync(0);
-    const version = (id: string) => get().find((e: any) => e.id === id).version;
-    expect(version('i1')).toBe(2);
-    expect(version('i2')).toBe(1);
-    expect(version('p')).toBe(frame('p', 0, 0, 100, 100).version);
+    const [, first] = get();
+    expect(get().map((e: any, i: number) => e === initial[i])).toEqual([true, false, true]);
 
     // La segunda pasada, por si Excalidraw acabó de cargar la suya después.
     await vi.advanceTimersByTimeAsync(400);
-    expect(version('i1')).toBe(3);
+    expect(commits).toHaveLength(2);
+    expect(get()[1]).not.toBe(first);
+    // Ni una versión de más: quien guarda no ve ningún cambio.
+    expect(get()).toEqual(before);
     // Nunca al deshacer.
     expect(commits.every((c: any) => c.captureUpdate === excalMock.CaptureUpdateAction.NEVER)).toBe(true);
   });

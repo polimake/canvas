@@ -262,15 +262,16 @@ const PRUEBAS = [
     await p.estado("Guardado");
   }],
   ["un idioma que no tiene sale en inglés", "?idioma=fr-FR", async (p) => p.estado("Saved")],
-  ["fotos: se ven, con su recorte, y abrir no toca el fichero", "?sinabrir", async (p) => {
-    const d = variado(), i3 = d.elements.find((e) => e.id === "i3");
+  // En Presentación el lienzo repinta por su cuenta las que van llegando.
+  ...[["", {}], [", en Presentación", { workspace: "slides" }]].map(([donde, marca]) => [`fotos: se ven, con su recorte, y abrir no toca el fichero${donde}`, "?sinabrir", async (p) => {
+    const d = { ...variado(), ...marca }, i3 = d.elements.find((e) => e.id === "i3");
     // Solo la foto, a página completa. El recorte es la mitad derecha, hecho sobre una vista previa de 400 × 300.
     d.elements = d.elements.filter((e) => ["p2", "i3"].includes(e.id));
     Object.assign(i3, { x: 1300, y: 200, width: 600, height: 900, crop: { x: 200, y: 0, width: 200, height: 300, naturalWidth: 400, naturalHeight: 300 } });
     const texto = comoFichero(d);
     // El original es mayor: rojo a la izquierda, azul a la derecha.
     await p.abrirCon({ [DISCO]: [2000, 1500, "#f00", "#00f"] }, texto);
-    await p.pagina.waitForTimeout(600);
+    await p.pagina.waitForTimeout(1200);
     const caja = await p.dentro().evaluate(() => { const r = document.querySelector(".excalidraw canvas").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
     const vistos = new Set();
     const puntos = Array.from({ length: 40 }, (_, i) => [Math.round(caja[0] + (caja[2] * (i + 1)) / 42), Math.round(caja[1] + caja[3] / 2 + 40)]);
@@ -279,7 +280,7 @@ const PRUEBAS = [
     assert.ok(vistos.has("001") && !vistos.has("100"), [...vistos].join());
     await p.pagina.evaluate(() => nucleo.cerrar());
     assert.deepEqual([await p.cuantos("documento.guardar"), await p.sucios(), await p.texto() === texto], [0, [], true]);
-  }],
+  }]),
   ["fotos: «Buscar foto…» rellena el hueco y se guarda", "?sinabrir", async (p) => {
     await p.abrirCon({ [DISCO]: [400, 300, "#0f0"], "nueva.png": [500, 100, "#f0f"] });
     await p.marco.getByText("Falta una foto.").waitFor();
