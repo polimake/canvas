@@ -7,12 +7,13 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@polimake/ui";
 import { Canvas2Editor, registerCustomFont, type Canvas2Api, type Canvas2Controls, type Canvas2Scene } from "../src/index";
-import { CaptureUpdateAction, restore } from "../src/core/excal";
+import { CaptureUpdateAction, restore, viewportCoordsToSceneCoords } from "../src/core/excal";
+import { cascadePoints, insertHostImage } from "../src/core/media";
 import "../src/ui/shared/canvas2.css";
 import type { Abierta, Dibujado } from "./conservar";
-import { pararFotos } from "./fotos";
 import { CONTRATO, ErrorDelNucleo, conectar, type Saludo } from "./nucleo";
-import { Sesion } from "./sesion";
+import { recibir } from "./pegar";
+import { Sesion, type Lienzo as LienzoMontado } from "./sesion";
 import { TEXTOS_DEL_PLUGIN, type Idioma } from "./textos";
 import "./estilos.css";
 
@@ -54,9 +55,35 @@ function recargarEscena(api: Canvas2Api, abierta: Abierta) {
   api.history.clear();
 }
 
-function Lienzo({ sesion, clave, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; clave: number; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
+/** Lo de las fotos que necesita la sesión. `pagina`: la que se está viendo. */
+const lasFotosDe = (api: Canvas2Api, pagina: () => string | null): Pick<LienzoMontado, "pintar" | "insertar" | "ensenar"> => ({
+  pintar: (fotos) => api.addFiles(fotos as never),
+  insertar: async (fotos, en) => {
+    const puntos = en && cascadePoints(api, viewportCoordsToSceneCoords({ clientX: en.x, clientY: en.y }, api.getAppState()), fotos.length);
+    for (const [i, foto] of fotos.entries()) {
+      // `guardada` va con el fichero: así, lo que se copia dice qué foto es.
+      api.addFiles([foto] as never);
+      await insertHostImage(api, foto, { pageId: pagina() ?? undefined, at: puntos?.[i] });
+    }
+  },
+  ensenar: (faltan) => {
+    const huecos = api.getSceneElements().filter((e) => e.type === "image" && faltan.includes(e.fileId as string));
+    const { selectedElementIds } = api.getAppState();
+    const hueco = huecos.find((e) => selectedElementIds[e.id]) ?? huecos[0];
+    if (!hueco) return faltan[0];
+    api.updateScene({ appState: { selectedElementIds: { [hueco.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER });
+    api.scrollToContent(hueco, { animate: false });
+    return (hueco as { fileId?: string }).fileId ?? faltan[0];
+  },
+});
+
+function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; clave: number; nombre: string; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
   const [inicial] = React.useState(() => (darDeAlta(abierta), abierta.escena as Canvas2Scene | null));
   const mandos = React.useRef<Canvas2Controls | null>(null);
+  const lienzo = React.useRef<Canvas2Api | null>(null);
+  const pagina = React.useRef<string | null>(null);
+  // Sin vista del orador: abre otra ventana, y el marco no deja.
+  const slides = React.useMemo(() => ({ presenterView: false, title: nombre, onInsertImage: () => void sesion.elegirFoto() }), [nombre, sesion]);
   const caja = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => () => sesion.ponerLienzo(clave, null), [sesion, clave]);
   // Mientras la escena entra no se puede tocar: lo dibujado entonces se tomaría por
@@ -70,7 +97,8 @@ function Lienzo({ sesion, clave, abierta, tema, idioma, viendo, quieto }: { sesi
         initialScene={inicial}
         onReady={(api, controles) => {
           mandos.current = controles;
-          sesion.ponerLienzo(clave, { soltar: controles.flushSceneChange, recargar: (otra) => recargarEscena(api, otra) });
+          lienzo.current = api;
+          sesion.ponerLienzo(clave, { soltar: controles.flushSceneChange, recargar: (otra) => recargarEscena(api, otra), ...lasFotosDe(api, () => pagina.current) });
         }}
         onSceneChange={(escena) => sesion.llegaEscena(clave, escena as unknown as Dibujado)}
         // Elegir o dejar Presentación cambia el diseño, y el lienzo no lo da hasta el siguiente cambio.
@@ -81,8 +109,10 @@ function Lienzo({ sesion, clave, abierta, tema, idioma, viendo, quieto }: { sesi
         langCode={idioma === "es" ? "es-ES" : "en"}
         viewMode={viendo}
         nativeImageExport={false}
-        saveFile={null}
-        slides={SIN_ORADOR}
+        onActivePageChange={(id) => (pagina.current = id)}
+        hydrateFiles={(opciones) => sesion.paraExportar(lienzo.current?.getFiles() ?? {}, opciones?.output === "dataurl")}
+        saveFile={sesion.guardarExportado}
+        slides={slides}
         pageThumbnails
         pages
         layers
@@ -90,25 +120,32 @@ function Lienzo({ sesion, clave, abierta, tema, idioma, viendo, quieto }: { sesi
     </div>
   );
 }
-const SIN_ORADOR = { presenterView: false };
 
 function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Preferencias }) {
   const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
   const idioma = idiomaDe(preferencias);
   const t = TEXTOS_DEL_PLUGIN[idioma];
-  const { clave, abierta, asentada, soloLectura, guardado, borrador, sinCopias, copiaFallida } = vista;
-  const [vistos, setVistos] = React.useState<Abierta | null>(null);
-  const [sinFotos, setSinFotos] = React.useState(false);
+  const { clave, abierta, asentada, soloLectura, guardado, borrador, sinCopias, copiaFallida, fotosQueFaltan, fotoFallida } = vista;
+  /** Lo que faltaba al pulsar «Entendido»: si falta algo más, se vuelve a decir. */
+  const [visto, setVisto] = React.useState("");
   React.useEffect(
-    () => pararFotos(window, { yaTiene: (id) => sesion.tieneFoto(id), avisar: () => setSinFotos(true) }),
+    () =>
+      recibir(window, {
+        conoce: sesion.tieneFoto,
+        elegir: () => void sesion.elegirFoto(),
+        fotos: (fotos, en) => void sesion.anadirFotos(fotos, en),
+        elementos: (elementos, files) => void sesion.pegarFotosDe(elementos, files),
+        noSePuede: sesion.avisarDeLaFoto,
+      }),
     [sesion]
   );
 
   if (!abierta) return <Mensaje>{vista.errorAlAbrir ? t[vista.errorAlAbrir] : t.abriendo}</Mensaje>;
   const faltan = [
-    abierta.fotosQueFaltan ? t.faltanFotos(abierta.fotosQueFaltan) : "",
+    fotosQueFaltan.length ? t.faltanFotos(fotosQueFaltan.length) : "",
     abierta.letrasQueFaltan.length ? t.faltanLetras(abierta.letrasQueFaltan) : "",
   ].filter(Boolean);
+  const loQueFalta = [clave, ...fotosQueFaltan].join();
   const copia = sinCopias ? null : (
     <Button size="sm" variant="outline" onClick={() => void sesion.guardarComo()}>
       {t.copia}
@@ -116,7 +153,8 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
   );
   return (
     <div className="flex h-full flex-col">
-      <header className="flex shrink-0 items-center justify-end px-4 py-2 text-xs text-muted-foreground">
+      <header className="flex shrink-0 items-center justify-end gap-4 px-4 py-2 text-xs text-muted-foreground">
+        {vista.cargandoFotos ? <span role="status">{t.cargandoFotos}</span> : null}
         <span role="status" className={guardado === "error" ? "shrink-0 text-destructive" : "shrink-0"}>
           {!asentada ? t.abriendo : soloLectura ? t.soloLectura : t[guardado]}
         </span>
@@ -153,16 +191,21 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
       ) : null}
       {sinCopias ? <Aviso texto={t.sinCopias} /> : null}
       {copiaFallida ? <Aviso urgente texto={t.copiaFallida} /> : null}
-      {faltan.length && vistos !== abierta ? (
-        <Aviso texto={[...faltan, t.siguenEnElFichero].join(" ")}>
-          <Button size="sm" variant="outline" onClick={() => setVistos(abierta)}>
+      {faltan.length && visto !== loQueFalta ? (
+        <Aviso texto={[...faltan, t.siguenEnElFichero(fotosQueFaltan.length + abierta.letrasQueFaltan.length)].join(" ")}>
+          <Button size="sm" variant="outline" onClick={() => setVisto(loQueFalta)}>
             {t.entendido}
           </Button>
+          {fotosQueFaltan.length && !soloLectura && !borrador ? (
+            <Button size="sm" onClick={() => void sesion.buscarFoto()}>
+              {t.buscarFoto}
+            </Button>
+          ) : null}
         </Aviso>
       ) : null}
-      {sinFotos ? (
-        <Aviso texto={t.fotosNuevas}>
-          <Button size="sm" variant="outline" onClick={() => setSinFotos(false)}>
+      {fotoFallida ? (
+        <Aviso urgente texto={t.porqueLaFoto[fotoFallida as keyof typeof t.porqueLaFoto] ?? t.fotoFallida}>
+          <Button size="sm" variant="outline" onClick={() => sesion.avisarDeLaFoto(null)}>
             {t.entendido}
           </Button>
         </Aviso>
@@ -172,6 +215,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
           key={clave}
           sesion={sesion}
           clave={clave}
+          nombre={vista.nombre}
           abierta={abierta}
           tema={preferencias.tema === "oscuro" ? "dark" : "light"}
           idioma={idioma}

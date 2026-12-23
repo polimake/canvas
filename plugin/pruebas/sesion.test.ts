@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dibujado } from "../conservar";
+import type { Pintada, Sitio } from "../fotos";
 import { crearNucleo } from "../nucleo";
 import { ESPERA_DEL_BORRADOR, ESPERA_DEL_GUARDADO, LIMITE_AL_CERRAR, Sesion } from "../sesion";
 import { comoFichero, variado } from "./disenos.mjs";
@@ -14,11 +15,17 @@ function montar(opciones: Record<string, unknown> = {}, { seAsienta = true, pier
   cerrar.push(() => (port1.close(), port2.close()));
   const falso = crearNucleoFalso(port2, opciones);
   const nucleo = crearNucleo(port1);
-  const sesion = new Sesion(nucleo);
+  /** Dónde va cada foto que se ha preparado, por su tipo. */
+  const sitios: Record<string, Sitio> = {};
+  const sesion = new Sesion(nucleo, async ({ bytes, tipo }, sitio) => {
+    if (tipo === "roto") throw new Error("No es una imagen");
+    sitios[tipo] = sitio;
+    return { dataURL: `blob:${tipo}`, mimeType: tipo, original: new Blob([bytes], { type: tipo }) };
+  });
   nucleo.atender("alAbrir", (d: { ref: unknown; nombre: string }) => sesion.abrir(d));
   nucleo.atender("alCerrar", () => sesion.cerrar());
   nucleo.escuchar("alCambiarFuera", (d: { ref: unknown; revision: unknown }) => void sesion.cambioFuera(d));
-  const lienzo = { escena: null as Dibujado | null, recargas: 0, montajes: 0 };
+  const lienzo = { escena: null as Dibujado | null, recargas: 0, montajes: 0, pintadas: [] as Pintada[] };
   const dar = () => sesion.llegaEscena(sesion.vista.clave, lienzo.escena!);
   const cargar = () => {
     const e = sesion.vista.abierta!.escena ?? { elements: [{ id: "nueva", type: "frame", version: 1, versionNonce: 1 }], appState: {}, files: {} };
@@ -30,7 +37,21 @@ function montar(opciones: Record<string, unknown> = {}, { seAsienta = true, pier
     if (sesion.vista.clave === clave || !sesion.vista.abierta) return;
     clave = sesion.vista.clave;
     lienzo.montajes++;
-    sesion.ponerLienzo(clave, { soltar() {}, recargar: () => (lienzo.recargas++, cargar()) });
+    lienzo.pintadas = [];
+    sesion.ponerLienzo(clave, {
+      soltar() {},
+      recargar: () => (lienzo.recargas++, cargar()),
+      pintar: (fotos) => void lienzo.pintadas.push(...fotos),
+      insertar: async (fotos) => {
+        lienzo.escena = {
+          ...lienzo.escena!,
+          elements: [...lienzo.escena!.elements, ...fotos.map((f) => ({ id: `e-${f.id}`, type: "image", fileId: f.id, version: 1 }))],
+          files: { ...lienzo.escena!.files, ...Object.fromEntries(fotos.map((f) => [f.id, { ...f }])) },
+        };
+        dar();
+      },
+      ensenar: (faltan) => faltan[0],
+    });
     cargar();
   });
   const escribir = (t: string) => {
@@ -44,8 +65,12 @@ function montar(opciones: Record<string, unknown> = {}, { seAsienta = true, pier
   const dice = (ref = "a") => JSON.parse(falso.texto(ref)).elements.find((e: any) => e.id === "t1").text;
   const guardados = () => falso.pidio("documento.guardar").length;
   const sucios = () => falso.pidio("documento.sucio").map((p: any) => p.datos.sucio);
-  return { falso, sesion, lienzo, escribir, abrir, dice, guardados, sucios, dar };
+  const files = (ref = "a") => JSON.parse(falso.texto(ref)).files;
+  const foto = (direccion: string, mas: object = {}) => void falso.fotos.set(direccion, { bytes: new Uint8Array(3).buffer, tipo: `image/${direccion}`, contenido: `c-${direccion}`, ...mas });
+  const listas = () => vi.waitFor(() => expect(sesion.vista.cargandoFotos).toBe(false));
+  return { falso, sesion, lienzo, sitios, escribir, abrir, dice, guardados, sucios, dar, files, foto, listas };
 }
+const DISCO = "Diseño_imagenes/foto.png";
 const ORIGINAL = comoFichero(variado());
 const con = (t: string) => ORIGINAL.replaceAll('"Hola"', JSON.stringify(t));
 const abierto = async (...o: Parameters<typeof montar>) => {
@@ -324,6 +349,206 @@ describe("borradores", () => {
     m.falso.ponerBorrador("a", ORIGINAL, "r0");
     await m.abrir();
     expect(m.sesion.vista.borrador).toBeNull();
+  });
+});
+
+describe("las fotos", () => {
+  const conFoto = async (mas: object = {}) => {
+    const m = montar();
+    m.falso.poner("a", ORIGINAL);
+    m.foto(DISCO, mas);
+    await m.abrir();
+    await m.listas();
+    return m;
+  };
+
+  it("se piden de una vez, se pintan, y abrir no ensucia el diseño", async () => {
+    const m = await conFoto();
+    expect(m.falso.pidio("medios.resolver").map((p: any) => p.datos.medios)).toEqual([[{ direccion: "https://ejemplo.invalid/foto.jpg" }, { direccion: DISCO }]]);
+    expect(m.lienzo.pintadas.map((f) => f.id)).toEqual(["f-disco"]);
+    expect(m.sesion.vista.fotosQueFaltan).toEqual(["f-web"]);
+    expect(m.sitios[`image/${DISCO}`]).toEqual({ recorte: { ancho: 400, alto: 300 } });
+    await m.falso.cerrar();
+    expect([m.guardados(), m.sucios(), m.falso.texto("a")]).toEqual([0, [], ORIGINAL]);
+  });
+
+  it("al guardar otra cosa se apunta cuál es, y se queda con su dirección", async () => {
+    const m = await conFoto({ media: "m1" });
+    m.escribir("Uno");
+    await m.sesion.guardarYa();
+    expect(m.files()).toEqual({ ...variado().files, "f-disco": { ...variado().files["f-disco"], contenido: `c-${DISCO}`, media: "m1" } });
+    expect(m.falso.texto("a")).not.toContain("blob:");
+  });
+
+  it("una que no se puede leer, o que no es una imagen, es un hueco", async () => {
+    for (const mas of [{ sinConexion: true }, { tipo: "roto" }]) {
+      const m = await conFoto(mas);
+      expect(m.sesion.vista.fotosQueFaltan).toEqual(["f-web", "f-disco"]);
+      expect(m.lienzo.pintadas).toEqual([]);
+    }
+  });
+
+  it("con un núcleo que aún no sabe de fotos, se abre igual", async () => {
+    const m = montar({ faltan: ["medios.resolver"] });
+    m.falso.poner("a", ORIGINAL);
+    await m.abrir();
+    await m.listas();
+    expect(m.sesion.vista.fotosQueFaltan).toHaveLength(2);
+    m.escribir("Uno");
+    await m.sesion.guardarYa();
+    expect(m.files()).toEqual(variado().files);
+  });
+
+  it("si se borra el hueco, deja de decir que falta", async () => {
+    const m = await conFoto();
+    m.lienzo.escena = { ...m.lienzo.escena!, elements: m.lienzo.escena!.elements.filter((e) => e.fileId !== "f-web") };
+    m.dar();
+    expect(m.sesion.vista.fotosQueFaltan).toEqual([]);
+  });
+
+  it("«Buscar foto…» pone la señalada en su hueco, y se guarda", async () => {
+    const m = await conFoto();
+    m.foto("nueva.jpg");
+    m.falso.fotoElegida = "nueva.jpg";
+    await m.sesion.buscarFoto();
+    expect(m.sesion.vista.fotosQueFaltan).toEqual([]);
+    expect(m.sitios["image/nueva.jpg"]).toEqual({ forma: { ancho: 200, alto: 150 } });
+    await m.sesion.guardarYa();
+    expect(m.files()["f-web"]).toMatchObject({ id: "f-web", dataURL: "nueva.jpg", contenido: "c-nueva.jpg" });
+    expect(m.guardados()).toBe(1);
+  });
+
+  it("al señalar una aparecen las demás de esa carpeta, cada una en su sitio", async () => {
+    const m = await abierto();
+    await m.listas();
+    m.foto("Otra/foto.png", { enOtraCarpeta: true });
+    m.foto("Otra/foto.jpg", { enOtraCarpeta: true });
+    // Se señala la segunda, aunque el hueco que se enseña es el primero.
+    m.falso.fotoElegida = "Otra/foto.png";
+    await m.sesion.buscarFoto();
+    await m.sesion.guardarYa();
+    expect(m.sesion.vista.fotosQueFaltan).toEqual([]);
+    expect(m.files()["f-web"]).toMatchObject({ dataURL: "https://ejemplo.invalid/foto.jpg", contenido: "c-Otra/foto.jpg" });
+    expect(m.files()["f-disco"]).toMatchObject({ dataURL: DISCO, contenido: "c-Otra/foto.png" });
+  });
+
+  it("cancelar no dice nada ni ensucia", async () => {
+    const m = await conFoto();
+    await m.sesion.buscarFoto();
+    await m.sesion.elegirFoto();
+    expect([m.sesion.vista.fotoFallida, m.sesion.vista.guardado, m.guardados()]).toEqual([null, "guardado", 0]);
+  });
+
+  it("una elegida o soltada se guarda por su dirección, sin sus bytes", async () => {
+    const m = await conFoto();
+    m.foto("Playa.jpg", { media: "m2" });
+    m.falso.fotoElegida = "Playa.jpg";
+    await m.sesion.elegirFoto();
+    await m.sesion.anadirFotos([new File(["x"], "Suelta.png")]);
+    await m.sesion.guardarYa();
+    const nuevas = Object.entries<any>(m.files()).filter(([id]) => !(id in variado().files));
+    expect(nuevas.map(([id, f]) => ({ ...f, created: typeof f.created, id: f.id === id }))).toEqual([
+      { id: true, mimeType: "image/Playa.jpg", dataURL: "Playa.jpg", created: "number", contenido: "c-Playa.jpg", media: "m2" },
+      { id: true, mimeType: "image/png", dataURL: "Fotos/Suelta.png", created: "number", contenido: "c-Suelta.png" },
+    ]);
+  });
+
+  it("una HEIC soltada dice cómo añadirla, y las demás entran", async () => {
+    const m = await conFoto();
+    await m.sesion.anadirFotos([new File(["x"], "IMG_1.HEIC"), new File(["x"], "sin extensión", { type: "image/jpeg" })]);
+    expect(m.falso.pidio("medios.anadir").map((p: any) => p.datos.nombre)).toEqual(["sin extensión.jpg"]);
+    expect([m.sesion.vista.fotoFallida, m.lienzo.escena!.elements.at(-1)!.type]).toEqual(["con_el_boton", "image"]);
+  });
+
+  it("una editada en otro equipo se adapta a su sitio, y se apunta la de ahora", async () => {
+    const m = montar();
+    const d = variado();
+    d.files["f-disco"].contenido = "c-antes";
+    d.elements.filter((e: any) => e.fileId === "f-disco").forEach((e: any) => (e.crop = null));
+    m.falso.poner("a", comoFichero(d));
+    m.foto(DISCO);
+    await m.abrir();
+    await m.listas();
+    expect(m.sitios[`image/${DISCO}`].forma).toBeDefined();
+    m.escribir("Uno");
+    await m.sesion.guardarYa();
+    expect(m.files()["f-disco"]).toMatchObject({ dataURL: DISCO, contenido: `c-${DISCO}` });
+  });
+
+  it("si no se puede añadir, dice por qué y no pone nada", async () => {
+    const m = await conFoto();
+    m.falso.falloAlAnadir = "solo_lectura";
+    await m.sesion.anadirFotos([new File(["x"], "a.png")]);
+    expect([m.sesion.vista.fotoFallida, m.sesion.vista.guardado]).toEqual(["solo_lectura", "guardado"]);
+  });
+
+  it("de solo lectura no se añade ni se busca nada", async () => {
+    const m = montar();
+    m.falso.poner("a", ORIGINAL);
+    m.falso.soloLectura = "fichero";
+    await m.abrir();
+    await Promise.all([m.sesion.elegirFoto(), m.sesion.buscarFoto(), m.sesion.anadirFotos([new File(["x"], "a.png")])]);
+    expect([m.falso.pidio("medios.elegir"), m.falso.pidio("medios.anadir")]).toEqual([[], []]);
+  });
+
+  it("lo copiado de otro diseño trae sus fotos: por lo que son, no por su dirección de allí", async () => {
+    const m = await conFoto();
+    m.foto("contenido:c9", { contenido: "c9" });
+    m.foto("D:\\fotos\\y.png", { contenido: "c-y" });
+    const elementos = ["p1", "p2", "p3", "p4"].map((fileId) => ({ id: `e-${fileId}`, type: "image", fileId, version: 1 }));
+    const pegado = m.sesion.pegarFotosDe(elementos, {
+      p1: { id: "p1", dataURL: "blob:de-alli", guardada: { id: "p1", mimeType: "image/png", dataURL: "Fotos/x.png", contenido: "c9" } },
+      p2: { id: "p2", dataURL: "data:image/png;base64,AAAA", mimeType: "image/png" },
+      p3: { id: "p3", dataURL: "blob:de-alli", guardada: { id: "p3", dataURL: DISCO } },
+      p4: { id: "p4", dataURL: "blob:de-alli", guardada: { id: "p4", dataURL: "D:\\fotos\\y.png" } },
+    });
+    m.lienzo.escena = { ...m.lienzo.escena!, elements: [...m.lienzo.escena!.elements, ...elementos] };
+    m.dar();
+    await pegado;
+    await m.sesion.guardarYa();
+    expect(m.files().p1).toEqual({ id: "p1", mimeType: "image/png", dataURL: "contenido:c9", contenido: "c9" });
+    expect(m.files().p2).toMatchObject({ dataURL: "Fotos/Pegada.png", contenido: "c-Pegada.png" });
+    // Con esa dirección aquí hay otra foto: mejor un hueco.
+    expect(m.sesion.vista.fotosQueFaltan).toEqual(["f-web", "p3"]);
+    expect(m.files().p4).toMatchObject({ dataURL: "D:\\fotos\\y.png", contenido: "c-y" });
+    expect(m.falso.texto("a")).not.toContain("blob:");
+  });
+
+  it("un cambio de fuera no vuelve a leer las que ya están, y si una es otra monta el lienzo", async () => {
+    const m = await conFoto();
+    m.falso.cambiarFuera("a", con("Fuera"));
+    await vi.waitFor(() => expect(m.lienzo.recargas).toBe(1));
+    await vi.waitFor(() => expect(m.sesion.vista.asentada).toBe(true));
+    await m.listas();
+    expect([m.falso.pidio("medios.leer").length, m.lienzo.montajes]).toEqual([1, 1]);
+    m.foto("Otra.png");
+    m.falso.cambiarFuera("a", con("Fuera").replace(DISCO, "Otra.png"));
+    await vi.waitFor(() => expect(m.lienzo.montajes).toBe(2));
+    await vi.waitFor(() => expect(m.lienzo.pintadas.map((f) => f.dataURL)).toEqual(["blob:image/Otra.png"]));
+  });
+
+  it("una copia sin cambios dice cuáles son sus fotos: en otra carpeta su dirección no vale", async () => {
+    const m = await conFoto();
+    await m.sesion.guardarComo();
+    const copia = [...m.falso.ficheros.keys()].find((k: string) => k !== "a")!;
+    const esperado = variado();
+    esperado.files["f-disco"].contenido = `c-${DISCO}`;
+    expect(JSON.parse(m.falso.texto(copia))).toEqual(esperado);
+    expect(m.falso.texto("a")).toBe(ORIGINAL);
+  });
+
+  it("exportar manda los trozos en orden, y cancelar no es un fallo", async () => {
+    const m = await conFoto();
+    const grande = new Blob([new Uint8Array(9 * 1024 * 1024).fill(7)]);
+    expect(await m.sesion.guardarExportado(grande, "a.pdf")).toBe(true);
+    expect(m.falso.pidio("medios.trozo").map((p: any) => p.datos.desde / 1024 / 1024)).toEqual([0, 4, 8]);
+    expect(m.falso.exportados.get("a.pdf").size).toBe(grande.size);
+    m.falso.cancelaAlExportar = true;
+    expect(await m.sesion.guardarExportado(grande, "b.pdf")).toBe(false);
+    m.falso.cancelaAlExportar = false;
+    m.falso.faltan.add("medios.acabar");
+    await expect(m.sesion.guardarExportado(grande, "c.pdf")).rejects.toMatchObject({ codigo: "no_existe" });
+    await vi.waitFor(() => expect(m.falso.pidio("medios.descartar")).toHaveLength(1));
   });
 });
 

@@ -2,7 +2,8 @@
  * El diseño abierto y su guardado, sin pintar nada: qué se ha leído, con qué
  * revisión, si hay cambios y qué hacer si alguien lo cambió por fuera.
  */
-import { NoEsUnDiseno, aBytes, abrirDiseno, estaTodo, firmaDe, paraGuardar, type Abierta, type Dibujado } from "./conservar";
+import { NoEsUnDiseno, aBytes, abrirDiseno, conSusFotos, estaTodo, firmaDe, fotosDe, paraGuardar, type Abierta, type Dibujado, type Objeto } from "./conservar";
+import { Fotos, nombreParaAnadir, prepararFoto, type Pintada, type Preparar } from "./fotos";
 import { ErrorDelNucleo, type Codigo, type Nucleo } from "./nucleo";
 
 /** Lo que se espera desde el último cambio para guardar solo. */
@@ -11,6 +12,8 @@ export const ESPERA_DEL_GUARDADO = 1200;
 export const ESPERA_DEL_BORRADOR = 4000;
 /** El núcleo espera 10 segundos al cerrar: se contesta antes. */
 export const LIMITE_AL_CERRAR = 8500;
+/** Lo exportado se manda por trozos: cada uno cruza la ventana entero. */
+const TROZO = 4 * 1024 * 1024;
 
 export type EstadoDelGuardado = "guardado" | "sin_guardar" | "guardando" | "error" | "conflicto";
 
@@ -32,6 +35,14 @@ export interface Vista {
   sinCopias: boolean;
   /** No se pudo guardar la copia: lo abierto sigue como estaba. */
   copiaFallida: boolean;
+  /** El del fichero, sin la extensión. */
+  nombre: string;
+  /** Hay fotos en camino. */
+  cargandoFotos: boolean;
+  /** Las fotos que no se pueden ver aquí, por su id. */
+  fotosQueFaltan: string[];
+  /** Por qué no se pudo añadir la última foto. */
+  fotoFallida: null | Codigo | "de_fuera" | "no_es_foto" | "con_el_boton";
 }
 
 /** Lo que la sesión necesita del lienzo montado. */
@@ -40,6 +51,12 @@ export interface Lienzo {
   soltar(): void;
   /** Cambia la escena sin mover la vista. */
   recargar(abierta: Abierta): void;
+  /** Rellena los huecos de esas fotos. */
+  pintar(fotos: Pintada[]): void;
+  /** Pone fotos nuevas, en ese punto de la ventana o en la página que se ve. */
+  insertar(fotos: Pintada[], en?: { x: number; y: number }): Promise<void>;
+  /** Enseña y selecciona una foto que falta: la seleccionada, si es una de ellas, o la primera. */
+  ensenar(faltan: string[]): string;
 }
 
 interface Doc {
@@ -60,6 +77,7 @@ interface Doc {
   borrador: { bytes: ArrayBuffer; revision: unknown } | null;
   /** La firma del borrador que tiene el núcleo de lo que se está editando. */
   enBorrador: string | null;
+  fotos: Fotos;
 }
 
 type Leido = { bytes: ArrayBuffer; revision: unknown; soloLectura?: unknown; borrador?: { bytes: ArrayBuffer; revision: unknown } | null };
@@ -68,9 +86,12 @@ const iguales = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.eve
 const codigoDe = (e: unknown): Codigo => (e instanceof ErrorDelNucleo ? e.codigo : "fallo");
 /** Así contesta el núcleo (y el falso) a lo que todavía no tiene. */
 const noLoTiene = (e: unknown) => codigoDe(e) === "no_existe";
+const sinExtension = (nombre: string) => nombre.replace(/\.[^.]*$/, "");
+/** Lo que se guardaría ahora: lo dibujado y las fotos señaladas a mano. */
+const firmaDeAhora = (doc: Doc) => `${firmaDe(doc.ahora!)}|${doc.fotos.senaladas}`;
 
 export class Sesion {
-  vista: Vista = { clave: 0, abierta: null, asentada: false, soloLectura: null, guardado: "guardado", motivo: null, borrador: null, errorAlAbrir: null, sinCopias: false, copiaFallida: false };
+  vista: Vista = { clave: 0, abierta: null, asentada: false, soloLectura: null, guardado: "guardado", motivo: null, borrador: null, errorAlAbrir: null, sinCopias: false, copiaFallida: false, nombre: "", cargandoFotos: false, fotosQueFaltan: [], fotoFallida: null };
   private doc: Doc | null = null;
   private lienzo: Lienzo | null = null;
   private oyentes = new Set<() => void>();
@@ -79,8 +100,13 @@ export class Sesion {
   private sinBorradores = false;
   private guardando: Promise<boolean> | null = null;
   private apertura = 0;
+  /** Hay un diálogo de elegir foto abierto. */
+  private eligiendo = false;
 
-  constructor(private readonly nucleo: Nucleo) {}
+  constructor(
+    private readonly nucleo: Nucleo,
+    private readonly preparar: Preparar = prepararFoto
+  ) {}
 
   suscribir = (oyente: () => void) => {
     this.oyentes.add(oyente);
@@ -116,9 +142,11 @@ export class Sesion {
     if (this.doc) this.avisarSucio(this.doc, false);
     const pendiente = borrador && !iguales(new Uint8Array(borrador.bytes), copia) ? borrador : null;
     const antes = this.doc;
-    this.doc = { ref, nombre, revision, bytes: copia, abierta, ahora: null, guardada: null, recuperado: false, fondoAlAbrir: undefined, sucio: false, borrador: pendiente, enBorrador: null };
-    // La marca de presentación la lee el lienzo al montarse: si cambia, se monta otra vez.
-    const vale = enSuSitio && this.lienzo && abierta.escena && antes?.abierta.escena?.workspace === abierta.escena.workspace;
+    this.doc = { ref, nombre, revision, bytes: copia, abierta, ahora: null, guardada: null, recuperado: false, fondoAlAbrir: undefined, sucio: false, borrador: pendiente, enBorrador: null, fotos: this.lasDe(abierta, antes) };
+    // La marca de presentación la lee el lienzo al montarse, y una foto puesta no sabe cambiarla: se monta otra vez.
+    const vale =
+      enSuSitio && this.lienzo && abierta.escena && antes?.abierta.escena?.workspace === abierta.escena.workspace &&
+      Object.entries(abierta.fotos).every(([id, entrada]) => antes!.fotos.esLaMisma(id, entrada));
     this.pintar({
       clave: this.vista.clave + (vale ? 0 : 1),
       abierta,
@@ -128,6 +156,9 @@ export class Sesion {
       borrador: pendiente ? (pendiente.revision === revision ? "igual" : "otro") : null,
       errorAlAbrir: null,
       copiaFallida: false,
+      nombre: sinExtension(nombre),
+      fotoFallida: null,
+      ...this.estadoDeLasFotos(),
     });
     if (vale) this.lienzo!.recargar(abierta);
   }
@@ -143,15 +174,18 @@ export class Sesion {
     if (!doc || clave !== this.vista.clave) return;
     if (this.vista.asentada) {
       doc.ahora = escena;
+      if (this.vista.fotosQueFaltan.length || doc.fotos.faltan.length) this.pintar(this.estadoDeLasFotos());
       return this.cambio(doc);
     }
     // A medio cargar: aún no vale para nada.
     if (escena.elements.length === 0) return;
     doc.ahora = escena;
-    doc.guardada = doc.recuperado ? null : firmaDe(escena);
+    doc.guardada = doc.recuperado ? null : firmaDeAhora(doc);
     doc.fondoAlAbrir = escena.appState.viewBackgroundColor;
     const falta = !estaTodo(doc.abierta, escena);
     this.pintar({ asentada: true, ...(falta && !this.vista.soloLectura ? { soloLectura: "no_se_conserva" as const } : {}) });
+    // Hasta ahora no: al cargar la escena, el lienzo tira las fotos que tuviera.
+    this.lienzo?.pintar(doc.fotos.pintadas());
     if (doc.recuperado) this.cambio(doc);
   }
 
@@ -161,10 +195,110 @@ export class Sesion {
     if (this.doc?.ahora && this.vista.asentada) this.llegaEscena(clave, marcar(this.doc.ahora));
   }
 
-  /** ¿Es una imagen de este diseño? */
-  tieneFoto(id: string): boolean {
-    return Boolean(this.doc?.abierta.escena?.files[id]);
+  // ── Las fotos ────────────────────────────────────────────────────────────
+
+  private lasDe(abierta: Abierta, antes: Doc | null): Fotos {
+    const fotos = new Fotos(this.nucleo, this.preparar, (nuevas) => {
+      if (this.doc?.fotos !== fotos) return;
+      if (nuevas.length && this.vista.asentada) this.lienzo?.pintar(nuevas);
+      this.pintar(this.estadoDeLasFotos());
+    });
+    void fotos.abrir(abierta.fotos, abierta.escena?.elements ?? [], antes?.fotos);
+    return fotos;
   }
+
+  private estadoDeLasFotos(): Pick<Vista, "cargandoFotos" | "fotosQueFaltan"> {
+    const { fotos, ahora, abierta } = this.doc!;
+    const seUsan = new Set(fotosDe(ahora?.elements ?? abierta.escena?.elements ?? []));
+    return { cargandoFotos: fotos.cargando > 0, fotosQueFaltan: fotos.faltan.filter((id) => seUsan.has(id)) };
+  }
+
+  /** ¿Es una foto de este diseño? */
+  tieneFoto = (id: string): boolean => Boolean(this.doc?.abierta.escena?.files[id] || this.doc?.fotos.conoce(id));
+
+  /** El diseño, si ahora se puede tocar. */
+  private seToca = () => (this.vista.asentada && !this.vista.soloLectura && !this.vista.borrador ? this.doc : null);
+
+  /** La herramienta de imagen: la persona elige una y se pone en la página. */
+  elegirFoto = (): Promise<void> => this.conElDialogo(async (doc) => {
+    const foto = await doc.fotos.elegir();
+    if (this.doc === doc) await this.lienzo?.insertar([foto]);
+  });
+
+  /** «Buscar foto…»: señala la que falta, y con ella las demás que haya en esa carpeta. */
+  buscarFoto = (): Promise<void> => this.conElDialogo(async (doc) => {
+    const { fotosQueFaltan } = this.vista;
+    if (!fotosQueFaltan.length || !this.lienzo || !doc.ahora) return;
+    await doc.fotos.buscar(this.lienzo.ensenar(fotosQueFaltan), doc.ahora.elements);
+    // Lo que se guarda ha cambiado, aunque no se haya dibujado nada.
+    if (this.doc === doc) this.cambio(doc);
+  });
+
+  /** Pegadas o soltadas. */
+  async anadirFotos(ficheros: File[], en?: { x: number; y: number }): Promise<void> {
+    const doc = this.seToca();
+    if (!doc) return;
+    const conNombre = ficheros.map((f) => [f, nombreParaAnadir(f)] as const);
+    this.pintar({ fotoFallida: conNombre.some(([, nombre]) => !nombre) ? "con_el_boton" : null });
+    // Cada una por su lado: que falle una no quita las demás.
+    const hechas = await Promise.allSettled(conNombre.flatMap(([f, nombre]) => (nombre ? [doc.fotos.anadir(f, nombre)] : [])));
+    if (this.doc !== doc) return;
+    const mal = hechas.find((h) => h.status === "rejected");
+    if (mal) this.noSePudo(mal.reason);
+    const fotos = hechas.flatMap((h) => (h.status === "fulfilled" ? [h.value] : []));
+    if (fotos.length) await this.lienzo?.insertar(fotos, en).catch((e) => this.noSePudo(e));
+  }
+
+  /** Las de unos elementos de otro diseño, que el lienzo pega a la vez. */
+  async pegarFotosDe(elementos: Objeto[], files: Record<string, Objeto>): Promise<void> {
+    const doc = this.seToca();
+    if (!doc) return;
+    this.pintar({ fotoFallida: null });
+    await doc.fotos.pegar(elementos, files).catch((e) => this.noSePudo(e));
+  }
+
+  avisarDeLaFoto = (fotoFallida: Vista["fotoFallida"]) => this.pintar({ fotoFallida });
+  private noSePudo = (e: unknown) => this.pintar({ fotoFallida: codigoDe(e) });
+
+  private async conElDialogo(hacer: (doc: Doc) => Promise<void>): Promise<void> {
+    const doc = this.seToca();
+    if (!doc || this.eligiendo) return;
+    this.eligiendo = true;
+    this.pintar({ fotoFallida: null });
+    try {
+      await hacer(doc);
+    } catch (e) {
+      if (codigoDe(e) !== "cancelado") this.noSePudo(e);
+    } finally {
+      this.eligiendo = false;
+    }
+  }
+
+  // ── Exportar ─────────────────────────────────────────────────────────────
+
+  paraExportar = async <T extends Record<string, object>>(files: T, dentro: boolean): Promise<T> => (this.doc ? this.doc.fotos.paraExportar(files, dentro) : files);
+
+  /** Guarda lo exportado donde diga la persona. `false`: lo ha cancelado. */
+  guardarExportado = async (fichero: Blob, nombre: string): Promise<boolean> => {
+    let destino: unknown;
+    try {
+      ({ destino } = await this.nucleo.pedir<{ destino: unknown }>("medios.guardar", { nombre, tamano: fichero.size }));
+    } catch (e) {
+      if (codigoDe(e) === "cancelado") return false;
+      throw e;
+    }
+    try {
+      for (let desde = 0; desde < fichero.size; desde += TROZO) {
+        const bytes = await fichero.slice(desde, desde + TROZO).arrayBuffer();
+        await this.nucleo.pedir("medios.trozo", { destino, desde, bytes }, { transferir: [bytes] });
+      }
+      await this.nucleo.pedir("medios.acabar", { destino });
+      return true;
+    } catch (e) {
+      this.nucleo.pedir("medios.descartar", { destino }).catch(() => {});
+      throw e;
+    }
+  };
 
   // ── El borrador de la otra vez ───────────────────────────────────────────
 
@@ -181,8 +315,8 @@ export class Sesion {
       doc.borrador = null;
       return this.pintar({ borrador: null });
     }
-    this.doc = { ...doc, abierta, ahora: null, guardada: null, recuperado: true, borrador: null, enBorrador: "recuperado" };
-    this.pintar({ clave: this.vista.clave + 1, abierta, asentada: false, borrador: null });
+    this.doc = { ...doc, abierta, ahora: null, guardada: null, recuperado: true, borrador: null, enBorrador: "recuperado", fotos: this.lasDe(abierta, doc) };
+    this.pintar({ clave: this.vista.clave + 1, abierta, asentada: false, borrador: null, ...this.estadoDeLasFotos() });
   }
 
   descartarBorrador() {
@@ -205,7 +339,7 @@ export class Sesion {
   }
 
   private hayCambios(doc: Doc): boolean {
-    return this.puedeGuardar(doc) && firmaDe(doc.ahora!) !== doc.guardada;
+    return this.puedeGuardar(doc) && firmaDeAhora(doc) !== doc.guardada;
   }
 
   private cambio(doc: Doc) {
@@ -251,7 +385,7 @@ export class Sesion {
       while (aunqueNoCambie || this.hayCambios(doc)) {
         if (this.vista.guardado === "conflicto") return false;
         const bytes = this.bytesDeAhora(doc);
-        const firma = firmaDe(doc.ahora!);
+        const firma = firmaDeAhora(doc);
         const copia = new Uint8Array(bytes.slice(0));
         this.avisarSucio(doc, true);
         this.pintar({ guardado: "guardando" });
@@ -289,7 +423,7 @@ export class Sesion {
   private bytesDeAhora(doc: Doc): ArrayBuffer {
     // Con páginas siempre hay algo: sin nada, el lienzo no está bien y no se escribe encima.
     if (!doc.ahora?.elements.length) throw new Error("El lienzo está vacío");
-    return aBytes(doc.abierta, paraGuardar(doc.abierta, doc.ahora, doc.fondoAlAbrir));
+    return aBytes(doc.abierta, paraGuardar(doc.abierta, doc.ahora, doc.fondoAlAbrir, doc.fotos.guardadas));
   }
 
   /** Una copia en otro sitio, que pasa a ser el diseño abierto. `false`: no se ha guardado. */
@@ -302,9 +436,9 @@ export class Sesion {
     this.pintar({ copiaFallida: false });
     this.guardando = (async () => {
       try {
-        const firma = firmaDe(doc.ahora!);
-        // Sin cambios, el fichero tal cual: también uno que solo se puede leer.
-        const bytes = firma === doc.guardada ? (doc.bytes.slice().buffer as ArrayBuffer) : this.bytesDeAhora(doc);
+        const firma = firmaDeAhora(doc);
+        // Sin cambios, el fichero tal cual (también uno que solo se puede leer), con lo que hace falta para encontrar sus fotos desde otra carpeta.
+        const bytes = firma === doc.guardada ? conSusFotos(doc.bytes, doc.abierta.bom, doc.fotos.guardadas) : this.bytesDeAhora(doc);
         const copia = new Uint8Array(bytes.slice(0));
         const nueva = await this.nucleo.pedir<{ ref: unknown; revision: unknown; nombre: string }>("documento.guardarComo", { bytes, nombre: doc.nombre }, { transferir: [bytes] });
         // La de antes ya no vale: de lo que siga sucio se avisa con la nueva.
@@ -313,7 +447,7 @@ export class Sesion {
         doc.nombre = nueva.nombre;
         doc.revisionDeFuera = undefined;
         this.yaEsta(doc, copia, nueva.revision, firma);
-        this.pintar({ guardado: "guardado", soloLectura: this.vista.soloLectura === "no_se_conserva" ? "no_se_conserva" : null });
+        this.pintar({ guardado: "guardado", nombre: sinExtension(nueva.nombre), soloLectura: this.vista.soloLectura === "no_se_conserva" ? "no_se_conserva" : null });
         return true;
       } catch (e) {
         if (noLoTiene(e)) this.pintar({ sinCopias: true });
@@ -340,7 +474,7 @@ export class Sesion {
     if (!doc || this.sinBorradores || !this.hayCambios(doc)) return;
     // Mientras se guarda, no: llegaría detrás y dejaría un borrador de algo ya guardado.
     if (this.guardando) return this.dejarBorradorLuego();
-    const firma = firmaDe(doc.ahora!);
+    const firma = firmaDeAhora(doc);
     if (firma === doc.enBorrador) return;
     try {
       const bytes = this.bytesDeAhora(doc);

@@ -13,8 +13,9 @@ import { comoFichero, variado } from "./disenos.mjs";
 const { url, cerrar } = await abrirAnfitrion();
 const navegador = await chromium.launch({ channel: "chrome" });
 const ORIGINAL = comoFichero(variado());
-/** Lo que el marco no deja y ya se sabe: coger el teclado sin que nadie lo toque, la pantalla completa (se presenta dentro) y el portapapeles nuevo (Excalidraw copia por el de siempre). */
-const DEL_MARCO = /focus-without-user-activation|fullscreen is not allowed|Clipboard API has been blocked/;
+/** Lo que el marco no deja y ya se sabe: coger el teclado sin que nadie lo toque. */
+const DEL_MARCO = /focus-without-user-activation/;
+const DISCO = "Diseño_imagenes/foto.png";
 
 async function probar([nombre, consulta, hacer]) {
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 } });
@@ -24,7 +25,7 @@ async function probar([nombre, consulta, hacer]) {
   pagina.on("console", (m) => ["error", "warning"].includes(m.type()) && !DEL_MARCO.test(m.text()) && problemas.push(`consola: ${m.text()}`));
   pagina.on("pageerror", (e) => problemas.push(`error: ${e.stack}`));
   pagina.on("requestfailed", (r) => problemas.push(`petición fallida: ${r.url().slice(0, 100)}`));
-  pagina.on("request", (r) => /^(http:\/\/127\.0\.0\.1:|data:|blob:)/.test(r.url()) || problemas.push(`petición a fuera: ${r.url()}`));
+  pagina.on("request", (r) => /^(http:\/\/(127\.0\.0\.1|plugin\.canvas\.localhost):|data:|blob:)/.test(r.url()) || problemas.push(`petición a fuera: ${r.url()}`));
   try {
     await pagina.goto(url + (consulta || "?diseno=variado"));
     const marco = pagina.frameLocator("iframe");
@@ -34,6 +35,35 @@ async function probar([nombre, consulta, hacer]) {
       dentro: () => pagina.frames()[1],
       estado: (t) => marco.locator("header").getByText(t, { exact: true }).waitFor(),
       texto: () => pagina.evaluate(() => nucleo.texto("ref-opaca")),
+      /** Abre el diseño de siempre con esas fotos ya en el equipo: `{ dirección: [ancho, alto, color, otro color, más] }`. */
+      abrirCon: async (fotos, texto) => {
+        await pagina.waitForFunction(() => window.nucleo);
+        await pagina.evaluate(async ([fotos, texto]) => {
+          for (const [d, [w, h, a, b, mas]] of Object.entries(fotos)) nucleo.fotos.set(d, { ...(await foto(w, h, a, b)), contenido: `c-${d}`, ...mas });
+          if (texto) nucleo.poner("ref-opaca", texto);
+          window.abierto = nucleo.abrir("ref-opaca", "Prueba.excalidraw");
+        }, [fotos, texto]);
+        await marco.locator("header").getByText("Guardado", { exact: true }).waitFor();
+        await marco.getByText("Cargando fotos…").waitFor({ state: "detached" });
+      },
+      /** Los colores que se ven en esos puntos de la ventana. */
+      colores: async (...puntos) => {
+        const png = (await pagina.screenshot()).toString("base64");
+        return pagina.evaluate(async ([png, puntos]) => {
+          const img = Object.assign(new Image(), { src: `data:image/png;base64,${png}` });
+          await img.decode();
+          const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }), x = c.getContext("2d", { willReadFrequently: true });
+          x.drawImage(img, 0, 0);
+          return puntos.map(([a, b]) => [...x.getImageData(a, b, 1, 1).data.slice(0, 3)].map((v) => (v > 200 ? "1" : v < 60 ? "0" : "?")).join(""));
+        }, [png, puntos]);
+      },
+      soltar: (nombre, tipo, x = 640, y = 400) => pagina.frames()[1].evaluate(async ([nombre, tipo, x, y]) => {
+        const c = Object.assign(document.createElement("canvas"), { width: 300, height: 200 });
+        c.getContext("2d").fillRect(0, 0, 300, 200);
+        const d = new DataTransfer();
+        d.items.add(new File([await new Promise((r) => c.toBlob(r, "image/png"))], nombre, { type: tipo }));
+        document.elementFromPoint(x, y).dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      }, [nombre, tipo, x, y]),
       escena: () => pagina.evaluate(() => JSON.parse(nucleo.texto("ref-opaca"))),
       cuantos: (metodo) => pagina.evaluate((m) => nucleo.pidio(m).length, metodo),
       sucios: () => pagina.evaluate(() => nucleo.pidio("documento.sucio").map((x) => x.datos.sucio)),
@@ -70,7 +100,8 @@ const PRUEBAS = [
   ["abre aislado, con sus letras, y cerrar sin tocar no escribe", "", async (p) => {
     await abierto(p);
     await p.pagina.waitForTimeout(2500);
-    assert.equal(await p.dentro().evaluate(() => origin), "null");
+    assert.match(await p.dentro().evaluate(() => origin), /^http:\/\/plugin\.canvas\.localhost:/);
+    assert.equal(await p.dentro().evaluate(() => { try { return Boolean(parent.document); } catch { return "aislado"; } }), "aislado");
     const letras = await p.dentro().evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replaceAll('"', "")));
     assert.ok(letras.includes("Funnel Sans"), letras.join());
     assert.deepEqual(await p.sucios(), []);
@@ -231,27 +262,120 @@ const PRUEBAS = [
     await p.estado("Guardado");
   }],
   ["un idioma que no tiene sale en inglés", "?idioma=fr-FR", async (p) => p.estado("Saved")],
-  ["las imágenes nuevas se paran con un aviso", "", async (p) => {
-    await abierto(p);
+  ["fotos: se ven, con su recorte, y abrir no toca el fichero", "?sinabrir", async (p) => {
+    const d = variado(), i3 = d.elements.find((e) => e.id === "i3");
+    // Solo la foto, a página completa. El recorte es la mitad derecha, hecho sobre una vista previa de 400 × 300.
+    d.elements = d.elements.filter((e) => ["p2", "i3"].includes(e.id));
+    Object.assign(i3, { x: 1300, y: 200, width: 600, height: 900, crop: { x: 200, y: 0, width: 200, height: 300, naturalWidth: 400, naturalHeight: 300 } });
+    const texto = comoFichero(d);
+    // El original es mayor: rojo a la izquierda, azul a la derecha.
+    await p.abrirCon({ [DISCO]: [2000, 1500, "#f00", "#00f"] }, texto);
+    await p.pagina.waitForTimeout(600);
+    const caja = await p.dentro().evaluate(() => { const r = document.querySelector(".excalidraw canvas").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+    const vistos = new Set();
+    const puntos = Array.from({ length: 40 }, (_, i) => [Math.round(caja[0] + (caja[2] * (i + 1)) / 42), Math.round(caja[1] + caja[3] / 2 + 40)]);
+    for (const c of await p.colores(...puntos)) vistos.add(c);
+    await p.foto("foto-con-recorte");
+    assert.ok(vistos.has("001") && !vistos.has("100"), [...vistos].join());
+    await p.pagina.evaluate(() => nucleo.cerrar());
+    assert.deepEqual([await p.cuantos("documento.guardar"), await p.sucios(), await p.texto() === texto], [0, [], true]);
+  }],
+  ["fotos: «Buscar foto…» rellena el hueco y se guarda", "?sinabrir", async (p) => {
+    await p.abrirCon({ [DISCO]: [400, 300, "#0f0"], "nueva.png": [500, 100, "#f0f"] });
+    await p.marco.getByText("Falta una foto.").waitFor();
+    await p.foto("falta-una");
+    await p.pagina.evaluate(() => (nucleo.fotoElegida = "nueva.png"));
+    await p.marco.getByRole("button", { name: "Buscar foto…" }).click();
+    await p.marco.getByText("Falta una foto.").waitFor({ state: "detached" });
+    await cambiaron(p, 1);
+    const { files } = await p.escena();
+    assert.deepEqual([files["f-web"].dataURL, files["f-web"].contenido, files["f-disco"].dataURL], ["nueva.png", "c-nueva.png", DISCO]);
+    await p.pagina.waitForTimeout(300);
+    await p.foto("encontrada");
+  }],
+  ["fotos: con la herramienta, soltando y pegando, sin sus bytes en el fichero", "?sinabrir", async (p) => {
+    await p.abrirCon({ "Playa.png": [600, 400, "#0ff"] });
+    await p.pagina.evaluate(() => (nucleo.fotoElegida = "Playa.png"));
     await p.marco.locator('[data-testid="toolbar-image"]').first().locator("xpath=ancestor-or-self::label").click();
-    const aviso = p.marco.getByText("todavía no se pueden añadir imágenes");
-    await aviso.waitFor();
-    await p.marco.getByRole("button", { name: "Entendido" }).last().click();
+    await cambiaron(p, 1);
+    await p.soltar("Suelta.png", "image/png");
+    await cambiaron(p, 2);
     await p.dentro().evaluate(() => {
       const d = new DataTransfer();
-      d.items.add(new File([new Uint8Array(9)], "a.png", { type: "image/png" }));
-      document.querySelector(".excalidraw").dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }));
+      d.setData("text/plain", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30"><rect width="40" height="30" fill="red"/></svg>');
+      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
     });
-    await aviso.waitFor();
+    await cambiaron(p, 3);
+    const e = await p.escena();
+    const fotos = nuevos(e).filter((x) => x.type === "image");
+    assert.deepEqual(fotos.map((x) => e.files[x.fileId].dataURL), ["Playa.png", "Fotos/Suelta.png", "Fotos/Pegada.svg"]);
+    assert.ok(fotos.every((x) => x.frameId && x.width > 1 && e.files[x.fileId].contenido));
+    assert.ok(!(await p.texto()).includes("blob:"));
+    await p.foto("fotos-nuevas");
+    // Y al volver a abrir, ahí siguen.
+    await p.pagina.keyboard.press("Control+z");
+    await cambiaron(p, 4);
+    assert.equal(nuevos(await p.escena()).length, 2);
+  }],
+  ["fotos: soltar otra cosa, o si falla, se dice y no cambia nada", "", async (p) => {
+    await abierto(p);
+    await p.soltar("otro.excalidraw", "");
+    await p.marco.getByText("solo se pueden soltar imágenes").waitFor();
+    await p.pagina.evaluate(() => (nucleo.falloAlAnadir = "solo_lectura"));
+    await p.soltar("a.png", "image/png");
+    await p.marco.getByText("no se puede escribir en la carpeta").waitFor();
     await p.pagina.waitForTimeout(1500);
     assert.equal(await p.texto(), ORIGINAL);
   }],
-  ["el menú no ofrece exportar", "", async (p) => {
-    await abierto(p);
-    await p.marco.locator('[data-testid="main-menu-trigger"]').click();
-    await p.marco.locator('[data-testid="dropdown-menu"]').waitFor();
-    await p.foto("menu");
-    assert.equal(await p.marco.getByText(/PNG|PowerPoint|SVG/).count(), 0);
+  ["fotos: lo copiado de otro diseño trae las suyas", "?sinabrir", async (p) => {
+    await p.abrirCon({ "Playa.png": [600, 400, "#0ff"] });
+    await p.pagina.mouse.move(640, 500);
+    await p.dentro().evaluate(() => {
+      const guardada = { id: "de-otro", mimeType: "image/png", dataURL: "Fotos/Playa.png", contenido: "c-Playa.png" };
+      const e = { id: "x1", type: "image", fileId: "de-otro", x: 0, y: 0, width: 300, height: 200, angle: 0, strokeColor: "#000", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 1, strokeStyle: "solid", roughness: 0, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 1, version: 1, versionNonce: 1, isDeleted: false, boundElements: [], updated: 1, link: null, locked: false, status: "saved", scale: [1, 1], crop: null };
+      const d = new DataTransfer();
+      d.setData("text/plain", JSON.stringify({ type: "excalidraw/clipboard", elements: [e], files: { "de-otro": { id: "de-otro", dataURL: "blob:http://x/1", mimeType: "image/png", guardada } } }));
+      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    });
+    await cambiaron(p, 1);
+    const e = await p.escena();
+    assert.equal(nuevos(e).length, 1);
+    assert.deepEqual(e.files["de-otro"], { id: "de-otro", mimeType: "image/png", dataURL: "contenido:c-Playa.png", contenido: "c-Playa.png" });
+  }],
+  ["un SVG de dentro del fichero no se reescribe", "?sinabrir", async (p) => {
+    const d = variado();
+    Object.assign(d.files["f-dentro"], { mimeType: "image/svg+xml", dataURL: `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30"><rect width="40" height="30"/></svg>').toString("base64")}` });
+    await p.abrirCon({}, comoFichero(d));
+    await p.dibujar();
+    await cambiaron(p, 1);
+    assert.deepEqual((await p.escena()).files, d.files);
+  }],
+  ["exportar: los seis formatos, con las fotos, y cancelar no es un fallo", "?sinabrir", async (p) => {
+    const d = variado();
+    d.elements = d.elements.filter((e) => e.id !== "raro");
+    await p.abrirCon({ [DISCO]: [2000, 1500, "#f00", "#00f"], "https://ejemplo.invalid/foto.jpg": [400, 300, "#0f0"] }, comoFichero(d));
+    const menu = async (nombre) => {
+      await p.marco.locator('[data-testid="main-menu-trigger"]').click();
+      await p.marco.locator('[data-testid="dropdown-menu"]').waitFor();
+      if (nombre === "PNG") await p.foto("menu");
+      await p.marco.locator(".canvas2-menu-export").nth(["PNG", "todas", "SVG", "PDF", "PPTX", "POTX"].indexOf(nombre)).click();
+    };
+    const hechos = () => p.pagina.evaluate(async () => Object.fromEntries(await Promise.all([...nucleo.exportados].map(async ([n, b]) => [n, { pesa: b.size, texto: (await b.text()).slice(0, 400000) }]))));
+    for (const [i, nombre] of ["PNG", "SVG", "PDF", "PPTX", "POTX"].entries()) {
+      await menu(nombre);
+      await p.pagina.waitForFunction((n) => nucleo.exportados.size >= n, i + 1);
+      await p.pagina.waitForTimeout(150);
+    }
+    const uno = await hechos();
+    assert.deepEqual(Object.keys(uno).map((n) => n.split(".").pop()).sort(), ["pdf", "png", "potx", "pptx", "svg"]);
+    assert.ok(Object.values(uno).every((x) => x.pesa > 2000), JSON.stringify(Object.entries(uno).map(([n, x]) => [n, x.pesa])));
+    assert.ok(!Object.values(uno).some((x) => x.texto.includes("blob:http")));
+    assert.ok(Object.keys(uno).every((n) => n.startsWith("Prueba")), Object.keys(uno).join());
+    await p.pagina.evaluate(() => (nucleo.cancelaAlExportar = true));
+    await menu("todas");
+    await p.pagina.waitForTimeout(1500);
+    assert.deepEqual([await p.cuantos("medios.guardar"), await p.pagina.evaluate(() => nucleo.exportados.size)], [6, 5]);
+    assert.equal(await p.texto(), comoFichero(d));
   }],
   ["Presentación: presenta dentro de la ventana, sin vista del orador", "", async (p) => {
     await abierto(p);
@@ -259,6 +383,7 @@ const PRUEBAS = [
     await p.marco.getByRole("menuitemradio", { name: "Presentación" }).click();
     await p.marco.locator(".canvas2-slides-present-caret").click();
     await p.marco.getByText("Presentar desde el principio").waitFor();
+    await p.marco.getByRole("button", { name: "Imagen", exact: true }).waitFor();
     assert.equal(await p.marco.getByText("Vista del orador").count(), 0);
     await p.foto("slides");
     await p.pagina.keyboard.press("Escape");
@@ -276,7 +401,6 @@ const PRUEBAS = [
     await p.dibujar();
     await p.pagina.mouse.click(482, 565, { button: "right" });
     await p.marco.locator(".context-menu").waitFor();
-    assert.equal(await p.marco.getByText(/como PNG/).filter({ visible: true }).count(), 0);
     await p.pagina.keyboard.press("Escape");
     await p.pagina.keyboard.press("Control+c");
     await p.pagina.mouse.move(560, 460);

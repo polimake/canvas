@@ -3,7 +3,7 @@
  * revisión, y rechaza lo que el plugin no declara. En JS sin nada, para que
  * valga igual en vitest y en la página de pruebas del navegador.
  */
-export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento"], tema = "claro", idioma = "es", faltan = [] } = {}) {
+export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento", "medios"], tema = "claro", idioma = "es", faltan = [] } = {}) {
   const ficheros = new Map();
   const borradores = new Map();
   /** Todo lo que ha pedido el plugin, en orden. */
@@ -12,6 +12,9 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
   const pendientes = new Map();
   /** Las que dejaron de valer al guardar en otro sitio. */
   const caducadas = new Set();
+  /** Las fotos dadas al documento, por su `ref`. */
+  const dadas = new Map();
+  const destinos = new Map();
   let abierta;
   let cola = Promise.resolve();
   let siguiente = 1;
@@ -33,6 +36,15 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     nombreDeLaCopia: "Copia.excalidraw",
     /** El sitio elegido está abierto en otro marco. */
     enOtroMarco: false,
+    /** Las fotos del equipo, por su dirección: `{ bytes, tipo, contenido, media, cambiado, enOtraCarpeta }`. Una `enOtraCarpeta` no aparece hasta que se elige una. */
+    fotos: new Map(),
+    /** `medios.elegir`: la dirección de la que elige la persona, o `null` si cancela. */
+    fotoElegida: null,
+    /** Pon un código aquí y `medios.anadir` falla con él. */
+    falloAlAnadir: null,
+    /** Lo exportado, por su nombre. */
+    exportados: new Map(),
+    cancelaAlExportar: false,
     /** Lo que tarda en contestar, en ms. */
     retardo: 0,
     alCambiar: () => {},
@@ -72,7 +84,65 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     if (caducadas.has(ref) || !ficheros.has(ref)) throw error("no_existe");
   };
 
+  const dar = (direccion) => {
+    const f = falso.fotos.get(direccion);
+    const ref = `foto-${++revisiones}`;
+    dadas.set(ref, f);
+    const { contenido, media, cambiado } = f;
+    return { ref, nombre: direccion.split("/").pop(), tipo: "imagen", tamano: f.bytes.byteLength, direccion, contenido, ...(media ? { media } : {}), ...(cambiado ? { cambiado } : {}) };
+  };
+  const nombreDe = (direccion) => direccion?.split("/").pop();
+  const donde = ({ contenido, media, direccion }) => {
+    const hay = [...falso.fotos].filter(([, f]) => !f.enOtraCarpeta);
+    const esta = (vale) => hay.find(([d, f]) => vale(f, d))?.[0];
+    return (contenido && esta((f) => f.contenido === contenido || f.antes === contenido)) || (media && esta((f) => f.media === media)) || (direccion && esta((f, d) => d === direccion || (f.senalada && nombreDe(d) === nombreDe(direccion))));
+  };
+  const destinoDe = (destino) => destinos.get(destino) ?? (() => { throw error("sin_permiso"); })();
+
   const metodos = {
+    "medios.elegir": ({ tipo }) => {
+      if (tipo !== "imagen") throw error("entrada");
+      if (falso.fotoElegida === null) throw error("cancelado");
+      // Con una señalada, se mira también en su carpeta.
+      for (const f of falso.fotos.values()) if (f.enOtraCarpeta) Object.assign(f, { enOtraCarpeta: false, senalada: true });
+      return [dar(falso.fotoElegida)];
+    },
+    "medios.resolver": ({ medios }) => medios.map((m) => { const d = donde(m); return d ? dar(d) : null; }),
+    "medios.leer": ({ ref }) => {
+      const f = dadas.get(ref);
+      if (!f) throw error("sin_permiso");
+      if (f.sinConexion) throw error("sin_respuesta");
+      return { bytes: f.bytes.slice(0), tipo: f.tipo };
+    },
+    "medios.anadir": ({ bytes, nombre }) => {
+      if (falso.falloAlAnadir) throw error(falso.falloAlAnadir);
+      if (!/\.(jpe?g|jpe|jfif|png|gif|webp|bmp|avif|svg|ico)$/i.test(nombre) || !bytes.byteLength) throw error("entrada");
+      const direccion = `Fotos/${nombre}`;
+      falso.fotos.set(direccion, { bytes: hayBytes(bytes).buffer, tipo: /\.svg$/.test(nombre) ? "image/svg+xml" : "image/png", contenido: `c-${nombre}` });
+      return dar(direccion);
+    },
+    "medios.guardar": ({ nombre, tamano }) => {
+      if (!/.\.(mp4|webm|mov|gif|mp3|wav|m4a|png|jpe?g|webp|svg|pdf|pptx|potx)$/i.test(nombre)) throw error("entrada");
+      if (falso.cancelaAlExportar) throw error("cancelado");
+      const destino = `destino-${++revisiones}`;
+      destinos.set(destino, { nombre, tamano, trozos: [], escrito: 0 });
+      return { destino };
+    },
+    "medios.trozo": ({ destino, desde, bytes }) => {
+      const d = destinoDe(destino);
+      if (desde !== d.escrito) throw error("entrada");
+      d.trozos.push(hayBytes(bytes));
+      d.escrito += bytes.byteLength;
+      return {};
+    },
+    "medios.acabar": ({ destino }) => {
+      const d = destinoDe(destino);
+      destinos.delete(destino);
+      if (d.escrito !== d.tamano) throw error("entrada");
+      falso.exportados.set(d.nombre, new Blob(d.trozos));
+      return { nombre: d.nombre };
+    },
+    "medios.descartar": ({ destino }) => (destinoDe(destino), destinos.delete(destino), {}),
     "nucleo.saludar": ({ contrato }) => {
       if (contrato !== 1) throw error("contrato");
       return { capacidades, tema, idioma };
@@ -135,7 +205,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     if (falso.retardo) await new Promise((r) => setTimeout(r, falso.retardo));
     try {
       const grupo = data.metodo.split(".")[0];
-      const declarados = [...(manifiesto?.necesita ?? ["documento"]), ...(manifiesto?.aprovecha ?? [])];
+      const declarados = [...(manifiesto?.necesita ?? ["documento", "medios"]), ...(manifiesto?.aprovecha ?? [])];
       if (grupo !== "nucleo" && !(declarados.includes(grupo) && capacidades.includes(grupo))) throw error("sin_permiso", data.metodo);
       if (!metodos[data.metodo] || falso.faltan.has(data.metodo)) throw error("no_existe", data.metodo);
       const datos = metodos[data.metodo](data.datos);

@@ -381,6 +381,17 @@ describe('sustituir la imagen de debajo (Mayúsculas + soltar)', () => {
     });
   });
 
+  it('el recorte de la foto anterior no se aplica a la nueva', async () => {
+    await withFakeImage(400, 100, async () => {
+      const scene = fakeApi([
+        frame('p1', 0, 0, 400, 400),
+        imageEl('hueco', 'f1', { crop: { x: 10, y: 10, width: 50, height: 50, naturalWidth: 900, naturalHeight: 900 } }),
+      ]);
+      await replaceImageFromUrl(scene.api, 'hueco', CDN);
+      expect(scene.get().find((e: any) => e.id === 'hueco').crop).toBeNull();
+    });
+  });
+
   it('no toca nada si ese id no es una imagen', async () => {
     await withFakeImage(200, 100, async () => {
       const scene = fakeApi([frame('p1', 0, 0, 400, 400)]);

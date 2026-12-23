@@ -42,6 +42,8 @@ export interface SlidesHostOptions {
   onComment?: () => void;
   /** Archivo › Importar diapositivas: el host lee el fichero, sube sus imágenes y lo convierte. */
   importSlides?: SlidesImport;
+  /** Insertar una imagen que elige el host. Sin ella, se abre su panel `library`, si lo hay. */
+  onInsertImage?: () => void;
   /** `false` no ofrece la vista del orador: abre otra ventana, y hay sitios que no dejan. */
   presenterView?: boolean;
 }
@@ -303,7 +305,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
         title: host?.title, lang, saveFile: props.saveFile ?? undefined,
       });
       say(null);
-      props.onExported?.(files);
+      if (files.length) props.onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
       say(labels.menu.exportFailed, 4000);
@@ -411,7 +413,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     {
       id: 'insert', label: L.insert, items: [
         { label: L.textBox, icon: <SlidesIcon.text />, onSelect: () => setTool('text') },
-        ...(has('library') ? [{ label: L.image, icon: <SlidesIcon.image />, onSelect: () => setOpenPanel('library') }] : []),
+        ...(host?.onInsertImage || has('library') ? [{ label: host?.onInsertImage ? labels.workspace.image : L.image, icon: <SlidesIcon.image />, onSelect: host?.onInsertImage ?? (() => setOpenPanel('library')) }] : []),
         {
           kind: 'submenu', label: L.shape, icon: <SlidesIcon.shape />, items: [
             { label: L.rectangle, icon: <SlidesIcon.rectangle />, onSelect: () => setTool('rectangle') },
@@ -598,7 +600,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
         openPanel={openPanel}
         available={{
           design: has('design'), components: has('components'), brand: has('brand'), transition: true,
-          library: has('library'), search: typeof api.toggleSidebar === 'function', comment: Boolean(host?.onComment),
+          library: Boolean(host?.onInsertImage) || has('library'), search: typeof api.toggleSidebar === 'function', comment: Boolean(host?.onComment),
         }}
         menusHidden={menusHidden}
         viewMode={viewMode}
@@ -610,7 +612,8 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
         onZoomTo={zoomTo}
         onZoomStep={(dir) => runCanvasKey(root(), dir > 0 ? 'zoomIn' : 'zoomOut')}
         onTool={setTool}
-        onImage={() => togglePanel('library')}
+        imageFromHost={Boolean(host?.onInsertImage)}
+        onImage={host?.onInsertImage ?? (() => togglePanel('library'))}
         onComment={host?.onComment}
         onPanel={(panel: ToolbarPanel) => togglePanel(panel)}
         onToggleMenus={() => setMenusHidden((v) => !v)}

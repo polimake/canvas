@@ -34,6 +34,7 @@ import { useIsNarrow } from '../hooks/narrow';
 import { EXCALIDRAW_MOBILE, lacksRoomForSlides } from '../../core/mobile';
 import { ToolbarSlot } from './ToolbarSlot';
 import type { FilesMap } from '../hooks/pageThumbnails';
+import type { SaveFile } from '../shared/exportActions';
 import { addPage, createBlankScene, goToPage, isPageFitted, listPages, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
 import { commitElements } from '../../core/mutate';
 import { indexDuplicates } from '../../core/duplicate';
@@ -208,9 +209,10 @@ export interface Canvas2EditorProps {
   onExported?: (files: string[]) => void;
   /**
    * Quién guarda lo que exporta el menú. Sin ella, el navegador lo descarga.
+   * Si devuelve `false`, la persona lo ha cancelado: no es un fallo.
    * `null`: aquí no se puede guardar, y Exportar no se ofrece.
    */
-  saveFile?: ((blob: Blob, name: string) => void | Promise<void>) | null;
+  saveFile?: SaveFile | null;
   /**
    * Ancho mínimo del editor, en px, a partir del cual la barra lateral se puede
    * anclar (el "pin" de Biblioteca).

@@ -2,10 +2,10 @@
   "id": "canvas",
   "nombre": "Diseños",
   "tipo": "editor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "contrato": 1,
   "entrada": "index.html",
   "formatos": { "propios": ["excalidraw"], "importa": [] },
-  "necesita": ["documento"],
+  "necesita": ["documento", "medios"],
   "aprovecha": []
 }

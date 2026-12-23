@@ -20,10 +20,25 @@ describe("del fichero al lienzo y vuelta", () => {
 
   it("al lienzo no llega ninguna dirección de fuera", () => {
     const a = abrir(variado());
-    expect(a.fotosQueFaltan).toBe(2);
+    expect(a.fotos).toEqual({ "f-web": variado().files["f-web"], "f-disco": variado().files["f-disco"] });
     for (const f of Object.values(a.escena!.files)) expect(f.dataURL).toMatch(/^data:/);
     expect(a.letras.map((l) => l.family)).toEqual(["Mi Letra"]);
     expect(a.letrasQueFaltan).toEqual(["De Marca"]);
+  });
+
+  it("lo que Excalidraw cambia en una foto de dentro no llega al fichero", () => {
+    const a = abrir(variado());
+    a.escena!.files["f-dentro"].dataURL = "data:otra";
+    expect((paraGuardar(a, lienzo(a), "#fafafa") as any).files).toEqual(variado().files);
+  });
+
+  it("de una foto se escribe lo que se sabe de ella, nunca lo que se pinta", () => {
+    const a = abrir(variado());
+    const d = lienzo(a);
+    const pintada = { ...d, files: { ...d.files, "f-disco": { id: "f-disco", dataURL: "blob:x" } } };
+    const s = paraGuardar(a, pintada, "#fafafa", new Map([["f-disco", { ...variado().files["f-disco"], contenido: "c1" }]])) as any;
+    expect(s.files["f-disco"]).toEqual({ ...variado().files["f-disco"], contenido: "c1" });
+    expect(s.files["f-web"]).toEqual(variado().files["f-web"]);
   });
 
   it("al borrar una imagen se va solo la suya", () => {

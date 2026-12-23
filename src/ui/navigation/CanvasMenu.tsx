@@ -178,7 +178,7 @@ export function CanvasMenu({
         lang,
         saveFile: saveFile ?? undefined,
       });
-      onExported?.(files);
+      if (files.length) onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
       setExportError(true);

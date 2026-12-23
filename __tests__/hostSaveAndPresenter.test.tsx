@@ -55,6 +55,15 @@ describe('saveFile', () => {
   });
 });
 
+describe('cancelar al guardar', () => {
+  it('no cuenta como exportado, y deja de preguntar por las páginas que quedan', async () => {
+    const saveFile = vi.fn(async () => false);
+    const dos = fakeApi([frame('p1', 'Uno', 0, 0, 100, 100), frame('p2', 'Dos', 200, 0, 100, 100)]).api;
+    expect(await runCanvasExport(dos, 'png-all', { saveFile, fallbackName: 'x' })).toEqual([]);
+    expect(saveFile).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('slides.presenterView', () => {
   const open = (props: object) => {
     render(<PresentButton labels={mergeLabels(undefined)} shortcut="F5" onPresent={() => {}} {...props} />);

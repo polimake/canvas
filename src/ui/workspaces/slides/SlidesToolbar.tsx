@@ -33,6 +33,8 @@ export interface SlidesToolbarProps {
   onZoomStep: (dir: 1 | -1) => void;
   onTool: (tool: SlidesTool) => void;
   onImage: () => void;
+  /** La imagen la elige el host: el botón no abre el panel de la biblioteca ni se llama como él. */
+  imageFromHost?: boolean;
   onComment?: () => void;
   onPanel: (panel: ToolbarPanel) => void;
   onToggleMenus: () => void;
@@ -59,6 +61,7 @@ const LINES: SlidesTool[] = ['line', 'arrow'];
 export function SlidesToolbar(props: SlidesToolbarProps) {
   const { labels, activeTool, formatting, zoom, openPanel, available, menusHidden, viewMode } = props;
   const L = labels.slides;
+  const imageLabel = props.imageFromHost ? labels.workspace.image : L.image;
   const fixedRef = useRef<HTMLDivElement | null>(null);
   const [dropdown, setDropdown] = useState<{ id: Dropdown; left: number } | null>(null);
   const [lastShape, setLastShape] = useState<SlidesTool>('rectangle');
@@ -184,8 +187,8 @@ export function SlidesToolbar(props: SlidesToolbarProps) {
               </button>
               {toolButton('text', L.textBox, <SlidesIcon.text />)}
               {available.library && (
-                <button type="button" className="canvas2-slides-icon-btn" aria-label={L.image} title={L.image}
-                  aria-pressed={openPanel === 'library'} disabled={viewMode} onClick={props.onImage}>
+                <button type="button" className="canvas2-slides-icon-btn" aria-label={imageLabel} title={imageLabel}
+                  aria-pressed={props.imageFromHost ? undefined : openPanel === 'library'} disabled={viewMode} onClick={props.onImage}>
                   <SlidesIcon.image />
                 </button>
               )}

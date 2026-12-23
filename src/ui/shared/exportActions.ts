@@ -16,8 +16,8 @@ import { documentToPptx } from '../../converters/documentToPptx';
  */
 export type ExportKind = 'png' | 'png-all' | 'svg' | 'pdf' | 'pptx' | 'potx';
 
-/** Guarda un fichero exportado donde decida el host. */
-export type SaveFile = (blob: Blob, name: string) => void | Promise<void>;
+/** Guarda un fichero exportado donde decida el host. `false`: la persona lo ha cancelado. */
+export type SaveFile = (blob: Blob, name: string) => void | boolean | Promise<void | boolean>;
 
 export interface ExportContext {
   /** Quién guarda lo exportado. Sin él, se descarga con el navegador. */
@@ -114,7 +114,7 @@ export function exportBaseName(
   return safeFilename(`${title} - ${pageName}`, ctx.fallbackName);
 }
 
-/** Exporta y devuelve los nombres de los ficheros que ha dado al navegador. */
+/** Exporta y devuelve los nombres de los ficheros que ha dado a guardar, sin los cancelados. */
 export async function runCanvasExport(
   api: ExcalidrawImperativeAPI,
   kind: ExportKind,
@@ -122,8 +122,9 @@ export async function runCanvasExport(
 ): Promise<string[]> {
   const saved: string[] = [];
   const save = async (blob: Blob, name: string) => {
-    await (ctx.saveFile ?? downloadBlob)(blob, name);
-    saved.push(name);
+    const done = (await (ctx.saveFile ?? downloadBlob)(blob, name)) !== false;
+    if (done) saved.push(name);
+    return done;
   };
   const pages: PageInfo[] = listPages(api, ctx.pageNames);
   const activePage = pages.find((p) => p.id === ctx.activePageId) ?? null;
@@ -144,10 +145,12 @@ export async function runCanvasExport(
     await save(await exportScenePng(api, { pageId, files, elements }), `${base}.png`);
   } else if (kind === 'png-all') {
     for (const page of pages) {
-      await save(
+      const done = await save(
         await exportScenePng(api, { pageId: page.id, files, elements }),
         `${exportBaseName(page, pages.length, ctx)}.png`,
       );
+      // Cancelar una es dejarlo: si no, saldría un diálogo por cada página que queda.
+      if (!done) break;
     }
   } else if (kind === 'svg') {
     const svg = await exportSceneSvg(api, {

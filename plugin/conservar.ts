@@ -6,7 +6,7 @@
 import { SLIDES_WORKSPACE, sceneOpensInSlides } from "../src/core/workspace";
 import type { CustomFontFace } from "../src/core/fonts";
 
-type Objeto = Record<string, unknown>;
+export type Objeto = Record<string, unknown>;
 const esObjeto = (x: unknown): x is Objeto => typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** Lo que da el lienzo: `onSceneChange`. */
@@ -27,8 +27,8 @@ export interface Abierta {
   letras: CustomFontFace[];
   /** Las que declara el fichero y aquí no se pueden cargar. */
   letrasQueFaltan: string[];
-  /** Cuántas imágenes salen como un hueco. */
-  fotosQueFaltan: number;
+  /** Las fotos que usa y no van dentro, por su id, como vienen en `files`: hay que pedírselas al núcleo. */
+  fotos: Record<string, Objeto>;
 }
 
 export class NoEsUnDiseno extends Error {}
@@ -43,21 +43,12 @@ function loCarga(e: unknown): e is Objeto {
   if (DE_TRAZO.has(e.type as string)) return Array.isArray(e.points) && e.points.length >= 2;
   return !(e.width === 0 && e.height === 0);
 }
+/** Los ids de las fotos que usan esos elementos. */
+export const fotosDe = (elementos: readonly unknown[]): string[] => [
+  ...new Set(elementos.flatMap((e) => (esObjeto(e) && e.type === "image" && typeof e.fileId === "string" && e.fileId ? [e.fileId] : []))),
+];
+export const vaDentro = (f: Objeto) => typeof f.dataURL === "string" && f.dataURL.startsWith("data:");
 const estaBorrado = (e: unknown) => esObjeto(e) && e.isDeleted === true;
-
-/** El hueco de una imagen que aquí no se puede cargar, con su forma. */
-function hueco(elemento: Objeto | undefined): string {
-  const recorte = esObjeto(elemento?.crop) ? elemento.crop : null;
-  const medida = (a: unknown, b: unknown) => Math.max(1, Math.round(Math.abs(Number(a) || Number(b) || 300)));
-  const w = medida(recorte?.naturalWidth, elemento?.width);
-  const h = medida(recorte?.naturalHeight, elemento?.height);
-  const g = Math.max(1, Math.min(w, h) / 60);
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
-    `<g fill="none" stroke="#8a857c" stroke-width="${g}"><rect x="${g / 2}" y="${g / 2}" width="${w - g}" height="${h - g}" fill="#e4e0d8" stroke-dasharray="${g * 4} ${g * 3}"/>` +
-    `<path d="M0 0L${w} ${h}M${w} 0L0 ${h}" opacity=".35"/></g></svg>`;
-  return `data:image/svg+xml;base64,${btoa(svg)}`;
-}
 
 /** Una comilla o un salto cerraría la cadena del `@font-face` (lo mismo que mira el escritorio). */
 const seguraEnCss = (t: string) => t.length > 0 && !/["'\\<>\u0000-\u001f\u007f]/.test(t);
@@ -65,7 +56,7 @@ const seguraEnCss = (t: string) => t.length > 0 && !/["'\\<>\u0000-\u001f\u007f]
 export function abrirDiseno(bytes: Uint8Array): Abierta {
   // Un fichero recién creado, sin nada dentro.
   if (bytes.length === 0) {
-    return { original: { type: "excalidraw", version: 2, source: "polimake" }, bom: "", escena: null, letras: [], letrasQueFaltan: [], fotosQueFaltan: 0 };
+    return { original: { type: "excalidraw", version: 2, source: "polimake" }, bom: "", escena: null, letras: [], letrasQueFaltan: [], fotos: {} };
   }
   let original: unknown;
   let bom = "";
@@ -80,13 +71,11 @@ export function abrirDiseno(bytes: Uint8Array): Abierta {
 
   const elements = original.elements.filter((e) => loCarga(e) && !estaBorrado(e)) as Objeto[];
   const files: Record<string, Objeto> = {};
+  const fotos: Record<string, Objeto> = {};
   const delFichero = esObjeto(original.files) ? original.files : {};
-  for (const [id, f] of Object.entries(delFichero)) {
-    if (!esObjeto(f)) continue;
-    const seVe = typeof f.dataURL === "string" && f.dataURL.startsWith("data:");
-    files[id] = seVe ? f : { ...f, id, mimeType: "image/svg+xml", dataURL: hueco(elements.find((e) => e.fileId === id)) };
-  }
-  const fotosQueFaltan = elements.filter((e) => e.type === "image" && !(typeof e.fileId === "string" && files[e.fileId] && files[e.fileId] === delFichero[e.fileId])).length;
+  // Una copia: Excalidraw reescribe los SVG en el objeto que se le da.
+  for (const [id, f] of Object.entries(delFichero)) if (esObjeto(f) && vaDentro(f)) files[id] = { ...f };
+  for (const id of fotosDe(elements)) if (!files[id]) fotos[id] = esObjeto(delFichero[id]) ? delFichero[id] : {};
 
   const letras: CustomFontFace[] = [];
   const letrasQueFaltan: string[] = [];
@@ -108,7 +97,7 @@ export function abrirDiseno(bytes: Uint8Array): Abierta {
     escena: { elements, appState: esObjeto(original.appState) ? original.appState : {}, files, ...(sceneOpensInSlides(original) ? { workspace: SLIDES_WORKSPACE } : {}) },
     letras,
     letrasQueFaltan,
-    fotosQueFaltan,
+    fotos,
   };
 }
 
@@ -128,11 +117,14 @@ export function firmaDe({ elements, appState, workspace }: Dibujado): string {
   return `${String(appState.viewBackgroundColor)}|${workspace ?? ""}|${elements.map((e) => `${e.id}:${e.version}:${e.versionNonce}`).join(",")}`;
 }
 
+/** Lo que se guarda de las fotos que ha dado el núcleo, por su id. */
+export type Guardadas = ReadonlyMap<string, Objeto>;
+
 /**
  * Lo dibujado, encima del fichero del que salió. `fondoAlAbrir`: el que daba el
  * lienzo sin tocar nada; si sigue siendo ese, se queda el del fichero.
  */
-export function paraGuardar(abierta: Abierta, dibujado: Dibujado, fondoAlAbrir: unknown): Objeto {
+export function paraGuardar(abierta: Abierta, dibujado: Dibujado, fondoAlAbrir: unknown, guardadas: Guardadas = new Map()): Objeto {
   const { original } = abierta;
   const appState: Objeto = { ...(esObjeto(original.appState) ? original.appState : {}), ...dibujado.appState };
   if (abierta.escena && dibujado.appState.viewBackgroundColor === fondoAlAbrir) {
@@ -140,7 +132,7 @@ export function paraGuardar(abierta: Abierta, dibujado: Dibujado, fondoAlAbrir: 
     if (elSuyo === undefined) delete appState.viewBackgroundColor;
     else appState.viewBackgroundColor = elSuyo;
   }
-  const salida: Objeto = { ...original, ...dibujado, appState, elements: conLosApartados(original.elements, dibujado.elements), files: losFicheros(abierta, dibujado) };
+  const salida: Objeto = { ...original, ...dibujado, appState, elements: conLosApartados(original.elements, dibujado.elements), files: losFicheros(abierta, dibujado, guardadas) };
   if (dibujado.workspace === undefined && sceneOpensInSlides(original)) delete salida.workspace;
   return salida;
 }
@@ -162,18 +154,37 @@ function conLosApartados(originales: unknown, dibujados: readonly Objeto[]): unk
 }
 
 /**
- * Las imágenes que usa el lienzo, cada una como venía en el fichero (nunca el
- * hueco), y las del fichero que ya no usaba nadie. Se va solo la de una imagen
- * que se ha borrado.
+ * Las imágenes que usa el lienzo, cada una como venía en el fichero o como diga
+ * `guardadas` (nunca lo que se pinta), y las del fichero que ya no usaba nadie.
+ * Se va solo la de una imagen que se ha borrado.
  */
-function losFicheros({ original, escena }: Abierta, dibujado: Dibujado): Objeto {
+function losFicheros({ original, escena }: Abierta, dibujado: Dibujado, guardadas: Guardadas): Objeto {
   const delFichero = esObjeto(original.files) ? original.files : {};
-  const seUsaban = new Set((escena?.elements ?? []).map((e) => e.fileId).filter(Boolean));
+  const seUsaban = new Set(fotosDe(escena?.elements ?? []));
+  const seUsan = new Set(fotosDe(dibujado.elements));
   const salida: Objeto = {};
-  for (const [id, f] of Object.entries(delFichero)) if (dibujado.files[id] || !seUsaban.has(id)) salida[id] = f;
-  for (const [id, f] of Object.entries(dibujado.files)) if (!(id in delFichero)) salida[id] = f;
+  for (const [id, f] of Object.entries(delFichero)) if (seUsan.has(id) || !seUsaban.has(id)) salida[id] = guardadas.get(id) ?? f;
+  for (const id of seUsan) {
+    const f = guardadas.get(id) ?? dibujado.files[id];
+    if (!(id in delFichero) && f) salida[id] = f;
+  }
   return salida;
 }
 
+/**
+ * El fichero tal cual, con lo que se sabe ya de sus fotos: para una copia en otra
+ * carpeta, donde una dirección relativa no lleva a ningún sitio.
+ */
+export function conSusFotos(bytes: Uint8Array, bom: string, guardadas: Guardadas): ArrayBuffer {
+  const igual = () => bytes.slice().buffer as ArrayBuffer;
+  if (!bytes.length || !guardadas.size) return igual();
+  const fichero = JSON.parse(new TextDecoder().decode(bytes)) as Objeto;
+  const files = esObjeto(fichero.files) ? fichero.files : {};
+  const suyas = Object.keys(files).filter((id) => guardadas.has(id));
+  if (!suyas.length) return igual();
+  return enBytes(bom, { ...fichero, files: { ...files, ...Object.fromEntries(suyas.map((id) => [id, guardadas.get(id)])) } });
+}
+
 /** Como lo escribe hoy el escritorio: JSON con dos espacios. */
-export const aBytes = (abierta: Abierta, escena: Objeto): ArrayBuffer => new TextEncoder().encode(abierta.bom + JSON.stringify(escena, null, 2)).buffer as ArrayBuffer;
+const enBytes = (bom: string, escena: Objeto): ArrayBuffer => new TextEncoder().encode(bom + JSON.stringify(escena, null, 2)).buffer as ArrayBuffer;
+export const aBytes = (abierta: Abierta, escena: Objeto): ArrayBuffer => enBytes(abierta.bom, escena);
