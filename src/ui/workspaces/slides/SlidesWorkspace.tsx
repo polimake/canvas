@@ -7,7 +7,7 @@ import { DEFAULT_PAGE_SIZE, movePageTo, PAGE_SIZE_PRESETS, type PageSize } from 
 import { alignToPage, PAGE_ALIGNMENTS } from '../../../core/align';
 import { boxOnScreen, currentViewport, fitBoxInRect, fitPageInRect, pageBox, type ScreenRect } from '../../../core/slideView';
 import { usePageThumbnails, type FilesMap } from '../../hooks/pageThumbnails';
-import { runCanvasExport, type ExportContext, type ExportKind, type SaveFile } from '../../shared/exportActions';
+import { runCanvasExport, type ExportContext, type ExportKind, type SaveFile, type SaveFolder } from '../../shared/exportActions';
 import type { Canvas2Labels } from '../../shared/labels';
 import type { CanvasWorkspace, WorkspacePanel } from '../types';
 import { useDeck } from './useDeck';
@@ -65,6 +65,8 @@ export interface SlidesWorkspaceProps {
   onExported?: (files: string[]) => void;
   /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
   saveFile?: SaveFile | null;
+  /** Ver `Canvas2EditorProps.saveFolder`. */
+  saveFolder?: SaveFolder;
   api: ExcalidrawImperativeAPI;
   /** El envoltorio `[data-canvas2]`: dentro está Excalidraw. */
   rootRef: RefObject<HTMLDivElement | null>;
@@ -304,7 +306,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     try {
       const files = await runCanvasExport(api, kind, {
         activePageId, hydrateFiles, fontFaces, fallbackName: labels.menu.exportName, pageNames: labels.pages,
-        title: host?.title, lang, saveFile: props.saveFile ?? undefined,
+        title: host?.title, lang, saveFile: props.saveFile ?? undefined, saveFolder: props.saveFolder,
       });
       say(null);
       if (files.length) props.onExported?.(files);

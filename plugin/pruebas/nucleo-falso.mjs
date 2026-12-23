@@ -15,6 +15,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
   /** Las fotos dadas al documento, por su `ref`. */
   const dadas = new Map();
   const destinos = new Map();
+  const carpetas = new Map();
   let abierta;
   let cola = Promise.resolve();
   let siguiente = 1;
@@ -45,6 +46,8 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     /** Lo exportado, por su nombre. */
     exportados: new Map(),
     cancelaAlExportar: false,
+    /** Pon un texto aquí y `medios.carpeta` falla con él. */
+    falloDeCarpeta: null,
     /** Lo que tarda en contestar, en ms. */
     retardo: 0,
     alCambiar: () => {},
@@ -116,14 +119,30 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     },
     "medios.anadir": ({ bytes, nombre }) => {
       if (falso.falloAlAnadir) throw error(falso.falloAlAnadir);
-      if (!/\.(jpe?g|jpe|jfif|png|gif|webp|bmp|avif|svg|ico)$/i.test(nombre) || !bytes.byteLength) throw error("entrada");
+      if (!/\.(jpe?g|jpe|jfif|png|gif|webp|bmp|avif|svg|ico|heic|heif|tiff?)$/i.test(nombre) || !bytes.byteLength) throw error("entrada");
       const direccion = `Fotos/${nombre}`;
-      falso.fotos.set(direccion, { bytes: hayBytes(bytes).buffer, tipo: /\.svg$/.test(nombre) ? "image/svg+xml" : "image/png", contenido: `c-${nombre}` });
+      falso.fotos.set(direccion, { bytes: hayBytes(bytes).buffer, tipo: /\.svg$/.test(nombre) ? "image/svg+xml" : /\.(hei[cf]|tiff?)$/i.test(nombre) ? "image/webp" : "image/png", contenido: `c-${nombre}` });
       return dar(direccion);
     },
-    "medios.guardar": ({ nombre, tamano }) => {
-      if (!/.\.(mp4|webm|mov|gif|mp3|wav|m4a|png|jpe?g|webp|svg|pdf|pptx|potx)$/i.test(nombre)) throw error("entrada");
+    "medios.carpeta": ({ nombre }) => {
+      if (typeof nombre !== "string") throw error("entrada");
       if (falso.cancelaAlExportar) throw error("cancelado");
+      if (falso.falloDeCarpeta) throw error("fallo", falso.falloDeCarpeta);
+      const carpeta = `carpeta-${++revisiones}`;
+      carpetas.set(carpeta, { nombre, dentro: new Set() });
+      return { carpeta, nombre };
+    },
+    "medios.guardar": ({ nombre, tamano, carpeta }) => {
+      if (!/.\.(mp4|webm|mov|gif|mp3|wav|m4a|png|jpe?g|webp|svg|pdf|pptx|potx)$/i.test(nombre)) throw error("entrada");
+      if (carpeta !== undefined) {
+        // Ahí no pregunta, y no pisa: la segunda lleva «(2)».
+        const c = carpetas.get(carpeta);
+        if (!c) throw error("sin_permiso");
+        const [base, extension] = [nombre.replace(/\.[^.]*$/, ""), nombre.split(".").pop()];
+        for (let i = 2; c.dentro.has(nombre); i++) nombre = `${base} (${i}).${extension}`;
+        c.dentro.add(nombre);
+        nombre = `${c.nombre}/${nombre}`;
+      } else if (falso.cancelaAlExportar) throw error("cancelado");
       const destino = `destino-${++revisiones}`;
       destinos.set(destino, { nombre, tamano, trozos: [], escrito: 0 });
       return { destino };

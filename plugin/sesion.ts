@@ -43,7 +43,9 @@ export interface Vista {
   /** Las fotos que no se pueden ver aquí, por su id. */
   fotosQueFaltan: string[];
   /** Por qué no se pudo añadir la última foto. */
-  fotoFallida: null | Codigo | "de_fuera" | "no_es_foto" | "con_el_boton";
+  fotoFallida: null | Codigo | "de_fuera" | "no_es_foto";
+  /** Por qué no se pudo guardar lo último que se exportó. `mensaje`: lo que dice el núcleo. */
+  exportarFallido: null | { codigo: Codigo; mensaje: string };
 }
 
 /** Lo que la sesión necesita del lienzo montado. */
@@ -92,7 +94,7 @@ const sinExtension = (nombre: string) => nombre.replace(/\.[^.]*$/, "");
 const firmaDeAhora = (doc: Doc) => `${firmaDe(doc.ahora!)}|${doc.fotos.senaladas}`;
 
 export class Sesion {
-  vista: Vista = { clave: 0, abierta: null, asentada: false, soloLectura: null, guardado: "guardado", motivo: null, borrador: null, errorAlAbrir: null, sinCopias: false, copiaFallida: false, nombre: "", cargandoFotos: false, fotosQueFaltan: [], fotoFallida: null };
+  vista: Vista = { clave: 0, abierta: null, asentada: false, soloLectura: null, guardado: "guardado", motivo: null, borrador: null, errorAlAbrir: null, sinCopias: false, copiaFallida: false, nombre: "", cargandoFotos: false, fotosQueFaltan: [], fotoFallida: null, exportarFallido: null };
   private doc: Doc | null = null;
   private lienzo: Lienzo | null = null;
   private oyentes = new Set<() => void>();
@@ -159,6 +161,7 @@ export class Sesion {
       copiaFallida: false,
       nombre: sinExtension(nombre),
       fotoFallida: null,
+      exportarFallido: null,
       ...this.estadoDeLasFotos(),
     });
     if (!vale) return;
@@ -254,7 +257,7 @@ export class Sesion {
     const doc = this.seToca();
     if (!doc) return;
     const conNombre = ficheros.map((f) => [f, nombreParaAnadir(f)] as const);
-    this.pintar({ fotoFallida: conNombre.some(([, nombre]) => !nombre) ? "con_el_boton" : null });
+    this.pintar({ fotoFallida: conNombre.some(([, nombre]) => !nombre) ? "entrada" : null });
     // Cada una por su lado: que falle una no quita las demás.
     const hechas = await Promise.allSettled(conNombre.flatMap(([f, nombre]) => (nombre ? [doc.fotos.anadir(f, nombre)] : [])));
     if (this.doc !== doc) return;
@@ -293,27 +296,55 @@ export class Sesion {
 
   paraExportar = async <T extends Record<string, object>>(files: T, dentro: boolean): Promise<T> => (this.doc ? this.doc.fotos.paraExportar(files, dentro) : files);
 
-  /** Guarda lo exportado donde diga la persona. `false`: lo ha cancelado. */
-  guardarExportado = async (fichero: Blob, nombre: string): Promise<boolean> => {
-    let destino: unknown;
+  /** Guarda lo exportado donde diga la persona. `false`: lo ha cancelado, o no se ha podido y se dice. */
+  guardarExportado = (fichero: Blob, nombre: string) => this.exportarA(fichero, nombre);
+
+  /** Pregunta una vez dónde va una carpeta nueva, para varios ficheros. */
+  elegirCarpeta = async (nombre: string): Promise<((fichero: Blob, nombre: string) => Promise<boolean>) | null | undefined> => {
+    this.avisarDeLoExportado(null);
     try {
-      ({ destino } = await this.nucleo.pedir<{ destino: unknown }>("medios.guardar", { nombre, tamano: fichero.size }));
+      const { carpeta } = await this.nucleo.pedir<{ carpeta: unknown }>("medios.carpeta", { nombre });
+      return (fichero, suyo) => this.exportarA(fichero, suyo, { carpeta });
     } catch (e) {
-      if (codigoDe(e) === "cancelado") return false;
-      throw e;
+      // Un núcleo de antes: un diálogo por fichero.
+      if (noLoTiene(e)) return undefined;
+      this.noSeExporto(e);
+      return null;
     }
+  };
+
+  avisarDeLoExportado = (exportarFallido: Vista["exportarFallido"]) => {
+    if (this.vista.exportarFallido !== exportarFallido) this.pintar({ exportarFallido });
+  };
+  private noSeExporto(e: unknown) {
+    const codigo = codigoDe(e);
+    if (codigo !== "cancelado") this.avisarDeLoExportado({ codigo, mensaje: e instanceof Error ? e.message : "" });
+  }
+
+  private async exportarA(fichero: Blob, nombre: string, donde: { carpeta?: unknown } = {}): Promise<boolean> {
+    this.avisarDeLoExportado(null);
+    try {
+      await this.escribirFuera(fichero, nombre, donde);
+      return true;
+    } catch (e) {
+      this.noSeExporto(e);
+      return false;
+    }
+  }
+
+  private async escribirFuera(fichero: Blob, nombre: string, donde: { carpeta?: unknown }): Promise<void> {
+    const { destino } = await this.nucleo.pedir<{ destino: unknown }>("medios.guardar", { nombre, tamano: fichero.size, ...donde });
     try {
       for (let desde = 0; desde < fichero.size; desde += TROZO) {
         const bytes = await fichero.slice(desde, desde + TROZO).arrayBuffer();
         await this.nucleo.pedir("medios.trozo", { destino, desde, bytes }, { transferir: [bytes] });
       }
       await this.nucleo.pedir("medios.acabar", { destino });
-      return true;
     } catch (e) {
       this.nucleo.pedir("medios.descartar", { destino }).catch(() => {});
       throw e;
     }
-  };
+  }
 
   // ── El borrador de la otra vez ───────────────────────────────────────────
 

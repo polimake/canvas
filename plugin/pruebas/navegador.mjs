@@ -394,12 +394,24 @@ const PRUEBAS = [
     assert.ok(Object.values(uno).every((x) => x.pesa > 2000), JSON.stringify(Object.entries(uno).map(([n, x]) => [n, x.pesa])));
     assert.ok(!Object.values(uno).some((x) => x.texto.includes("blob:http")));
     assert.ok(Object.keys(uno).every((n) => n.startsWith("Prueba")), Object.keys(uno).join());
-    await p.pagina.evaluate(() => (nucleo.cancelaAlExportar = true));
+    // Todas las páginas: una sola pregunta.
     await menu("todas");
-    await p.pagina.waitForFunction(() => nucleo.pidio("medios.guardar").length >= 6);
-    // Cancelar la primera página corta las demás.
+    await p.pagina.waitForFunction(() => nucleo.exportados.size >= 8);
+    assert.equal(await p.cuantos("medios.carpeta"), 1);
+    assert.deepEqual(await p.pagina.evaluate(() => [...nucleo.exportados.keys()].slice(5)), [1, 2, 3].map((n) => `Prueba/Prueba - Página ${n}.png`));
+    await p.pagina.waitForTimeout(150);
+    // Si no se puede, dice por qué.
+    await p.pagina.evaluate(() => (nucleo.falloDeCarpeta = "Ya hay un «Prueba»: elige otro nombre"));
+    await menu("todas");
+    await p.marco.getByText("No se pudo exportar. Ya hay un «Prueba»: elige otro nombre").waitFor();
+    await p.foto("exportar-fallido");
+    // Con un núcleo de antes, una a una; y cancelar la primera corta las demás.
+    await p.pagina.evaluate(() => (nucleo.faltan.add("medios.carpeta"), (nucleo.cancelaAlExportar = true)));
+    await menu("todas");
+    await p.pagina.waitForFunction(() => nucleo.pidio("medios.guardar").length >= 9);
     await p.pagina.waitForTimeout(1000);
-    assert.deepEqual([await p.cuantos("medios.guardar"), await p.pagina.evaluate(() => nucleo.exportados.size)], [6, 5]);
+    assert.deepEqual([await p.cuantos("medios.guardar"), await p.pagina.evaluate(() => nucleo.exportados.size)], [9, 8]);
+    assert.equal(await p.marco.getByText("No se pudo exportar").count(), 0);
     assert.equal(await p.texto(), comoFichero(d));
   }],
   ["Presentación: presenta dentro de la ventana, sin vista del orador", "", async (p) => {
@@ -465,6 +477,13 @@ const PRUEBAS = [
     await aviso.waitFor();
     assert.deepEqual([await p.cuantos("documento.guardar"), await p.texto()], [0, roto]);
   }, /^TypeError: [$\w]+\.reduce is not a function/],
+  ["una HEIC soltada, que Windows da sin tipo, entra y se guarda su fichero", "", async (p) => {
+    await abierto(p);
+    await p.soltar("IMG_1.HEIC", "");
+    await cambiaron(p, 1);
+    const e = await p.escena(), [foto] = nuevos(e);
+    assert.deepEqual([foto.type, e.files[foto.fileId].dataURL], ["image", "Fotos/IMG_1.HEIC"]);
+  }],
   ["con el núcleo de hoy, sin borradores ni copias", "?hoy", async (p) => {
     await abierto(p);
     await p.dibujar();

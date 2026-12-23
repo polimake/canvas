@@ -64,6 +64,29 @@ describe('cancelar al guardar', () => {
   });
 });
 
+describe('saveFolder', () => {
+  const two = () => fakeApi([frame('p1', 'Uno', 0, 0, 100, 100), frame('p2', 'Dos', 200, 0, 100, 100)]).api;
+  const run = async (kind: 'png' | 'png-all', folder: unknown, doc = two()) => {
+    const saveFile = vi.fn(async () => true), inFolder = vi.fn(async () => true);
+    const saveFolder = vi.fn(async () => (folder === 'yes' ? inFolder : folder) as never);
+    const files = await runCanvasExport(doc, kind, { saveFile, saveFolder, fallbackName: 'x', title: 'Cartel: 1' });
+    return [files.length, saveFolder.mock.calls, inFolder.mock.calls.length, saveFile.mock.calls.length];
+  };
+  it('pregunta una vez, con el nombre del diseño, y guarda ahí todas las páginas', async () => {
+    expect(await run('png-all', 'yes')).toEqual([2, [['Cartel- 1']], 2, 0]);
+  });
+  it('si se cancela no exporta nada', async () => {
+    expect(await run('png-all', null)).toEqual([0, [['Cartel- 1']], 0, 0]);
+  });
+  it('si el host no puede, guarda una a una', async () => {
+    expect(await run('png-all', undefined)).toEqual([2, [['Cartel- 1']], 0, 2]);
+  });
+  it('no hace falta para una sola página', async () => {
+    expect(await run('png', 'yes')).toEqual([1, [], 0, 1]);
+    expect(await run('png-all', 'yes', api())).toEqual([1, [], 0, 1]);
+  });
+});
+
 describe('slides.presenterView', () => {
   const open = (props: object) => {
     render(<PresentButton labels={mergeLabels(undefined)} shortcut="F5" onPresent={() => {}} {...props} />);

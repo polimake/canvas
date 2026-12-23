@@ -480,11 +480,15 @@ describe("las fotos", () => {
     ]);
   });
 
-  it("una HEIC soltada dice cómo añadirla, y las demás entran", async () => {
+  it("HEIC y TIFF entran con su fichero; lo que no se puede usar lo dice, y las demás entran", async () => {
     const m = await conFoto();
-    await m.sesion.anadirFotos([new File(["x"], "IMG_1.HEIC"), new File(["x"], "sin extensión", { type: "image/jpeg" })]);
-    expect(m.falso.pidio("medios.anadir").map((p: any) => p.datos.nombre)).toEqual(["sin extensión.jpg"]);
-    expect([m.sesion.vista.fotoFallida, m.lienzo.escena!.elements.at(-1)!.type]).toEqual(["con_el_boton", "image"]);
+    await m.sesion.anadirFotos([new File(["x"], "IMG_1.HEIC"), new File(["x"], "a.tif"), new File(["x"], "Pegada", { type: "image/tiff" })]);
+    expect(m.sesion.vista.fotoFallida).toBe(null);
+    await m.sesion.anadirFotos([new File(["x"], "a.psd", { type: "image/vnd.adobe.photoshop" }), new File(["x"], "sin extensión", { type: "image/jpeg" })]);
+    expect(m.falso.pidio("medios.anadir").map((p: any) => p.datos.nombre)).toEqual(["IMG_1.HEIC", "a.tif", "Pegada.tiff", "sin extensión.jpg"]);
+    expect([m.sesion.vista.fotoFallida, m.lienzo.escena!.elements.at(-1)!.type]).toEqual(["entrada", "image"]);
+    await m.sesion.guardarYa();
+    expect(Object.values<any>(m.files()).map((f) => f.dataURL)).toContain("Fotos/IMG_1.HEIC");
   });
 
   it("una editada en otro equipo se adapta a su sitio, y se apunta la de ahora", async () => {
@@ -574,8 +578,30 @@ describe("las fotos", () => {
     expect(await m.sesion.guardarExportado(grande, "b.pdf")).toBe(false);
     m.falso.cancelaAlExportar = false;
     m.falso.faltan.add("medios.acabar");
-    await expect(m.sesion.guardarExportado(grande, "c.pdf")).rejects.toMatchObject({ codigo: "no_existe" });
+    expect(m.sesion.vista.exportarFallido).toBe(null);
+    expect(await m.sesion.guardarExportado(grande, "c.pdf")).toBe(false);
+    expect(m.sesion.vista.exportarFallido).toMatchObject({ codigo: "no_existe" });
     await vi.waitFor(() => expect(m.falso.pidio("medios.descartar")).toHaveLength(1));
+  });
+
+  it("varios van a una carpeta con una sola pregunta, sin pisarse", async () => {
+    const m = await conFoto();
+    const guardar = (await m.sesion.elegirCarpeta("Cartel"))!;
+    const uno = new Blob(["uno"]);
+    expect([await guardar(uno, "Portada.png"), await guardar(uno, "Portada.png")]).toEqual([true, true]);
+    expect([...m.falso.exportados.keys()]).toEqual(["Cartel/Portada.png", "Cartel/Portada (2).png"]);
+    expect(m.falso.pidio("medios.carpeta")).toHaveLength(1);
+  });
+
+  it("la carpeta: cancelar no dice nada, un fallo se cuenta, y un núcleo de antes no la tiene", async () => {
+    const m = await conFoto();
+    m.falso.cancelaAlExportar = true;
+    expect([await m.sesion.elegirCarpeta("Cartel"), m.sesion.vista.exportarFallido]).toEqual([null, null]);
+    m.falso.cancelaAlExportar = false;
+    m.falso.falloDeCarpeta = "Ya hay un «Cartel»: elige otro nombre";
+    expect([await m.sesion.elegirCarpeta("Cartel"), m.sesion.vista.exportarFallido]).toEqual([null, { codigo: "fallo", mensaje: "Ya hay un «Cartel»: elige otro nombre" }]);
+    m.falso.faltan.add("medios.carpeta");
+    expect([await m.sesion.elegirCarpeta("Cartel"), m.sesion.vista.exportarFallido]).toEqual([undefined, null]);
   });
 });
 

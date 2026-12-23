@@ -34,7 +34,7 @@ import { useIsNarrow } from '../hooks/narrow';
 import { EXCALIDRAW_MOBILE, lacksRoomForSlides } from '../../core/mobile';
 import { ToolbarSlot } from './ToolbarSlot';
 import type { FilesMap } from '../hooks/pageThumbnails';
-import type { SaveFile } from '../shared/exportActions';
+import type { SaveFile, SaveFolder } from '../shared/exportActions';
 import { addPage, createBlankScene, goToPage, isPageFitted, listPages, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
 import { commitElements } from '../../core/mutate';
 import { dropInvalidOrderKeys } from '../../core/orderKeys';
@@ -219,6 +219,12 @@ export interface Canvas2EditorProps {
    * `null`: aquí no se puede guardar, y Exportar no se ofrece.
    */
   saveFile?: SaveFile | null;
+  /**
+   * Para «PNG · todas las páginas»: pregunta una vez dónde van y devuelve cómo
+   * guardar ahí cada una. `null`: cancelado. `undefined`: aquí no se puede, y
+   * cada página pasa por `saveFile`.
+   */
+  saveFolder?: SaveFolder;
   /**
    * Ancho mínimo del editor, en px, a partir del cual la barra lateral se puede
    * anclar (el "pin" de Biblioteca).
@@ -528,6 +534,7 @@ export function Canvas2Editor({
   hydrateThumbnails,
   onExported,
   saveFile,
+  saveFolder,
   dockedSidebarBreakpoint = 820,
   library,
   componentsPanel,
@@ -1498,6 +1505,7 @@ export function Canvas2Editor({
             title={slidesHost?.title}
             onExported={onExported}
             saveFile={saveFile}
+            saveFolder={saveFolder}
           />
           {/* Supr con páginas en la selección: las borra enteras (ver pageDeleteGuard). */}
           <PageDeleteGuard api={api} enabled={Boolean(pages) && !viewMode} />
@@ -1618,6 +1626,7 @@ export function Canvas2Editor({
           host={slidesHostMarked}
           onExported={onExported}
           saveFile={saveFile}
+          saveFolder={saveFolder}
           lang={langCode}
           openPanel={openPanel}
           onOpenPanelChange={setOpenPanel}

@@ -128,6 +128,7 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
         onActivePageChange={(id) => (pagina.current = id)}
         hydrateFiles={(opciones) => sesion.paraExportar(lienzo.current?.getFiles() ?? {}, opciones?.output === "dataurl")}
         saveFile={sesion.guardarExportado}
+        saveFolder={sesion.elegirCarpeta}
         slides={slides}
         pageThumbnails
         pages
@@ -151,7 +152,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
   const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
   const idioma = idiomaDe(preferencias);
   const t = TEXTOS_DEL_PLUGIN[idioma];
-  const { clave, abierta, asentada, soloLectura, guardado, borrador, sinCopias, copiaFallida, fotosQueFaltan, fotoFallida } = vista;
+  const { clave, abierta, asentada, soloLectura, guardado, borrador, sinCopias, copiaFallida, fotosQueFaltan, fotoFallida, exportarFallido } = vista;
   /** Lo que faltaba al pulsar «Entendido»: si falta algo más, se vuelve a decir. */
   const [visto, setVisto] = React.useState("");
   React.useEffect(
@@ -232,6 +233,13 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
       {fotoFallida ? (
         <Aviso urgente texto={t.porqueLaFoto[fotoFallida as keyof typeof t.porqueLaFoto] ?? t.fotoFallida}>
           <Button size="sm" variant="outline" onClick={() => sesion.avisarDeLaFoto(null)}>
+            {t.entendido}
+          </Button>
+        </Aviso>
+      ) : null}
+      {exportarFallido ? (
+        <Aviso urgente texto={`${t.exportarFallido} ${t.porqueNoSeExporta[exportarFallido.codigo as keyof typeof t.porqueNoSeExporta] ?? exportarFallido.mensaje}`.trim()}>
+          <Button size="sm" variant="outline" onClick={() => sesion.avisarDeLoExportado(null)}>
             {t.entendido}
           </Button>
         </Aviso>

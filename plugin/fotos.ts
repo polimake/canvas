@@ -257,8 +257,8 @@ export class Fotos {
 /** `image/svg+xml` → `svg`. */
 export const extensionDe = (tipo: unknown) => /^image\/(?:x-)?([a-z0-9]+)/.exec(String(tipo))?.[1].replace("jpeg", "jpg").replace("icon", "ico") ?? "png";
 
-/** Las que `medios.anadir` escribe. HEIC, TIFF y demás solo entran con `elegir`, que apunta a la original. */
-const SE_ANADEN = /\.(jpe?g|jpe|jfif|png|gif|webp|bmp|avif|svg|ico)$/i;
+/** Las que `medios.anadir` escribe. HEIC y TIFF se quedan como son, y `leer` las da en WebP. */
+const SE_ANADEN = /\.(jpe?g|jpe|jfif|png|gif|webp|bmp|avif|svg|ico|heic|heif|tiff?)$/i;
 /** Con qué nombre se añade, o `null` si no se puede. */
 export function nombreParaAnadir({ name, type }: { name: string; type: string }): string | null {
   if (SE_ANADEN.test(name)) return name;

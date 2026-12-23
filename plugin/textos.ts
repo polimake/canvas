@@ -47,7 +47,12 @@ const es = {
     disco_lleno: "No se pudo añadir la foto: no queda sitio en el disco.",
     de_fuera: "Esa imagen no se puede traer de la web. Guárdala en el equipo y suéltala aquí.",
     no_es_foto: "Aquí solo se pueden soltar imágenes.",
-    con_el_boton: "Las fotos HEIC o TIFF no se pueden soltar ni pegar. Añádelas con el botón de imagen.",
+  },
+  exportarFallido: "No se pudo exportar.",
+  porqueNoSeExporta: {
+    disco_lleno: "No queda sitio en el disco.",
+    sin_permiso: "No hay permiso para escribir ahí.",
+    solo_lectura: "Ahí no se puede escribir.",
   },
   entendido: "Entendido",
 };
@@ -100,7 +105,12 @@ const en: typeof es = {
     disco_lleno: "The photo could not be added: the disk is full.",
     de_fuera: "That image cannot be brought from the web. Save it on this computer and drop it here.",
     no_es_foto: "Only images can be dropped here.",
-    con_el_boton: "HEIC or TIFF photos cannot be dropped or pasted. Add them with the image button.",
+  },
+  exportarFallido: "Could not export.",
+  porqueNoSeExporta: {
+    disco_lleno: "The disk is full.",
+    sin_permiso: "There is no permission to write there.",
+    solo_lectura: "That place is read-only.",
   },
   entendido: "Got it",
 };
