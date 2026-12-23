@@ -20,4 +20,4 @@ export {
   useI18n,
   viewportCoordsToSceneCoords
 };
-//# sourceMappingURL=excal-t4QM6agk.js.map
+//# sourceMappingURL=excal-B9VCWE94.js.map

@@ -1,8 +1,8 @@
 import { readPsd } from "ag-psd";
-import { r as readBytes, D as DocumentImportError, e as estimateTextHeight } from "./chunks/model-Jk--sAmK.js";
+import { r as readBytes, D as DocumentImportError, e as estimateTextHeight } from "./chunks/model-Rq3yAvOe.js";
 import { unzipSync, strFromU8 } from "fflate";
 import { XMLValidator, XMLParser } from "fast-xml-parser";
-import { D as DEFAULT_PAGE_NAMES } from "./chunks/pageNames-DzdqiWIO.js";
+import { D as DEFAULT_PAGE_NAMES } from "./chunks/pageNames-CYq2eAyB.js";
 function parsePsd(input, limits = {}) {
   const bytes = readBytes(input, limits);
   if (bytes.length < 26 || new TextDecoder().decode(bytes.subarray(0, 4)) !== "8BPS" || bytes[4] !== 0 || bytes[5] !== 1 && bytes[5] !== 2) {
