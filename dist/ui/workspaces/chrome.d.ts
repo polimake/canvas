@@ -6,6 +6,8 @@ export declare const isWideWidth: (width: number) => boolean;
 export interface ChromeState {
     workspace: CanvasWorkspace;
     narrow: boolean;
+    /** Teléfono tumbado (`isLyingPhone`). */
+    lying: boolean;
     compact: boolean;
     wide: boolean;
     /** Hay algún panel que ofrecer. */
@@ -24,6 +26,8 @@ export interface Chrome {
     right: number;
     /** El hueco para la página, con su aire. `null`: el encuadre de serie. */
     insets: PageInsets | null;
+    /** En móvil, hasta dónde llega lo que flota arriba: por encima no se pintan rótulos. */
+    coveredTop: number;
 }
 export declare function workspaceChrome(s: ChromeState): Chrome;
 //# sourceMappingURL=chrome.d.ts.map

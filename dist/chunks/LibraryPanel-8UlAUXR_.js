@@ -298,6 +298,8 @@ function setPageBackgroundColor(api, pageId, color2, opts = {}) {
 const EXCALIDRAW_MOBILE = { width: 730, landscapeWidth: 1e3, landscapeHeight: 500 };
 const isExcalidrawMobile = (width, height) => width < EXCALIDRAW_MOBILE.width || height < EXCALIDRAW_MOBILE.landscapeHeight && width < EXCALIDRAW_MOBILE.landscapeWidth;
 const MOBILE_TOOLBAR_HEIGHT = 62;
+const MOBILE_CHROME_HEIGHT = 114;
+const isLyingPhone = (width, height) => height < EXCALIDRAW_MOBILE.landscapeHeight && width >= 560;
 const SLIDES_MIN_WIDTH = 861;
 const lacksRoomForSlides = (width, height) => width < SLIDES_MIN_WIDTH || isExcalidrawMobile(width, height);
 const DEFAULT_PAGE_SIZE = { width: 1080, height: 1350 };
@@ -511,15 +513,38 @@ function insetViewport(api, coverage) {
   const insets = pageInsets.get(api);
   return insets ? { viewportZoomFactor: coverage ?? INSET_COVERAGE, canvasOffsets: insets } : null;
 }
+const PHONE_COVERED = 0.25;
+const PHONE_MIN_WIDTH = 0.5;
+function phoneFit(screen, page, insets, coverage = 1) {
+  const wide = screen.width - insets.left - insets.right;
+  const tall = screen.height - insets.top - insets.bottom;
+  const whole = tall / page.height;
+  const readable = Math.min(whole / (1 - PHONE_COVERED), wide / page.width * PHONE_MIN_WIDTH);
+  const fit = Math.min(wide / page.width, Math.max(whole, readable)) * coverage;
+  const zoom = Math.max(0.1, Math.floor(fit * 100 + 1e-6) / 100);
+  const height = page.height * zoom;
+  return {
+    zoom,
+    left: insets.left + (wide - page.width * zoom) / 2,
+    top: insets.top + Math.max(0, (tall - height) / 2),
+    // Más alta que el hueco, va pegada arriba.
+    canvasOffsets: { ...insets, bottom: height > tall ? screen.height - insets.top - height : insets.bottom }
+  };
+}
 const PAGE_LABEL_HEIGHT = 34;
 const PAGE_STRIP_HEIGHT = 60;
 function pageViewport(api, page, coverage) {
+  const { width, height, viewModeEnabled } = api.getAppState();
+  const insets = pageInsets.get(api);
+  if (insets && isExcalidrawMobile(width, height)) {
+    const { zoom: zoom2, canvasOffsets } = phoneFit({ width, height }, page, insets, coverage);
+    return { viewportZoomFactor: 1, minZoom: zoom2, maxZoom: zoom2, canvasOffsets };
+  }
   const inset = insetViewport(api, coverage);
   if (inset) return inset;
-  const { width, height, viewModeEnabled } = api.getAppState();
   const centered = { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage ?? PAGE_VIEWPORT_COVERAGE)) };
   if (viewModeEnabled || !isExcalidrawMobile(width, height)) return centered;
-  const top = MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT;
+  const top = (isLyingPhone(width, height) ? MOBILE_TOOLBAR_HEIGHT : MOBILE_CHROME_HEIGHT) + PAGE_LABEL_HEIGHT;
   const zoom = (free, factor = 1) => Math.max(1, Math.floor(Math.min(width / page.width, free / page.height) * factor * 10));
   const centeredTop = (height - page.height * zoom(height, centered.viewportZoomFactor) / 10) / 2;
   if (centeredTop >= top) return centered;
@@ -532,8 +557,13 @@ function isPageFitted(api, pageId) {
   if (Date.now() - (lastJump.get(api) ?? 0) < JUMP_MS) return true;
   const insets = pageInsets.get(api);
   const page = api.getSceneElements().find((e) => e.id === pageId);
-  if (!insets || !page || !pageIsClear(api, pageId, insets)) return false;
-  const { width, height, zoom } = api.getAppState();
+  if (!insets || !page) return false;
+  const { width, height, zoom, scrollX, scrollY } = api.getAppState();
+  if (isExcalidrawMobile(width, height)) {
+    const fit2 = phoneFit({ width, height }, page, insets);
+    return Math.abs(fit2.zoom - zoom.value) < 5e-3 && Math.abs((page.x + scrollX) * zoom.value - fit2.left) < 2 && Math.abs((page.y + scrollY) * zoom.value - fit2.top) < 2;
+  }
+  if (!pageIsClear(api, pageId, insets)) return false;
   const fit = Math.min((width - insets.left - insets.right) / page.width, (height - insets.top - insets.bottom) / page.height) * INSET_COVERAGE;
   return Math.abs(Math.max(1, Math.floor(fit * 10)) / 10 - zoom.value) < 5e-3;
 }
@@ -3939,6 +3969,9 @@ function PageSizePicker({
 }
 const OFFSET_Y = 30;
 const ACTIONS_W = 160;
+const ACTION_W = 28;
+const NAME_W = 92;
+const CONFIRM_W = 52;
 const SIZE_TEXT_W = 84;
 const ROOM_FOR_SIZE_TEXT = 340;
 const POPOVER_W = 296;
@@ -3952,6 +3985,7 @@ function PageActions({
   theme = "light",
   onActiveChange,
   narrow = false,
+  coveredTop = MOBILE_TOOLBAR_HEIGHT,
   labels: labelsProp
 }) {
   const L = mergeLabels(labelsProp);
@@ -4013,7 +4047,7 @@ function PageActions({
       window.removeEventListener("keydown", onKey, true);
     };
   }, [sizeOpen]);
-  const hidden = (p) => narrow && p.top < MOBILE_TOOLBAR_HEIGHT;
+  const hidden = (p) => narrow && p.top < coveredTop;
   const renamingHidden = Boolean(renaming && placed.some((p) => p.page.id === renaming.id && hidden(p)));
   useEffect(() => {
     if (!renamingHidden) return;
@@ -4039,6 +4073,13 @@ function PageActions({
   if (placed.length === 0) return null;
   const pageCount = placed.length;
   const sizeText = Boolean(active && active.width >= ROOM_FOR_SIZE_TEXT);
+  let nameEnd = null;
+  if (narrow && active) {
+    const { index, locked } = active.page;
+    const buttons = (index > 0 ? 1 : 0) + (index < pageCount - 1 ? 1 : 0) + (locked ? 3 : 4);
+    const actions = buttons * ACTION_W + (armedDelete ? CONFIRM_W : 0);
+    if (active.width < actions + NAME_W) nameEnd = active.left + active.width - actions - 4;
+  }
   const select = (id) => {
     onActiveChange == null ? void 0 : onActiveChange(id);
     goToPage(api, id);
@@ -4082,7 +4123,13 @@ function PageActions({
       const isActive = page.id === activePageId;
       const custom = !isDefaultPageName(page.name);
       const editing = (renaming == null ? void 0 : renaming.id) === page.id;
-      const maxWidth = Math.max(28, width - (isActive ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
+      let maxWidth = Math.max(28, width - (isActive ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
+      const beside = isActive && nameEnd !== null;
+      if (beside) maxWidth = NAME_W;
+      else if (nameEnd !== null && left < nameEnd) {
+        maxWidth = Math.min(maxWidth, nameEnd - NAME_W - 8 - left);
+        if (maxWidth < 48) return null;
+      }
       return /* @__PURE__ */ jsxs(
         "div",
         {
@@ -4100,7 +4147,7 @@ function PageActions({
           },
           style: {
             position: "absolute",
-            left,
+            ...beside ? { right: `calc(100% - ${nameEnd}px)` } : { left },
             top,
             maxWidth,
             height: 24,
@@ -6464,17 +6511,19 @@ const isWideWidth = (width) => width >= 1800;
 const SHEET = 0.46;
 function workspaceChrome(s) {
   if (s.narrow) {
-    if (s.height < 500) return { panel: 0, left: 0, right: 0, insets: null };
+    if (s.lying) return { panel: 0, left: 0, right: 0, insets: null, coveredTop: MOBILE_TOOLBAR_HEIGHT };
     const bottom = s.panelOpen ? Math.round(s.height * SHEET) + GAP : 156;
-    const top = s.viewMode ? 60 : s.panelOpen ? 62 + PAGE_LABEL : 112 + PAGE_LABEL;
-    return { panel: 0, left: 0, right: 0, insets: { top, right: GAP, bottom, left: GAP } };
+    const coveredTop2 = s.panelOpen ? MOBILE_TOOLBAR_HEIGHT : MOBILE_CHROME_HEIGHT;
+    const top = s.viewMode ? 60 : coveredTop2 + PAGE_LABEL;
+    return { panel: 0, left: 0, right: 0, insets: { top, right: GAP, bottom, left: GAP }, coveredTop: coveredTop2 };
   }
+  const coveredTop = 0;
   const label = s.viewMode ? 0 : PAGE_LABEL;
   const strip = s.compact && s.panelOpen ? 128 : 76;
   if (s.workspace === "design") {
     const panel2 = s.compact ? 296 : s.wide ? 340 : 320;
     const left = s.hasPanels ? RAIL + (s.panelOpen ? panel2 : 0) : 0;
-    return { panel: panel2, left, right: 0, insets: { top: 60 + label, right: 16, bottom: strip, left: left + 16 } };
+    return { panel: panel2, left, right: 0, coveredTop, insets: { top: 60 + label, right: 16, bottom: strip, left: left + 16 } };
   }
   if (s.workspace === "advanced") {
     const panel2 = s.compact ? 272 : 300;
@@ -6484,6 +6533,7 @@ function workspaceChrome(s) {
       panel: panel2,
       left,
       right: right2,
+      coveredTop,
       insets: { top: OPTIONS_BAR + PAGE_TABS + label + 8, right: right2 + 16, bottom: STATUS_BAR + 16, left: left + 16 }
     };
   }
@@ -6493,6 +6543,7 @@ function workspaceChrome(s) {
     panel,
     left: 0,
     right,
+    coveredTop,
     insets: { top: 60 + label, right: right + 16, bottom: strip, left: s.viewMode ? 16 : 76 }
   };
 }
@@ -9823,6 +9874,7 @@ ${css}` : css;
   const hostPagesRef = useRef(/* @__PURE__ */ new Set());
   const compact = useIsNarrow(rootRef, isCompactWidth);
   const wide = useIsNarrow(rootRef, isWideWidth);
+  const lying = useIsNarrow(rootRef, isLyingPhone);
   const [rootHeight, setRootHeight] = useState(800);
   useEffect(() => {
     const el = rootRef.current;
@@ -9848,6 +9900,7 @@ ${css}` : css;
   const chrome = workspaceChrome({
     workspace: layoutWorkspace,
     narrow,
+    lying,
     compact,
     wide,
     viewMode,
@@ -10537,6 +10590,7 @@ ${css}` : css;
                 theme,
                 onActiveChange: elegirPagina,
                 narrow,
+                coveredTop: chrome.coveredTop,
                 labels: L
               }
             )
@@ -10776,4 +10830,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-BJ-wehil.js.map
+//# sourceMappingURL=LibraryPanel-8UlAUXR_.js.map
