@@ -32,7 +32,6 @@ import { ToolbarSlot } from './ToolbarSlot';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import { addPage, createBlankScene, goToPage, listPages, pageInView, relayoutPages, type PageSize } from '../../core/pages';
 import { commitElements } from '../../core/mutate';
-import { indexDuplicates } from '../../core/duplicate';
 import { ensurePagePapers, hasRaisedPaper, mesaDelTema, mesaGuardada } from '../../core/background';
 import { resolveBrandKit, type BrandKitInput, type Canvas2Brand } from '../../core/brand';
 import { buildFontFaceCss, dedupeFontFaces, type CustomFontFace } from '../../core/fonts';
@@ -41,7 +40,6 @@ import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { copyDropEffect } from '../shared/dropEffect';
 import { imageAtScenePoint, type ImageHit } from '../../core/media';
 import { palette } from '../shared/theme';
-import { installCanvaGestures } from './canvaGestures';
 import { PageDeleteGuard } from './pageDeleteGuard';
 import { installKeyRouting } from './keyRouting';
 import { installCanvaPick } from './canvaPick';
@@ -1013,12 +1011,6 @@ export function Canvas2Editor({
     };
   }, [api, pages]);
 
-  // Deshacer sin pasos de selección y Mayúsculas+flecha a 10 px, como Canva.
-  // En un efecto y no en `excalidrawAPI`: ver installCanvaGestures.
-  useEffect(() => {
-    if (api) installCanvaGestures(api);
-  }, [api]);
-
   // Pulsar coge lo que se ve bajo el puntero, como en Canva: lo de encima
   // aunque haya otra cosa seleccionada debajo, lo de debajo si lo de encima
   // solo lo roza, lo pegado al borde de una página y no la página (ver
@@ -1242,11 +1234,7 @@ export function Canvas2Editor({
       data-canvas2-narrow={narrow ? '' : undefined}
       // Al mirar o comentar el menú de arriba a la izquierda lleva solo lo que no edita.
       data-canvas2-readonly={viewMode ? '' : undefined}
-      // `--c2-frame-tool` y `--c2-find-on-canvas`: los rótulos de dos entradas de
-      // los menús de Excalidraw que su español no traduce; los pinta canvas2.css.
-      style={{ position: 'relative', width: '100%', height: '100%',
-        ['--c2-frame-tool' as string]: JSON.stringify(L.workspace.frameTool),
-        ['--c2-find-on-canvas' as string]: JSON.stringify(L.workspace.findOnCanvas) }}
+      style={{ position: 'relative', width: '100%', height: '100%' }}
       // Soltar desde la biblioteca. Se escucha en el envoltorio y no dentro de
       // Excalidraw porque su lienzo ya tiene su propio manejador de drop (para
       // ficheros del sistema) y no admite tipos ajenos.
@@ -1340,12 +1328,16 @@ export function Canvas2Editor({
         UIOptions={{
           canvasActions: { saveAsImage: nativeImageExport },
           dockedSidebarBreakpoint,
+          // Opciones nuestras (vendor/EXCALIDRAW.md): fuera la Ayuda de abajo a la
+          // derecha, las pistas de lienzo infinito y el botón de su Biblioteca. Su
+          // barra lateral se queda: el buscador del menú se abre en ella.
+          helpButton: false,
+          hints: false,
+          defaultSidebarTrigger: false,
         }}
+        // También nuestra: seleccionar no es un paso de deshacer, como en Canva.
+        historyIgnoresSelection
         {...(sceneTheme ? { theme: sceneTheme } : {})}
-        // El Ctrl+D de Excalidraw deja a la copia el índice del original; en la
-        // build de desarrollo eso lanza y el duplicado se pierde (ver
-        // `core/duplicate.ts`).
-        onDuplicate={(next, prev) => indexDuplicates(next, prev)}
         excalidrawAPI={(instance) => {
           apiRef.current = instance;
           setApi(instance);
