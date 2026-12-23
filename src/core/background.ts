@@ -253,8 +253,14 @@ export function ensurePagePapers(
   }
 
   let combined: readonly SceneElement[] = [...fitted];
+  // El papel nace ya en su sitio: debajo del primero de los suyos o, si la
+  // página está vacía, justo antes de su marco. Puesto al final hacía falta otra
+  // pasada para ordenarlo, y esa llegaba tarde: ver un diseño contaba como
+  // cambiarlo, y quien guarda solo lo reescribía (polimake/desktop#819).
   for (const frame of missing) {
-    combined = [...combined, ...buildPageBackground(frame.id, frame, '#ffffff')];
+    const first = combined.findIndex((e) => e.frameId === frame.id);
+    const at = first < 0 ? combined.findIndex((e) => e.id === frame.id) : first;
+    combined = [...combined.slice(0, at), ...buildPageBackground(frame.id, frame, '#ffffff'), ...combined.slice(at)];
   }
   // Recolocar cada marco tras sus miembros, sin tocar el orden relativo de
   // nadie más: se saca el marco de su hueco y se reinserta justo después del
@@ -276,15 +282,6 @@ export function ensurePagePapers(
   // entra en el historial (`capture: 'never'`), así que un Ctrl+Z del gesto lo
   // devolvía a su página pero encima de todo lo de ella, y no donde estaba.
   for (const frame of sunk) combined = lowerPaperInArray(combined, frame.id);
-  // Una sola pasada por página: `reorderMembersInArray` hunde el papel de
-  // oficio (ver `floorFirst` en zorder.ts), así que basta con nombrarla.
-  for (const frame of missing) {
-    combined = reorderMembersInArray(
-      combined,
-      frame.id,
-      combined.filter((e) => e.frameId === frame.id).map((e) => e.id),
-    );
-  }
   commitElements(api, combined, capture);
 }
 

@@ -172,6 +172,21 @@ const PRUEBAS = [
     await cambiaron(p, 1);
     assert.equal((await p.escena()).elements.find((e) => e.id === "t1").text, "Desde fuera");
   }],
+  ...[["", {}], [", en Presentación", { workspace: "slides" }]].map(([donde, marca]) => [`una página que llega de fuera sin papel no se guarda sola${donde}`, "?sinabrir", async (p) => {
+    await p.abrirCon({}, comoFichero({ ...variado(), ...marca }));
+    // Un fichero como los deja el lienzo, y encima lo que añadiría otro programa.
+    await p.pagina.keyboard.press("Control+a");
+    await p.pagina.keyboard.press("ArrowRight");
+    await cambiaron(p, 1);
+    const d = await p.escena(), { customData, ...ultima } = d.elements.findLast((e) => e.type === "frame");
+    d.elements.push({ ...ultima, id: "de-fuera", x: ultima.x + ultima.width + 777, index: null, boundElements: null });
+    const texto = comoFichero(d), avisos = (await p.sucios()).length;
+    await p.pagina.evaluate((t) => nucleo.cambiarFuera("ref-opaca", t), texto);
+    // En Presentación, la tira solo lleva el número.
+    await p.marco.getByText(/^(Página )?4$/).filter({ visible: true }).first().waitFor();
+    await p.pagina.waitForTimeout(2500);
+    assert.deepEqual([await p.cuantos("documento.guardar"), (await p.sucios()).length, await p.texto() === texto], [1, avisos, true]);
+  }]),
   ["conflicto: no pisa nada y se elige la mía", "", async (p) => {
     await abierto(p);
     await p.pagina.evaluate(() => nucleo.cambiarFuera("ref-opaca", conCambio("Desde fuera"), { avisar: false }));
