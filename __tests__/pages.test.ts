@@ -388,7 +388,7 @@ describe('single-undo + ordering guarantees', () => {
       ['con un teléfono grande tumbado', 932, 382, { viewportZoomFactor: 1, canvasOffsets: { top: 96, bottom: 0 } }],
       // Aquí la hoja sale pequeña y centrada ya queda libre.
       ['con un teléfono pequeño tumbado', 667, 327, { viewportZoomFactor: 0.72 }],
-      ['con una historia en un teléfono de pie y bajo', 375, 553, { viewportZoomFactor: 1, canvasOffsets: { top: 96, bottom: 60 } }, 1920],
+      ['con una historia en un teléfono de pie y bajo', 375, 553, { viewportZoomFactor: 1, canvasOffsets: { top: 148, bottom: 0 } }, 1920],
     ])('%s', (_donde, width, height, esperado, alto = 1350) => {
       const { api } = fakeApi([frame('p1', 0, 0, 1080, alto)]);
       api.updateScene({ appState: { width, height } as never });

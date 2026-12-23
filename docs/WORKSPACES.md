@@ -34,6 +34,13 @@ el hueco que queda para la página. Eso llega a los estilos (`--c2-left`, `--c2-
 o cerrar un panel, la página se recoloca si estaba encajada o si el panel la taparía.
 Quien cambie una medida en `chrome.ts` tiene que cambiarla también en los estilos.
 
+En un teléfono de pie hay dos filas arriba: las herramientas, y debajo el modo a la
+izquierda y el candado y la mano a la derecha. La página empieza siempre por debajo de
+las dos, con sitio para su rótulo, y se ajusta de 1 en 1 % (Excalidraw va de 10 en 10).
+Si entera se vería diminuta, su pie puede pasar bajo la tira de páginas, como mucho un
+cuarto. Dentro de una app el lienzo de un teléfono de pie baja de 500 px, así que el alto
+solo no dice que esté tumbado: lo dice `isLyingPhone` (`core/mobile.ts`).
+
 ## Elegir y recordar
 
 El menú principal permite elegir el espacio y guarda la preferencia en
