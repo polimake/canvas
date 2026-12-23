@@ -99,6 +99,8 @@ export declare class AppStateChange implements Change<AppState> {
     inverse(): AppStateChange;
     applyTo(appState: AppState, nextElements: SceneElementsMap): [AppState, boolean];
     isEmpty(): boolean;
+    /** Polimake: ¿solo cambia lo seleccionado (o lo que se edita), y nada del documento? */
+    isSelectionOnly(): boolean;
     /**
      * It is necessary to post process the partials in case of reference values,
      * for which we need to calculate the real diff between `deleted` and `inserted`.

@@ -1,9 +1,14 @@
 type DataURL = string;
 export declare class ExcalidrawFontFace {
-    readonly urls: URL[] | DataURL[];
-    readonly fontFace: FontFace;
+    private readonly family;
+    private readonly uri;
+    private readonly descriptors?;
+    private _urls;
+    private _fontFace;
     private static readonly ASSETS_FALLBACK_URL;
-    constructor(family: string, uri: string, descriptors?: FontFaceDescriptors);
+    constructor(family: string, uri: string, descriptors?: FontFaceDescriptors | undefined);
+    get urls(): string[] | URL[];
+    get fontFace(): FontFace;
     /**
      * Generates CSS `@font-face` definition with the (subsetted) font source as a data url for the characters within the unicode range.
      *
