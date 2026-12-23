@@ -31,4 +31,4 @@ export {
   isDefaultPageName as i,
   resolvePageNames as r
 };
-//# sourceMappingURL=pageNames-CYq2eAyB.js.map
+//# sourceMappingURL=pageNames-DzdqiWIO.js.map
