@@ -243,7 +243,9 @@ function ensurePagePapers(api, capture = "never") {
   }
   let combined = [...fitted];
   for (const frame of missing) {
-    combined = [...combined, ...buildPageBackground(frame.id, frame, "#ffffff")];
+    const first = combined.findIndex((e) => e.frameId === frame.id);
+    const at = first < 0 ? combined.findIndex((e) => e.id === frame.id) : first;
+    combined = [...combined.slice(0, at), ...buildPageBackground(frame.id, frame, "#ffffff"), ...combined.slice(at)];
   }
   for (const frame of frameBeforeMembers) {
     const rest = combined.filter((e) => e.id !== frame.id);
@@ -256,13 +258,6 @@ function ensurePagePapers(api, capture = "never") {
     combined = [...rest.slice(0, lastMember + 1), self, ...rest.slice(lastMember + 1)];
   }
   for (const frame of sunk) combined = lowerPaperInArray(combined, frame.id);
-  for (const frame of missing) {
-    combined = reorderMembersInArray(
-      combined,
-      frame.id,
-      combined.filter((e) => e.frameId === frame.id).map((e) => e.id)
-    );
-  }
   commitElements(api, combined, capture);
 }
 function getPageBackground(api, pageId) {
@@ -10960,4 +10955,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel--r8qU6TD.js.map
+//# sourceMappingURL=LibraryPanel-B3w-Ek3h.js.map
