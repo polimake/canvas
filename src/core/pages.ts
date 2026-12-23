@@ -8,7 +8,7 @@ import { asSceneElements, commitElements, patchElement, type CaptureMode } from 
 import { buildPageBackground, isPageBackground } from './background';
 import { cloneSceneElements } from './components';
 import { PAGE_GAP } from './layout';
-import { isExcalidrawMobile, MOBILE_TOOLBAR_HEIGHT } from './mobile';
+import { isExcalidrawMobile, isLyingPhone, MOBILE_CHROME_HEIGHT, MOBILE_TOOLBAR_HEIGHT } from './mobile';
 import { renumberedPageName, resolvePageNames, type PageNames } from './pageNames';
 import { framesInDocumentOrder, PAGE_MARKER, pageOrderOf } from './pageModel';
 
@@ -487,6 +487,35 @@ function insetViewport(api: ExcalidrawImperativeAPI, coverage?: number) {
   return insets ? { viewportZoomFactor: coverage ?? INSET_COVERAGE, canvasOffsets: insets } : null;
 }
 
+/** En un teléfono bajo, qué parte de la hoja puede quedar bajo la tira de páginas… */
+const PHONE_COVERED = 0.25;
+/** …para no bajar de esta parte del ancho libre. */
+const PHONE_MIN_WIDTH = 0.5;
+
+/**
+ * Dónde y a qué tamaño queda una página en el teléfono. Ajusta el zoom de 1 en 1 %:
+ * los saltos de 10 en 10 de Excalidraw dejaban la hoja en la mitad de lo que cabía.
+ * Si entera se vería diminuta, crece y su pie pasa por debajo de la tira de páginas;
+ * su rótulo y sus botones quedan siempre a la vista.
+ */
+function phoneFit(screen: { width: number; height: number }, page: { width: number; height: number }, insets: PageInsets, coverage = 1) {
+  const wide = screen.width - insets.left - insets.right;
+  const tall = screen.height - insets.top - insets.bottom;
+  const whole = tall / page.height;
+  const readable = Math.min(whole / (1 - PHONE_COVERED), (wide / page.width) * PHONE_MIN_WIDTH);
+  const fit = Math.min(wide / page.width, Math.max(whole, readable)) * coverage;
+  // Excalidraw no baja del 10 %.
+  const zoom = Math.max(0.1, Math.floor(fit * 100 + 1e-6) / 100);
+  const height = page.height * zoom;
+  return {
+    zoom,
+    left: insets.left + (wide - page.width * zoom) / 2,
+    top: insets.top + Math.max(0, (tall - height) / 2),
+    // Más alta que el hueco, va pegada arriba.
+    canvasOffsets: { ...insets, bottom: height > tall ? screen.height - insets.top - height : insets.bottom },
+  };
+}
+
 /** Lo que ocupa el rótulo de la página sobre su marco. */
 const PAGE_LABEL_HEIGHT = 34;
 /** Lo que ocupa la tira de páginas, abajo. */
@@ -502,13 +531,18 @@ function pageViewport(
   page: { width: number; height: number },
   coverage?: number,
 ) {
+  const { width, height, viewModeEnabled } = api.getAppState();
+  const insets = pageInsets.get(api);
+  if (insets && isExcalidrawMobile(width, height)) {
+    const { zoom, canvasOffsets } = phoneFit({ width, height }, page, insets, coverage);
+    return { viewportZoomFactor: 1, minZoom: zoom, maxZoom: zoom, canvasOffsets };
+  }
   const inset = insetViewport(api, coverage);
   if (inset) return inset;
-  const { width, height, viewModeEnabled } = api.getAppState();
   const centered = { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage ?? PAGE_VIEWPORT_COVERAGE)) };
   // Al mirar no hay barra ni rótulo.
   if (viewModeEnabled || !isExcalidrawMobile(width, height)) return centered;
-  const top = MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT;
+  const top = (isLyingPhone(width, height) ? MOBILE_TOOLBAR_HEIGHT : MOBILE_CHROME_HEIGHT) + PAGE_LABEL_HEIGHT;
   // Excalidraw encuadra de 10 en 10 % hacia abajo, y nunca por debajo del 10 %.
   const zoom = (free: number, factor = 1) =>
     Math.max(1, Math.floor(Math.min(width / page.width, free / page.height) * factor * 10));
@@ -529,8 +563,14 @@ export function isPageFitted(api: ExcalidrawImperativeAPI, pageId: string): bool
   if (Date.now() - (lastJump.get(api) ?? 0) < JUMP_MS) return true;
   const insets = pageInsets.get(api);
   const page = api.getSceneElements().find((e) => e.id === pageId);
-  if (!insets || !page || !pageIsClear(api, pageId, insets)) return false;
-  const { width, height, zoom } = api.getAppState();
+  if (!insets || !page) return false;
+  const { width, height, zoom, scrollX, scrollY } = api.getAppState();
+  if (isExcalidrawMobile(width, height)) {
+    const fit = phoneFit({ width, height }, page, insets);
+    return Math.abs(fit.zoom - zoom.value) < 0.005
+      && Math.abs((page.x + scrollX) * zoom.value - fit.left) < 2 && Math.abs((page.y + scrollY) * zoom.value - fit.top) < 2;
+  }
+  if (!pageIsClear(api, pageId, insets)) return false;
   const fit = Math.min((width - insets.left - insets.right) / page.width, (height - insets.top - insets.bottom) / page.height) * INSET_COVERAGE;
   // Excalidraw encaja de 10 en 10 % hacia abajo.
   return Math.abs(Math.max(1, Math.floor(fit * 10)) / 10 - zoom.value) < 0.005;

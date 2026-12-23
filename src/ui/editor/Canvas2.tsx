@@ -31,7 +31,7 @@ import { SlidesWorkspace, type SlidesHostOptions } from '../workspaces/slides/Sl
 import { readWorkspace, saveWorkspace } from '../workspaces/preference';
 import { sceneOpensInSlides, withSceneWorkspace } from '../../core/workspace';
 import { useIsNarrow } from '../hooks/narrow';
-import { EXCALIDRAW_MOBILE, lacksRoomForSlides } from '../../core/mobile';
+import { EXCALIDRAW_MOBILE, isLyingPhone, lacksRoomForSlides } from '../../core/mobile';
 import { ToolbarSlot } from './ToolbarSlot';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import type { SaveFile, SaveFolder } from '../shared/exportActions';
@@ -721,6 +721,7 @@ export function Canvas2Editor({
   // ── Lo que tapan los paneles y dónde cabe la página (workspaces/chrome.ts) ──
   const compact = useIsNarrow(rootRef, isCompactWidth);
   const wide = useIsNarrow(rootRef, isWideWidth);
+  const lying = useIsNarrow(rootRef, isLyingPhone);
   const [rootHeight, setRootHeight] = useState(800);
   useEffect(() => {
     const el = rootRef.current;
@@ -738,7 +739,7 @@ export function Canvas2Editor({
     ...(hostPanels ?? []).map((panel) => panel.id),
   ].filter(Boolean);
   const chrome = workspaceChrome({
-    workspace: layoutWorkspace, narrow, compact, wide, viewMode, height: narrow ? rootHeight : 0,
+    workspace: layoutWorkspace, narrow, lying, compact, wide, viewMode, height: narrow ? rootHeight : 0,
     hasPanels: panelIds.length > 0 || (!viewMode && Boolean(toolbarActions?.length)),
     panelOpen: Boolean(openPanel && panelIds.includes(openPanel)),
   });
@@ -1635,6 +1636,7 @@ export function Canvas2Editor({
           theme={theme}
           onActiveChange={elegirPagina}
           narrow={narrow}
+          coveredTop={chrome.coveredTop}
           labels={L}
         />
       )}

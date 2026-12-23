@@ -312,6 +312,13 @@
   opacity: 0.3;
 }
 
+/* Sin ratón no hay forma de ver el "+", y tocar la juntura añadía una página en
+   blanco sin querer. Queda el hueco; para añadir está la ficha que cierra la tira.
+   `!important`: el botón lleva `all: unset` en línea. */
+@media (hover: none) {
+  [data-canvas2] .canvas2-page-insert { visibility: hidden !important; }
+}
+
 /* La ficha que cierra la tira ("añadir página"): relleno suave, sin borde. */
 [data-canvas2] .canvas2-page-ghost {
   transition: filter 120ms ease, color 120ms ease;
