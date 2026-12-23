@@ -4396,6 +4396,17 @@ class App extends React.Component<AppProps, AppState> {
           });
         });
 
+        // Polimake: con Mayúsculas, cada toque es un paso de deshacer, como en
+        // Canva. De serie, lo que mueven las flechas no lo es: se graba con el
+        // siguiente cambio, y así siguen la flecha sola y la cuadrícula.
+        if (
+          event.shiftKey &&
+          !this.getEffectiveGridSize() &&
+          selectedElements.length
+        ) {
+          this.store.shouldCaptureIncrement();
+        }
+
         this.setState({
           suggestedBindings: getSuggestedBindingsForArrows(
             selectedElements.filter(
