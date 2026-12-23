@@ -181,7 +181,8 @@ const PRUEBAS = [
     await p.pagina.keyboard.press("Control+a");
     await p.pagina.keyboard.press("ArrowRight");
     await cambiaron(p, 1);
-    const d = await p.escena(), { customData, ...ultima } = d.elements.findLast((e) => e.type === "frame");
+    const d = await p.escena(), ultima = { ...d.elements.findLast((e) => e.type === "frame") };
+    delete ultima.customData;
     d.elements.push({ ...ultima, id: "de-fuera", x: ultima.x + ultima.width + 777, index: null, boundElements: null });
     const texto = comoFichero(d), avisos = (await p.sucios()).length;
     await p.pagina.evaluate((t) => nucleo.cambiarFuera("ref-opaca", t), texto);
