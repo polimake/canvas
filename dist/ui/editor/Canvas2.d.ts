@@ -32,6 +32,11 @@ export interface Canvas2Controls {
     opensInSlides: () => boolean;
     /** La escena dada con esa marca puesta o quitada: para el host que guarda la suya. */
     withWorkspace: <T extends object>(scene: T) => T;
+    /**
+     * Un cambio de la escena que no hace la persona (el fichero ha cambiado por
+     * fuera). Si trae páginas nuevas, Presentación no salta a ellas.
+     */
+    changeFromHost: (change: () => void) => void;
 }
 export interface Canvas2EditorProps {
     /** Controlled workspace. Switching changes only the surrounding UI. */

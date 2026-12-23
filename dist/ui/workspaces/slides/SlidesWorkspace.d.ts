@@ -48,6 +48,10 @@ export interface SlidesWorkspaceProps {
     rootRef: RefObject<HTMLDivElement | null>;
     activePageId: string | null;
     onActiveChange: (id: string) => void;
+    /** Las que ha traído el host: no se salta a ellas. Cada una se quita al llegar. */
+    hostPages?: {
+        current: Set<string>;
+    };
     /** Los paneles de siempre (Canvas2.tsx): aquí se abren a la derecha. */
     panels: WorkspacePanel[];
     labels: Canvas2Labels;

@@ -753,6 +753,19 @@ function duplicatePage(api, pageId, names) {
   commitElements(api, combined);
   return cloneId;
 }
+function isOrderKey(index) {
+  if (typeof index !== "string" || !/^[A-Za-z][0-9A-Za-z]+$/.test(index) || /^A0{26}$/.test(index)) return false;
+  const head = index.charCodeAt(0);
+  const whole = head >= 97 ? head - 95 : 92 - head;
+  return index.length === whole || index.length > whole && !index.endsWith("0");
+}
+function dropInvalidOrderKeys(elements) {
+  const bad = (e) => {
+    const index = e == null ? void 0 : e.index;
+    return index !== void 0 && index !== null && !isOrderKey(index);
+  };
+  return elements.some(bad) ? elements.map((e) => bad(e) ? { ...e, index: null } : e) : elements;
+}
 function serializeScene(api) {
   return serializeAsJSON(
     api.getSceneElements(),
@@ -777,7 +790,7 @@ function parseScene(json) {
 function restoreScene(scene) {
   const restored = restore(
     {
-      elements: Array.isArray(scene.elements) ? scene.elements : [],
+      elements: dropInvalidOrderKeys(Array.isArray(scene.elements) ? scene.elements : []),
       appState: scene.appState ?? {},
       files: scene.files ?? {}
     },
@@ -8258,6 +8271,7 @@ function SlidesWorkspace(props) {
     rootRef,
     activePageId,
     onActiveChange,
+    hostPages,
     panels,
     labels,
     pageSize,
@@ -8357,7 +8371,7 @@ function SlidesWorkspace(props) {
     const before = seenIds.current;
     seenIds.current = new Set(ids);
     if (!(before == null ? void 0 : before.size)) return;
-    const added = ids.filter((id) => !before.has(id));
+    const added = ids.filter((id) => !before.has(id) && !(hostPages == null ? void 0 : hostPages.current.delete(id)));
     if (!added.length) return;
     if (!activePageId || !added.includes(activePageId)) onActiveChange(added[0]);
     const later = setTimeout(() => fitRef.current(), 360);
@@ -10008,6 +10022,7 @@ ${css}` : css;
   const [activePageId, setActivePageId] = useState(null);
   const activePageIdRef = useRef(activePageId);
   activePageIdRef.current = activePageId;
+  const hostPagesRef = useRef(/* @__PURE__ */ new Set());
   const compact = useIsNarrow(rootRef, isCompactWidth);
   const wide = useIsNarrow(rootRef, isWideWidth);
   const [rootHeight, setRootHeight] = useState(800);
@@ -10094,6 +10109,7 @@ ${css}` : css;
     const base = initialScene ?? (pages ? createBlankScene(pageSize, L.pages) : null);
     return {
       ...base ?? {},
+      ...(base == null ? void 0 : base.elements) ? { elements: dropInvalidOrderKeys(base.elements) } : {},
       appState: {
         // Object snapping on by default — the analogue of the Canva clone's
         // alignment guidelines. A stored scene's own appState still wins.
@@ -10516,7 +10532,13 @@ ${css}` : css;
                   onReady == null ? void 0 : onReady(instance, {
                     flushSceneChange: emitScene.flush,
                     opensInSlides: () => opensInSlidesRef.current,
-                    withWorkspace: (scene) => withSceneWorkspace(scene, opensInSlidesRef.current)
+                    withWorkspace: (scene) => withSceneWorkspace(scene, opensInSlidesRef.current),
+                    changeFromHost: (change) => {
+                      const pageIds = () => instance.getSceneElements().filter((e) => e.type === "frame").map((e) => e.id);
+                      const before = new Set(pageIds());
+                      change();
+                      for (const id of pageIds()) if (!before.has(id)) hostPagesRef.current.add(id);
+                    }
                   });
                 },
                 onChange: (elements, appState, files) => {
@@ -10685,6 +10707,7 @@ ${css}` : css;
                 rootRef,
                 activePageId,
                 onActiveChange: elegirPagina,
+                hostPages: hostPagesRef,
                 panels: slidesPanels,
                 labels: L,
                 pageSize,
@@ -10955,4 +10978,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-B3w-Ek3h.js.map
+//# sourceMappingURL=LibraryPanel-DEpQ5MHb.js.map
