@@ -17,12 +17,13 @@ const ORIGINAL = comoFichero(variado());
 const DEL_MARCO = /focus-without-user-activation/;
 const DISCO = "Diseño_imagenes/foto.png";
 
-async function probar([nombre, consulta, hacer]) {
+/** `esperado`: los avisos de la consola que esa prueba provoca a propósito. */
+async function probar([nombre, consulta, hacer, esperado = /$^/]) {
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 } });
   const pagina = await contexto.newPage();
   pagina.setDefaultTimeout(15000);
   const problemas = [];
-  pagina.on("console", (m) => ["error", "warning"].includes(m.type()) && !DEL_MARCO.test(m.text()) && problemas.push(`consola: ${m.text()}`));
+  pagina.on("console", (m) => ["error", "warning"].includes(m.type()) && !DEL_MARCO.test(m.text()) && !esperado.test(m.text()) && problemas.push(`consola: ${m.text()}`));
   pagina.on("pageerror", (e) => problemas.push(`error: ${e.stack}`));
   pagina.on("requestfailed", (r) => problemas.push(`petición fallida: ${r.url().slice(0, 100)}`));
   pagina.on("request", (r) => /^(http:\/\/(127\.0\.0\.1|plugin\.canvas\.localhost):|data:|blob:)/.test(r.url()) || problemas.push(`petición a fuera: ${r.url()}`));
@@ -186,6 +187,8 @@ const PRUEBAS = [
     await p.marco.getByText(/^(Página )?4$/).filter({ visible: true }).first().waitFor();
     await p.pagina.waitForTimeout(2500);
     assert.deepEqual([await p.cuantos("documento.guardar"), (await p.sucios()).length, await p.texto() === texto], [1, avisos, true]);
+    // Y no se va a la que ha llegado.
+    if (marca.workspace) assert.match(await p.marco.locator('[aria-current="true"]').first().getAttribute("aria-label"), /^Diapositiva 1\b/);
   }]),
   ["conflicto: no pisa nada y se elige la mía", "", async (p) => {
     await abierto(p);
@@ -391,7 +394,9 @@ const PRUEBAS = [
     assert.ok(Object.keys(uno).every((n) => n.startsWith("Prueba")), Object.keys(uno).join());
     await p.pagina.evaluate(() => (nucleo.cancelaAlExportar = true));
     await menu("todas");
-    await p.pagina.waitForTimeout(1500);
+    await p.pagina.waitForFunction(() => nucleo.pidio("medios.guardar").length >= 6);
+    // Cancelar la primera página corta las demás.
+    await p.pagina.waitForTimeout(1000);
     assert.deepEqual([await p.cuantos("medios.guardar"), await p.pagina.evaluate(() => nucleo.exportados.size)], [6, 5]);
     assert.equal(await p.texto(), comoFichero(d));
   }],
@@ -428,6 +433,36 @@ const PRUEBAS = [
     await cambiaron(p, 1);
     assert.equal(nuevos(await p.escena()).length, 2);
   }],
+  ["un sitio en las capas que no vale no impide abrirlo ni se escribe solo", "?sinabrir", async (p) => {
+    const d = variado();
+    for (const e of d.elements) if (["r1", "p2"].includes(e.id)) e.index = "zz";
+    await p.abrirCon({}, comoFichero(d));
+    await p.pagina.waitForTimeout(1500);
+    await p.pagina.evaluate(() => nucleo.cerrar());
+    assert.deepEqual([await p.sucios(), await p.cuantos("documento.guardar"), await p.texto()], [[], 0, comoFichero(d)]);
+    await p.dibujar();
+    await cambiaron(p, 1);
+    assert.equal(nuevos(await p.escena()).length, 1);
+  }],
+  ["lo que el lienzo no puede pintar lo dice, y al arreglarse el fichero se abre", "?sinabrir", async (p) => {
+    const d = variado();
+    d.elements.find((e) => e.id === "r1").boundElements = "roto";
+    const roto = comoFichero(d);
+    await p.pagina.waitForFunction(() => window.nucleo);
+    await p.pagina.evaluate((t) => (nucleo.poner("ref-opaca", t), void nucleo.abrir("ref-opaca", "Prueba.excalidraw")), roto);
+    const aviso = p.marco.getByText("Este diseño tiene algo que no se puede mostrar");
+    await aviso.waitFor();
+    assert.equal(await p.marco.getByText("Abriendo…").count(), 0);
+    await p.pagina.evaluate(() => nucleo.cerrar());
+    assert.deepEqual([await p.sucios(), await p.cuantos("documento.guardar"), await p.texto()], [[], 0, roto]);
+    await p.pagina.evaluate((t) => nucleo.cambiarFuera("ref-opaca", t), ORIGINAL);
+    await p.estado("Guardado");
+    assert.equal(await aviso.count(), 0);
+    // Y si se estropea con él abierto, también.
+    await p.pagina.evaluate((t) => nucleo.cambiarFuera("ref-opaca", t), roto);
+    await aviso.waitFor();
+    assert.deepEqual([await p.cuantos("documento.guardar"), await p.texto()], [0, roto]);
+  }, /^TypeError: [$\w]+\.reduce is not a function/],
   ["con el núcleo de hoy, sin borradores ni copias", "?hoy", async (p) => {
     await abierto(p);
     await p.dibujar();

@@ -30,7 +30,8 @@ export interface Vista {
   motivo: Codigo | null;
   /** Quedó algo sin guardar la otra vez: sobre este mismo fichero, o sobre otro anterior. */
   borrador: null | "igual" | "otro";
-  errorAlAbrir: null | "leer" | "formato";
+  /** «pintar»: el lienzo no ha podido con lo que trae el diseño. */
+  errorAlAbrir: null | "leer" | "formato" | "pintar";
   /** Este núcleo no sabe guardar copias. */
   sinCopias: boolean;
   /** No se pudo guardar la copia: lo abierto sigue como estaba. */
@@ -160,7 +161,21 @@ export class Sesion {
       fotoFallida: null,
       ...this.estadoDeLasFotos(),
     });
-    if (vale) this.lienzo!.recargar(abierta);
+    if (!vale) return;
+    try {
+      this.lienzo!.recargar(abierta);
+    } catch {
+      // Trae algo que el lienzo no admite: al montarlo de nuevo se dice.
+      this.pintar({ clave: this.vista.clave + 1 });
+    }
+  }
+
+  /** El lienzo de `clave` se ha caído. */
+  noSePinta(clave: number) {
+    if (clave !== this.vista.clave) return;
+    // Sin lienzo, lo siguiente que se abra monta uno nuevo.
+    this.lienzo = null;
+    this.pintar({ errorAlAbrir: "pintar" });
   }
 
   /** El lienzo de `clave` está montado (`null`: se ha quitado). */

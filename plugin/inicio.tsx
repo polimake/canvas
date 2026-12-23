@@ -10,6 +10,7 @@ import { Canvas2Editor, registerCustomFont, type Canvas2Api, type Canvas2Control
 import { ensurePagePapers } from "../src/core/background";
 import { CaptureUpdateAction, restore, viewportCoordsToSceneCoords } from "../src/core/excal";
 import { cascadePoints, insertHostImage } from "../src/core/media";
+import { dropInvalidOrderKeys } from "../src/core/orderKeys";
 import { relayoutPages } from "../src/core/pages";
 import "../src/ui/shared/canvas2.css";
 import { labelsFor } from "../src/ui/shared/labels";
@@ -49,10 +50,13 @@ function vestir(preferencias: Preferencias) {
  */
 const darDeAlta = (abierta: Abierta) => abierta.letrasQueFaltan.forEach(registerCustomFont);
 
+/** Como la carga Excalidraw. Falla si trae algo que no admite. */
+const restaurar = ({ escena }: Abierta) => restore({ ...escena, elements: dropInvalidOrderKeys(escena?.elements ?? []) } as never, null, null, { repairBindings: true });
+
 /** Cambia la escena sin tocar la vista ni dejar pasos que deshacer hacia la de antes. */
 function recargarEscena(api: Canvas2Api, abierta: Abierta, langCode: string) {
   darDeAlta(abierta);
-  const { elements, files } = restore(abierta.escena as never, null, null, { repairBindings: true });
+  const { elements, files } = restaurar(abierta);
   api.addFiles(Object.values(files));
   api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
   // Las páginas que no ha hecho el lienzo se ordenan ya, como al abrir: si lo hace él luego, parece un cambio y se guarda.
@@ -84,7 +88,12 @@ const lasFotosDe = (api: Canvas2Api, pagina: () => string | null): Pick<LienzoMo
 });
 
 function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; clave: number; nombre: string; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
-  const [inicial] = React.useState(() => (darDeAlta(abierta), abierta.escena as Canvas2Scene | null));
+  const [inicial] = React.useState(() => {
+    darDeAlta(abierta);
+    // Excalidraw la carga más tarde, y si entonces falla se queda en «Abriendo…» para siempre: que falle aquí.
+    restaurar(abierta);
+    return abierta.escena as Canvas2Scene | null;
+  });
   const mandos = React.useRef<Canvas2Controls | null>(null);
   const lienzo = React.useRef<Canvas2Api | null>(null);
   const pagina = React.useRef<string | null>(null);
@@ -105,7 +114,7 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
         onReady={(api, controles) => {
           mandos.current = controles;
           lienzo.current = api;
-          sesion.ponerLienzo(clave, { soltar: controles.flushSceneChange, recargar: (otra) => recargarEscena(api, otra, langCode), ...lasFotosDe(api, () => pagina.current) });
+          sesion.ponerLienzo(clave, { soltar: controles.flushSceneChange, recargar: (otra) => controles.changeFromHost(() => recargarEscena(api, otra, langCode)), ...lasFotosDe(api, () => pagina.current) });
         }}
         onSceneChange={(escena) => sesion.llegaEscena(clave, escena as unknown as Dibujado)}
         // Elegir o dejar Presentación cambia el diseño, y el lienzo no lo da hasta el siguiente cambio.
@@ -126,6 +135,16 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
       />
     </div>
   );
+}
+
+/** Si el lienzo se cae, lo dice en vez de dejar la ventana en blanco. */
+class SiSeCae extends React.Component<{ mensaje: string; alCaer: () => void; children: React.ReactNode }> {
+  state = { caido: false };
+  static getDerivedStateFromError = () => ({ caido: true });
+  componentDidCatch() {
+    this.props.alCaer();
+  }
+  render = () => (this.state.caido ? <Mensaje>{this.props.mensaje}</Mensaje> : this.props.children);
 }
 
 function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Preferencias }) {
@@ -163,7 +182,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
       <header className="flex shrink-0 items-center justify-end gap-4 px-4 py-2 text-xs text-muted-foreground">
         {vista.cargandoFotos ? <span role="status">{t.cargandoFotos}</span> : null}
         <span role="status" className={guardado === "error" ? "shrink-0 text-destructive" : "shrink-0"}>
-          {!asentada ? t.abriendo : soloLectura ? t.soloLectura : t[guardado]}
+          {!asentada ? (vista.errorAlAbrir ? "" : t.abriendo) : soloLectura ? t.soloLectura : t[guardado]}
         </span>
       </header>
       {soloLectura ? <Aviso texto={t[soloLectura]}>{copia}</Aviso> : null}
@@ -218,17 +237,18 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
         </Aviso>
       ) : null}
       <div className="relative min-h-0 flex-1">
-        <Lienzo
-          key={clave}
-          sesion={sesion}
-          clave={clave}
-          nombre={vista.nombre}
-          abierta={abierta}
-          tema={preferencias.tema === "oscuro" ? "dark" : "light"}
-          idioma={idioma}
-          viendo={soloLectura !== null}
-          quieto={!asentada || borrador !== null}
-        />
+        <SiSeCae key={clave} mensaje={t.pintar} alCaer={() => sesion.noSePinta(clave)}>
+          <Lienzo
+            sesion={sesion}
+            clave={clave}
+            nombre={vista.nombre}
+            abierta={abierta}
+            tema={preferencias.tema === "oscuro" ? "dark" : "light"}
+            idioma={idioma}
+            viendo={soloLectura !== null}
+            quieto={!asentada || borrador !== null}
+          />
+        </SiSeCae>
       </div>
     </div>
   );

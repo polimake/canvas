@@ -25,7 +25,7 @@ function montar(opciones: Record<string, unknown> = {}, { seAsienta = true, pier
   nucleo.atender("alAbrir", (d: { ref: unknown; nombre: string }) => sesion.abrir(d));
   nucleo.atender("alCerrar", () => sesion.cerrar());
   nucleo.escuchar("alCambiarFuera", (d: { ref: unknown; revision: unknown }) => void sesion.cambioFuera(d));
-  const lienzo = { escena: null as Dibujado | null, recargas: 0, montajes: 0, pintadas: [] as Pintada[] };
+  const lienzo = { escena: null as Dibujado | null, recargas: 0, montajes: 0, falla: false, pintadas: [] as Pintada[] };
   const dar = () => sesion.llegaEscena(sesion.vista.clave, lienzo.escena!);
   const cargar = () => {
     const e = sesion.vista.abierta!.escena ?? { elements: [{ id: "nueva", type: "frame", version: 1, versionNonce: 1 }], appState: {}, files: {} };
@@ -40,7 +40,11 @@ function montar(opciones: Record<string, unknown> = {}, { seAsienta = true, pier
     lienzo.pintadas = [];
     sesion.ponerLienzo(clave, {
       soltar() {},
-      recargar: () => (lienzo.recargas++, cargar()),
+      recargar: () => {
+        if (lienzo.falla) throw new Error("No se puede pintar");
+        lienzo.recargas++;
+        cargar();
+      },
       pintar: (fotos) => void lienzo.pintadas.push(...fotos),
       insertar: async (fotos) => {
         lienzo.escena = {
@@ -202,6 +206,29 @@ describe("cambios desde fuera y conflictos", () => {
     m.escribir("Encima");
     expect(await m.sesion.guardarYa()).toBe(true);
     expect(m.dice()).toBe("Encima");
+  });
+
+  it("si el lienzo no puede recargar lo de fuera, se monta otro", async () => {
+    const m = await abierto();
+    m.lienzo.falla = true;
+    m.falso.cambiarFuera("a", con("Fuera"));
+    await vi.waitFor(() => expect(m.lienzo.montajes).toBe(2));
+    await vi.waitFor(() => expect(m.sesion.vista.asentada).toBe(true));
+    expect([m.dice(), m.guardados()]).toEqual(["Fuera", 0]);
+  });
+
+  it("si el lienzo se cae lo dice, no escribe, y al arreglarse el fichero se abre", async () => {
+    const m = await abierto();
+    m.sesion.noSePinta(m.sesion.vista.clave - 1);
+    expect(m.sesion.vista.errorAlAbrir).toBe(null);
+    m.sesion.noSePinta(m.sesion.vista.clave);
+    expect(m.sesion.vista.errorAlAbrir).toBe("pintar");
+    m.falso.cambiarFuera("a", con("Arreglado"));
+    await vi.waitFor(() => expect(m.lienzo.montajes).toBe(2));
+    await vi.waitFor(() => expect(m.sesion.vista.asentada).toBe(true));
+    expect(m.sesion.vista.errorAlAbrir).toBe(null);
+    await m.falso.cerrar();
+    expect([m.dice(), m.guardados(), m.lienzo.recargas]).toEqual(["Arreglado", 0, 0]);
   });
 
   it("no hace caso del aviso de lo que acaba de guardar", async () => {
