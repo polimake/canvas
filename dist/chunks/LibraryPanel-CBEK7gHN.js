@@ -3554,16 +3554,22 @@ function exportBaseName(page, pageCount, ctx) {
   return safeFilename(`${title} - ${pageName}`, ctx.fallbackName);
 }
 async function runCanvasExport(api, kind, ctx) {
-  var _a, _b, _c, _d;
+  var _a, _b, _c, _d, _e;
   const saved = [];
+  let saveFile = ctx.saveFile ?? downloadBlob;
   const save = async (blob, name) => {
-    const done = await (ctx.saveFile ?? downloadBlob)(blob, name) !== false;
+    const done = await saveFile(blob, name) !== false;
     if (done) saved.push(name);
     return done;
   };
   const pages = listPages(api, ctx.pageNames);
   const activePage = pages.find((p) => p.id === ctx.activePageId) ?? null;
   const base = exportBaseName(activePage, pages.length, ctx);
+  if (kind === "png-all" && pages.length > 1 && ctx.saveFolder) {
+    const inFolder = await ctx.saveFolder(safeFilename((_a = ctx.title) == null ? void 0 : _a.trim(), ctx.fallbackName));
+    if (inFolder === null) return saved;
+    if (inFolder) saveFile = inFolder;
+  }
   const office = kind === "pptx" || kind === "potx";
   const files = ctx.hydrateFiles ? await ctx.hydrateFiles(kind === "svg" || office ? { output: "dataurl" } : void 0) : void 0;
   const elements = files ? await elementosParaExportar(api.getSceneElements(), files) : void 0;
@@ -3594,14 +3600,14 @@ async function runCanvasExport(api, kind, ctx) {
   } else if (office) {
     const sceneFiles = await officeFiles(files ?? api.getFiles());
     const doc = sceneToDocument(elements ?? api.getSceneElements(), sceneFiles, { fontName: fontFamilyName });
-    const title = ((_a = ctx.title) == null ? void 0 : _a.trim()) || ((_b = pages[0]) == null ? void 0 : _b.name) || ctx.fallbackName;
+    const title = ((_b = ctx.title) == null ? void 0 : _b.trim()) || ((_c = pages[0]) == null ? void 0 : _c.name) || ctx.fallbackName;
     const out = documentToPptx(doc, { template: kind === "potx", title, lang: ctx.lang });
     if (out.warnings.length) console.info("[canvas2] PowerPoint: avisos", out.warnings);
     await save(new Blob([out.bytes.slice()], { type: out.mimeType }), `${safeFilename(title, ctx.fallbackName)}.${out.extension}`);
   } else {
     await save(
       await exportScenePdf(api, { files, elements }),
-      `${safeFilename(((_c = ctx.title) == null ? void 0 : _c.trim()) || ((_d = pages[0]) == null ? void 0 : _d.name), ctx.fallbackName)}.pdf`
+      `${safeFilename(((_d = ctx.title) == null ? void 0 : _d.trim()) || ((_e = pages[0]) == null ? void 0 : _e.name), ctx.fallbackName)}.pdf`
     );
   }
   return saved;
@@ -3651,6 +3657,7 @@ function CanvasMenu({
   title,
   onExported,
   saveFile,
+  saveFolder,
   labels: labelsProp,
   lang
 }) {
@@ -3719,7 +3726,8 @@ function CanvasMenu({
         pageNames: pageNames.current,
         title,
         lang,
-        saveFile: saveFile ?? void 0
+        saveFile: saveFile ?? void 0,
+        saveFolder
       });
       if (files.length) onExported == null ? void 0 : onExported(files);
     } catch (err) {
@@ -8439,7 +8447,8 @@ function SlidesWorkspace(props) {
         pageNames: labels.pages,
         title: host == null ? void 0 : host.title,
         lang,
-        saveFile: props.saveFile ?? void 0
+        saveFile: props.saveFile ?? void 0,
+        saveFolder: props.saveFolder
       });
       say(null);
       if (files.length) (_a = props.onExported) == null ? void 0 : _a.call(props, files);
@@ -9907,6 +9916,7 @@ function Canvas2Editor({
   hydrateThumbnails,
   onExported,
   saveFile,
+  saveFolder,
   dockedSidebarBreakpoint = 820,
   library,
   componentsPanel,
@@ -10591,7 +10601,8 @@ ${css}` : css;
                       lang: langCode,
                       title: slidesHost == null ? void 0 : slidesHost.title,
                       onExported,
-                      saveFile
+                      saveFile,
+                      saveFolder
                     }
                   ),
                   /* @__PURE__ */ jsx(PageDeleteGuard, { api, enabled: Boolean(pages) && !viewMode })
@@ -10723,6 +10734,7 @@ ${css}` : css;
                 host: slidesHostMarked,
                 onExported,
                 saveFile,
+                saveFolder,
                 lang: langCode,
                 openPanel,
                 onOpenPanelChange: setOpenPanel,
@@ -10978,4 +10990,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-DEpQ5MHb.js.map
+//# sourceMappingURL=LibraryPanel-CBEK7gHN.js.map

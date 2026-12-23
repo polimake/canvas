@@ -7,7 +7,7 @@ import { type Canvas2ModeControl } from '../navigation/ModeSwitch';
 import { type CanvasWorkspace } from '../workspaces/types';
 import { type SlidesHostOptions } from '../workspaces/slides/SlidesWorkspace';
 import type { FilesMap } from '../hooks/pageThumbnails';
-import type { SaveFile } from '../shared/exportActions';
+import type { SaveFile, SaveFolder } from '../shared/exportActions';
 import { type PageSize } from '../../core/pages';
 import { type BrandKitInput } from '../../core/brand';
 import { type CustomFontFace } from '../../core/fonts';
@@ -176,6 +176,12 @@ export interface Canvas2EditorProps {
      * `null`: aquí no se puede guardar, y Exportar no se ofrece.
      */
     saveFile?: SaveFile | null;
+    /**
+     * Para «PNG · todas las páginas»: pregunta una vez dónde van y devuelve cómo
+     * guardar ahí cada una. `null`: cancelado. `undefined`: aquí no se puede, y
+     * cada página pasa por `saveFile`.
+     */
+    saveFolder?: SaveFolder;
     /**
      * Ancho mínimo del editor, en px, a partir del cual la barra lateral se puede
      * anclar (el "pin" de Biblioteca).
@@ -368,7 +374,7 @@ export declare const MEDIA_DROP_TYPE = "application/x-canvas2-media";
  * this behind a `next/dynamic(..., { ssr: false })` boundary in the host app
  * (see apps/web/src/app/canvas/page.tsx).
  */
-export declare function Canvas2Editor({ workspace: workspaceProp, defaultWorkspace, onWorkspaceChange, className, initialScene, onSceneChange, viewMode, theme: themeProp, langCode, onReady, nativeImageExport, fontOverrides, changeDebounceMs, pages, pageSize, initialPageIndex, layers, pageThumbnails, pageThumbnailFiles, brandKit, hydrateFiles, hydrateThumbnails, onExported, saveFile, dockedSidebarBreakpoint, library, componentsPanel, agentPanel, panels: hostPanels, openPanel: openPanelProp, onOpenPanelChange, slides: slidesHost, stageOverlay, onSaveComponent, themeChoice, onActivePageChange, onMediaDrop, mediaDropType, onFilesDrop, labels, resolveVideoSrc, releaseVideoSrc, onPickVideoFrame, rightEdge, modeControl, toolbarActions, }: Canvas2EditorProps): import("react").JSX.Element;
+export declare function Canvas2Editor({ workspace: workspaceProp, defaultWorkspace, onWorkspaceChange, className, initialScene, onSceneChange, viewMode, theme: themeProp, langCode, onReady, nativeImageExport, fontOverrides, changeDebounceMs, pages, pageSize, initialPageIndex, layers, pageThumbnails, pageThumbnailFiles, brandKit, hydrateFiles, hydrateThumbnails, onExported, saveFile, saveFolder, dockedSidebarBreakpoint, library, componentsPanel, agentPanel, panels: hostPanels, openPanel: openPanelProp, onOpenPanelChange, slides: slidesHost, stageOverlay, onSaveComponent, themeChoice, onActivePageChange, onMediaDrop, mediaDropType, onFilesDrop, labels, resolveVideoSrc, releaseVideoSrc, onPickVideoFrame, rightEdge, modeControl, toolbarActions, }: Canvas2EditorProps): import("react").JSX.Element;
 /** Backwards-compatible alias — the bare wrapper is now a controlled editor. */
 export declare const Canvas2: typeof Canvas2Editor;
 export default Canvas2Editor;

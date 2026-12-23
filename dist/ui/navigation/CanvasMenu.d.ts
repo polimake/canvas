@@ -1,5 +1,5 @@
 import { type ExcalidrawImperativeAPI } from '../../core/excal';
-import { type SaveFile } from '../shared/exportActions';
+import { type SaveFile, type SaveFolder } from '../shared/exportActions';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import type { SvgFontFace } from '../../core/svgFonts';
 import { type PartialLabels } from '../shared/labels';
@@ -61,6 +61,8 @@ export interface CanvasMenuProps {
     onExported?: (files: string[]) => void;
     /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
     saveFile?: SaveFile | null;
+    /** Ver `Canvas2EditorProps.saveFolder`. */
+    saveFolder?: SaveFolder;
     /** Textos, inyectados por el host (ver labels.ts). */
     labels?: PartialLabels;
     /** Idioma de los textos al exportar a PowerPoint (`es-ES`). */
@@ -72,5 +74,5 @@ export interface CanvasThemeChoice {
     value: CanvasThemeChoiceValue;
     onChange: (value: CanvasThemeChoiceValue) => void;
 }
-export declare function CanvasMenu({ pages: pageMode, workspace, onWorkspaceChange, api, activePageId, viewMode, hydrateFiles, fontFaces, onSaveComponent, themeChoice, title, onExported, saveFile, labels: labelsProp, lang, }: CanvasMenuProps): import("react").JSX.Element;
+export declare function CanvasMenu({ pages: pageMode, workspace, onWorkspaceChange, api, activePageId, viewMode, hydrateFiles, fontFaces, onSaveComponent, themeChoice, title, onExported, saveFile, saveFolder, labels: labelsProp, lang, }: CanvasMenuProps): import("react").JSX.Element;
 //# sourceMappingURL=CanvasMenu.d.ts.map
