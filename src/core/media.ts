@@ -338,7 +338,7 @@ export function dataUrlToBlob(dataUrl: string): Blob {
  */
 function insertImageByReference(
   api: ExcalidrawImperativeAPI,
-  file: { url: string; mimeType: string; width: number; height: number },
+  file: { id?: string; url: string; mimeType: string; width: number; height: number },
   opts?: InsertImageOptions & {
     /**
      * Recibe el id del FICHERO recién creado. Lo usa el insertador con vista
@@ -349,7 +349,7 @@ function insertImageByReference(
     onFileId?: (fileId: string) => void;
   },
 ): string {
-  const fileId = createFileId();
+  const fileId = file.id ?? createFileId();
   opts?.onFileId?.(fileId);
   const mimeType = file.mimeType?.startsWith('image/') ? file.mimeType : 'image/png';
 
@@ -435,6 +435,22 @@ export async function insertImageFromUrl(
 }
 
 /**
+ * Inserta una foto que el host ya tiene guardada y pinta él: `dataURL` es solo
+ * para la pantalla, y por `id` sabe qué escribir en el fichero. No sale por
+ * `index.ts`: es del plugin del escritorio, donde las fotos son del núcleo.
+ *
+ * @returns el id del ELEMENTO insertado (ver `insertImageByReference`).
+ */
+export async function insertHostImage(
+  api: ExcalidrawImperativeAPI,
+  file: { id: string; dataURL: string; mimeType: string },
+  opts?: InsertImageOptions,
+): Promise<string> {
+  const size = await loadImageSize(file.dataURL);
+  return insertImageByReference(api, { id: file.id, url: file.dataURL, mimeType: file.mimeType, ...size }, opts);
+}
+
+/**
  * Inserta una imagen desde bytes locales (selector de ficheros, portapapeles):
  * SUBE primero a MediaMonster y luego inserta la referencia.
  *
@@ -470,7 +486,8 @@ export async function insertImageFromBlob(
  * un hueco horizontal saldría deformada, y Excalidraw no sabe recortar. Se
  * conserva el CENTRO y se mete dentro de la caja anterior con su propia
  * proporción, que es lo más parecido a "el mismo sitio, el mismo tamaño" que se
- * puede hacer sin mentir sobre la imagen.
+ * puede hacer sin mentir sobre la imagen. El recorte se quita: iba en píxeles de
+ * la foto anterior.
  *
  * Como en `externalizeInlineImages`, el fichero entra con un id NUEVO:
  * `addFiles` ignora en silencio todo id que ya exista, así que reaprovechar el
@@ -513,7 +530,7 @@ export async function replaceImageFromUrl(
     api,
     api.getSceneElements().map((el) =>
       el.id === elementId
-        ? patchElement(el, { fileId, x, y, width: w, height: h } as Partial<SceneElement>)
+        ? patchElement(el, { fileId, x, y, width: w, height: h, crop: null } as Partial<SceneElement>)
         : el,
     ),
     'undoable',

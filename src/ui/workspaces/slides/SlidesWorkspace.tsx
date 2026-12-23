@@ -7,7 +7,7 @@ import { DEFAULT_PAGE_SIZE, movePageTo, PAGE_SIZE_PRESETS, type PageSize } from 
 import { alignToPage, PAGE_ALIGNMENTS } from '../../../core/align';
 import { boxOnScreen, currentViewport, fitBoxInRect, fitPageInRect, pageBox, type ScreenRect } from '../../../core/slideView';
 import { usePageThumbnails, type FilesMap } from '../../hooks/pageThumbnails';
-import { runCanvasExport, type ExportContext, type ExportKind } from '../../shared/exportActions';
+import { runCanvasExport, type ExportContext, type ExportKind, type SaveFile, type SaveFolder } from '../../shared/exportActions';
 import type { Canvas2Labels } from '../../shared/labels';
 import type { CanvasWorkspace, WorkspacePanel } from '../types';
 import { useDeck } from './useDeck';
@@ -42,6 +42,10 @@ export interface SlidesHostOptions {
   onComment?: () => void;
   /** Archivo › Importar diapositivas: el host lee el fichero, sube sus imágenes y lo convierte. */
   importSlides?: SlidesImport;
+  /** Insertar una imagen que elige el host. Sin ella, se abre su panel `library`, si lo hay. */
+  onInsertImage?: () => void;
+  /** `false` no ofrece la vista del orador: abre otra ventana, y hay sitios que no dejan. */
+  presenterView?: boolean;
 }
 
 /**
@@ -59,11 +63,17 @@ export interface SlidesImport {
 export interface SlidesWorkspaceProps {
   /** Lo exportado, con sus nombres (ver `CanvasMenu`). */
   onExported?: (files: string[]) => void;
+  /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
+  saveFile?: SaveFile | null;
+  /** Ver `Canvas2EditorProps.saveFolder`. */
+  saveFolder?: SaveFolder;
   api: ExcalidrawImperativeAPI;
   /** El envoltorio `[data-canvas2]`: dentro está Excalidraw. */
   rootRef: RefObject<HTMLDivElement | null>;
   activePageId: string | null;
   onActiveChange: (id: string) => void;
+  /** Las que ha traído el host: no se salta a ellas. Cada una se quita al llegar. */
+  hostPages?: { current: Set<string> };
   /** Los paneles de siempre (Canvas2.tsx): aquí se abren a la derecha. */
   panels: WorkspacePanel[];
   labels: Canvas2Labels;
@@ -83,6 +93,8 @@ export interface SlidesWorkspaceProps {
   /** El panel abierto del editor (`Canvas2`), el mismo en todos los espacios. */
   openPanel?: string | null;
   onOpenPanelChange?: (id: string | null) => void;
+  /** Ver · Comentar · Editar, en la cabecera junto a Presentar. */
+  modeSwitch?: ReactNode;
   /**
    * El color de la mesa que pinta el lienzo (claro u oscuro, según el tema).
    * Llega por aquí y no leyendo `appState`: al cambiar de tema, el lienzo
@@ -95,7 +107,7 @@ export interface SlidesWorkspaceProps {
 const MENUBAR_H = 34;
 const TOOLBAR_H = 52;
 const FILMSTRIP_W = 224;
-const RAIL_W = 68;
+const RAIL_W = 80;
 const PANEL_W = 336;
 const NOTES_H = 96;
 const STAGE_PAD = 16;
@@ -122,7 +134,7 @@ const PILL_INSET = 16 + 8;
  */
 export function SlidesWorkspace(props: SlidesWorkspaceProps) {
   const {
-    api, rootRef, activePageId, onActiveChange, panels, labels, pageSize,
+    api, rootRef, activePageId, onActiveChange, hostPages, panels, labels, pageSize,
     thumbnailFiles, hydrateFiles, fontFaces, viewMode, workspace, onWorkspaceChange, workspaces,
     onSaveComponent, host, lang, mesa,
   } = props;
@@ -234,7 +246,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     const before = seenIds.current;
     seenIds.current = new Set(ids);
     if (!before?.size) return;
-    const added = ids.filter((id) => !before.has(id));
+    const added = ids.filter((id) => !before.has(id) && !hostPages?.current.delete(id));
     if (!added.length) return;
     if (!activePageId || !added.includes(activePageId)) onActiveChange(added[0]);
     const later = setTimeout(() => fitRef.current(), 360);
@@ -294,10 +306,10 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     try {
       const files = await runCanvasExport(api, kind, {
         activePageId, hydrateFiles, fontFaces, fallbackName: labels.menu.exportName, pageNames: labels.pages,
-        title: host?.title, lang,
+        title: host?.title, lang, saveFile: props.saveFile ?? undefined, saveFolder: props.saveFolder,
       });
       say(null);
-      props.onExported?.(files);
+      if (files.length) props.onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
       say(labels.menu.exportFailed, 4000);
@@ -384,8 +396,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
       id: 'file', label: L.file, items: [
         { label: L.newSlide, icon: <SlidesIcon.plus />, shortcut: shortcutLabel('newSlide', keyWords), onSelect: () => newSlide(api, activePageId, newSize, labels.pages, activate) },
         ...(host?.importSlides ? [{ label: L.importSlides, icon: <SlidesIcon.upload />, onSelect: () => fileInput.current?.click() }] : []),
-        { kind: 'separator' },
-        ...exportEntries,
+        ...(exportEntries.length ? [{ kind: 'separator' } as MenuEntry, ...exportEntries] : []),
         ...(onSaveComponent ? [{ kind: 'separator' } as MenuEntry, { label: labels.components.save, onSelect: onSaveComponent }] : []),
         { kind: 'separator' },
         { kind: 'submenu', label: L.pageSize, icon: <SlidesIcon.size />, items: sizeItems },
@@ -406,7 +417,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     {
       id: 'insert', label: L.insert, items: [
         { label: L.textBox, icon: <SlidesIcon.text />, onSelect: () => setTool('text') },
-        ...(has('library') ? [{ label: L.image, icon: <SlidesIcon.image />, onSelect: () => setOpenPanel('library') }] : []),
+        ...(host?.onInsertImage || has('library') ? [{ label: host?.onInsertImage ? labels.workspace.image : L.image, icon: <SlidesIcon.image />, onSelect: host?.onInsertImage ?? (() => setOpenPanel('library')) }] : []),
         {
           kind: 'submenu', label: L.shape, icon: <SlidesIcon.shape />, items: [
             { label: L.rectangle, icon: <SlidesIcon.rectangle />, onSelect: () => setTool('rectangle') },
@@ -462,6 +473,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     : editMenus;
 
   function exportItems(): MenuEntry[] {
+    if (props.saveFile === null) return [];
     return [{
       kind: 'submenu', label: labels.menu.export, items: [
         { label: labels.menu.exportPngPage, onSelect: () => void doExport('png') },
@@ -479,7 +491,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     return [
       { label: L.present, icon: <SlidesIcon.play />, shortcut: shortcutLabel('present', keyWords), onSelect: () => present(false) },
       { label: L.presentFromStart, onSelect: () => present(true) },
-      { label: L.presenterView, icon: <SlidesIcon.presenter />, onSelect: () => present(false, true) },
+      ...(host?.presenterView !== false ? [{ label: L.presenterView, icon: <SlidesIcon.presenter />, onSelect: () => present(false, true) }] : []),
       { kind: 'separator' },
       { label: L.gridView, checked: view === 'grid', onSelect: () => setView((v) => (v === 'grid' ? 'slide' : 'grid')) },
       { label: L.showNotes, checked: showNotes, onSelect: () => setShowNotes((v) => !v) },
@@ -580,8 +592,8 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
 
       {!menusHidden && (
         <SlidesMenuBar title={host?.title} menus={menus} label={L.menubar} status={status}
-          end={<PresentButton labels={labels} shortcut={shortcutLabel('present', keyWords)}
-            onPresent={({ fromStart, presenter }) => present(fromStart, presenter)} />} />
+          end={<>{props.modeSwitch}<PresentButton labels={labels} shortcut={shortcutLabel('present', keyWords)}
+            presenterView={host?.presenterView} onPresent={({ fromStart, presenter }) => present(fromStart, presenter)} /></>} />
       )}
 
       <SlidesToolbar
@@ -592,7 +604,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
         openPanel={openPanel}
         available={{
           design: has('design'), components: has('components'), brand: has('brand'), transition: true,
-          library: has('library'), search: typeof api.toggleSidebar === 'function', comment: Boolean(host?.onComment),
+          library: Boolean(host?.onInsertImage) || has('library'), search: typeof api.toggleSidebar === 'function', comment: Boolean(host?.onComment),
         }}
         menusHidden={menusHidden}
         viewMode={viewMode}
@@ -604,7 +616,8 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
         onZoomTo={zoomTo}
         onZoomStep={(dir) => runCanvasKey(root(), dir > 0 ? 'zoomIn' : 'zoomOut')}
         onTool={setTool}
-        onImage={() => togglePanel('library')}
+        imageFromHost={Boolean(host?.onInsertImage)}
+        onImage={host?.onInsertImage ?? (() => togglePanel('library'))}
         onComment={host?.onComment}
         onPanel={(panel: ToolbarPanel) => togglePanel(panel)}
         onToggleMenus={() => setMenusHidden((v) => !v)}
@@ -683,7 +696,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
 
       {presenting && (
         <PresentMode api={api} slides={deck.slides} startId={presenting.startId} labels={labels}
-          presenter={presenting.presenter}
+          presenter={presenting.presenter} presenterView={host?.presenterView}
           onExit={(lastId) => {
             setPresenting(null);
             if (lastId) activate(lastId);

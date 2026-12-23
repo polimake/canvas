@@ -22,6 +22,7 @@ export declare const DiamondIcon: () => import("react").JSX.Element;
 export declare const LineIcon: () => import("react").JSX.Element;
 export declare const ArrowIcon: () => import("react").JSX.Element;
 export declare const DrawIcon: () => import("react").JSX.Element;
+export declare const EraserIcon: () => import("react").JSX.Element;
 export declare const FrameIcon: () => import("react").JSX.Element;
 export declare const AlignLeftIcon: () => import("react").JSX.Element;
 export declare const AlignCenterHIcon: () => import("react").JSX.Element;

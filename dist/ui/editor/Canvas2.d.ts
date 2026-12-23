@@ -7,6 +7,7 @@ import { type Canvas2ModeControl } from '../navigation/ModeSwitch';
 import { type CanvasWorkspace } from '../workspaces/types';
 import { type SlidesHostOptions } from '../workspaces/slides/SlidesWorkspace';
 import type { FilesMap } from '../hooks/pageThumbnails';
+import type { SaveFile, SaveFolder } from '../shared/exportActions';
 import { type PageSize } from '../../core/pages';
 import { type BrandKitInput } from '../../core/brand';
 import { type CustomFontFace } from '../../core/fonts';
@@ -31,6 +32,11 @@ export interface Canvas2Controls {
     opensInSlides: () => boolean;
     /** La escena dada con esa marca puesta o quitada: para el host que guarda la suya. */
     withWorkspace: <T extends object>(scene: T) => T;
+    /**
+     * Un cambio de la escena que no hace la persona (el fichero ha cambiado por
+     * fuera). Si trae páginas nuevas, Presentación no salta a ellas.
+     */
+    changeFromHost: (change: () => void) => void;
 }
 export interface Canvas2EditorProps {
     /** Controlled workspace. Switching changes only the surrounding UI. */
@@ -164,6 +170,18 @@ export interface Canvas2EditorProps {
     hydrateThumbnails?: () => Promise<FilesMap>;
     /** Lo exportado desde el menú, con sus nombres, para decir que está y dónde. */
     onExported?: (files: string[]) => void;
+    /**
+     * Quién guarda lo que exporta el menú. Sin ella, el navegador lo descarga.
+     * Si devuelve `false`, la persona lo ha cancelado: no es un fallo.
+     * `null`: aquí no se puede guardar, y Exportar no se ofrece.
+     */
+    saveFile?: SaveFile | null;
+    /**
+     * Para «PNG · todas las páginas»: pregunta una vez dónde van y devuelve cómo
+     * guardar ahí cada una. `null`: cancelado. `undefined`: aquí no se puede, y
+     * cada página pasa por `saveFile`.
+     */
+    saveFolder?: SaveFolder;
     /**
      * Ancho mínimo del editor, en px, a partir del cual la barra lateral se puede
      * anclar (el "pin" de Biblioteca).
@@ -304,15 +322,15 @@ export interface Canvas2EditorProps {
      */
     rightEdge?: ReactNode;
     /**
-     * Selector de modo del host (Ver · Comentar · Editar), en una píldora abajo
-     * a la derecha con solo los modos permitidos. canvas2 solo lo pinta; el host
-     * decide qué significa cada modo (y pasa `viewMode`).
+     * Selector de modo del host (Ver · Comentar · Editar), en una píldora con solo
+     * los modos permitidos: abajo a la derecha, arriba en Experta y Presentación.
+     * canvas2 solo lo pinta; el host decide qué significa cada modo (y pasa `viewMode`).
      */
     modeControl?: Canvas2ModeControl;
     /**
-     * Botones del host en texto al final de la píldora de herramientas (p. ej.
-     * «Recursos», que abre la mediateca en la columna de al lado). Solo en la
-     * vista Excalidraw y en pantalla ancha.
+     * Botones del host junto a los paneles (p. ej.
+     * «Recursos», que abre la mediateca en la columna de al lado). Salen junto a
+     * los paneles en Libre, Canva, Experta y en la hoja del móvil.
      */
     toolbarActions?: Canvas2ToolbarAction[];
 }
@@ -331,7 +349,7 @@ export interface Canvas2ToolbarAction {
     label: string;
     pressed?: boolean;
     onSelect: () => void;
-    /** Icono en móvil, donde la acción va en la tira de iconos y no en texto. Sin él, una carpeta. */
+    /** Icono en la barra lateral de Canva. Sin él, una carpeta. */
     icon?: ReactNode;
 }
 /**
@@ -356,7 +374,7 @@ export declare const MEDIA_DROP_TYPE = "application/x-canvas2-media";
  * this behind a `next/dynamic(..., { ssr: false })` boundary in the host app
  * (see apps/web/src/app/canvas/page.tsx).
  */
-export declare function Canvas2Editor({ workspace: workspaceProp, defaultWorkspace, onWorkspaceChange, className, initialScene, onSceneChange, viewMode, theme: themeProp, langCode, onReady, nativeImageExport, fontOverrides, changeDebounceMs, pages, pageSize, initialPageIndex, layers, pageThumbnails, pageThumbnailFiles, brandKit, hydrateFiles, hydrateThumbnails, onExported, dockedSidebarBreakpoint, library, componentsPanel, agentPanel, panels: hostPanels, openPanel: openPanelProp, onOpenPanelChange, slides: slidesHost, stageOverlay, onSaveComponent, themeChoice, onActivePageChange, onMediaDrop, mediaDropType, onFilesDrop, labels, resolveVideoSrc, releaseVideoSrc, onPickVideoFrame, rightEdge, modeControl, toolbarActions, }: Canvas2EditorProps): import("react").JSX.Element;
+export declare function Canvas2Editor({ workspace: workspaceProp, defaultWorkspace, onWorkspaceChange, className, initialScene, onSceneChange, viewMode, theme: themeProp, langCode, onReady, nativeImageExport, fontOverrides, changeDebounceMs, pages, pageSize, initialPageIndex, layers, pageThumbnails, pageThumbnailFiles, brandKit, hydrateFiles, hydrateThumbnails, onExported, saveFile, saveFolder, dockedSidebarBreakpoint, library, componentsPanel, agentPanel, panels: hostPanels, openPanel: openPanelProp, onOpenPanelChange, slides: slidesHost, stageOverlay, onSaveComponent, themeChoice, onActivePageChange, onMediaDrop, mediaDropType, onFilesDrop, labels, resolveVideoSrc, releaseVideoSrc, onPickVideoFrame, rightEdge, modeControl, toolbarActions, }: Canvas2EditorProps): import("react").JSX.Element;
 /** Backwards-compatible alias — the bare wrapper is now a controlled editor. */
 export declare const Canvas2: typeof Canvas2Editor;
 export default Canvas2Editor;

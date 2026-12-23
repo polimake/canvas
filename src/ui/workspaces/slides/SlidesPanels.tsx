@@ -33,7 +33,7 @@ export interface SlidesPanelsProps {
  * A la derecha, como en Slides: la tira de iconos y, al pulsar uno, su panel
  * entre la tira y el lienzo. Son los MISMOS paneles que el resto de espacios
  * (Canvas2.tsx los construye una vez); aquí solo cambia dónde se abren. Fondo
- * es el panel de la página (DesignPanel), Tema el de la marca (BrandGallery) y
+ * es el panel de la página (DesignPanel), Marca el de la marca (BrandGallery) y
  * Transición el único propio del espacio.
  */
 export function SlidesPanels({
@@ -48,7 +48,7 @@ export function SlidesPanels({
   ];
 
   const titleOf = (id: string, fallback: string) =>
-    id === 'brand' ? L.theme : id === 'design' ? L.background : id === 'transition' ? L.transition : fallback;
+    id === 'brand' ? labels.workspace.brand : id === 'design' ? L.background : id === 'transition' ? L.transition : fallback;
 
   let open: { id: string; title: string; content: ReactNode } | null = null;
   if (openPanel === 'transition') {

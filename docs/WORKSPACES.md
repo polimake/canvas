@@ -4,28 +4,40 @@ Canvas ofrece cuatro distribuciones sobre una misma sesión de Excalidraw:
 
 | Espacio | Organización | Uso |
 | --- | --- | --- |
-| `excalidraw` (predeterminado) | Controles nativos y una barra de recursos a la derecha, cerrados hasta que se necesitan | Dibujo libre con acceso a todas las capacidades habilitadas |
-| `design` (Canva) | Barra izquierda con iconos y paneles de elementos, texto, marca, página, capas y contenido del host | Composición guiada, una tarea a la vez |
-| `advanced` (Experta) | Herramientas a la izquierda, opciones arriba y panel derecho con pestañas y capas fijas | Editar con una distribución compacta inspirada en Photoshop |
+| `excalidraw` (Libre, predeterminado) | Herramientas a la izquierda y, arriba a la derecha, una píldora de palabras (Insertar, Diseño y lo del host) que abre una tarjeta | Dibujo libre, con el lienzo despejado |
+| `design` (Canva) | Barra lateral con iconos y nombres, y un panel ancho al lado; sin barra de herramientas | Composición guiada, una tarea a la vez |
+| `advanced` (Experta) | Todo acoplado, como Photoshop: herramientas, barra de opciones, páginas en pestañas, dock de tres grupos y barra de estado | Editar con todo a la vista |
 | `slides` (Presentación) | Menús y barra arriba, tira de diapositivas a la izquierda, notas del orador debajo y paneles a la derecha | Hacer y presentar una presentación con la distribución de Slides |
 
-Los tres conservan las herramientas del motor y la navegación inferior por páginas.
-En Diseño, pulsar una sección abre su panel; repetir la pulsación lo cierra.
-Elementos permite buscar e insertar formas centradas en la página, y Texto ofrece
-títulos, subtítulos y cuerpo con las fuentes de la marca. Cada inserción conserva
-selección, pertenencia a la página e historial de deshacer.
-Las propiedades de la selección usan los controles nativos en una barra horizontal
-en escritorio; en pantallas estrechas conservan su distribución móvil.
-El fondo exterior de las páginas es gris suave para distinguir el papel del entorno.
+En Canva se dibuja desde Elementos (sale abierto) y «Listo» devuelve a seleccionar;
+la mano va junto al zoom. Elementos inserta formas centradas en la página, y Texto
+ofrece títulos, subtítulos y cuerpo con las fuentes de la marca. Cada inserción
+conserva selección, pertenencia a la página e historial de deshacer.
+
+Las opciones de lo seleccionado son las nativas de Excalidraw, en una fila arriba.
+Orden, duplicar, agrupar y borrar flotan junto al objeto (`navigation/ObjectActions.tsx`),
+salvo en Experta, que las lleva en su barra. En móvil (contenedor de menos de 730 px)
+las vistas comparten distribución: la de Excalidraw, con el botón «Paneles», que abre
+una hoja desde abajo.
+
 Solo aparecen paneles cuyas capacidades o ranuras estén habilitadas. `layers`
 requiere `pages`; biblioteca y componentes reciben contenido React del host.
-En lectura se ocultan las opciones de espacio y las herramientas de edición; se conserva el
-dock de capas de consulta si está habilitado.
+En lectura se ocultan las herramientas y los paneles de edición; quedan los del host
+(Comentarios) y el menú ☰ con los espacios, exportar y el tema.
+
+## Cuánto ocupa el cromo
+
+Los paneles van ENCIMA del lienzo: si le quitaran ancho, Excalidraw saltaría a su
+distribución de móvil en ventanas justas. `workspaces/chrome.ts` calcula lo que tapan y
+el hueco que queda para la página. Eso llega a los estilos (`--c2-left`, `--c2-right`,
+`--c2-panel`, `--c2-pill`) y al encuadre (`setPageInsets`, en `core/pages.ts`). Al abrir
+o cerrar un panel, la página se recoloca si estaba encajada o si el panel la taparía.
+Quien cambie una medida en `chrome.ts` tiene que cambiarla también en los estilos.
 
 ## Elegir y recordar
 
 El menú principal permite elegir el espacio y guarda la preferencia en
-`localStorage`, clave `pm-canvas-workspace-v2`, con valores `excalidraw`, `design` o `advanced`.
+`localStorage`, clave `pm-canvas-workspace-v2`, con valores `excalidraw`, `design`, `advanced` o `slides`.
 Sin un valor válido, el editor comienza en `excalidraw`. `defaultWorkspace` permite
 cambiar ese valor inicial:
 
@@ -59,20 +71,21 @@ distribución; su estado duradero debe vivir en el host.
 
 ## Carpetas y extensión
 
-`ui/workspaces/WorkspaceLayout.tsx` mantiene el panel lateral y una
-superficie estable. `design/DesignWorkspace.tsx` presenta un panel activo;
-`advanced/AdvancedWorkspace.tsx` mantiene las capas visibles junto al panel elegido. Reciben la misma
-lista de paneles, definida en `types.ts`. La composición de capacidades pertenece
-a `ui/editor/Canvas2.tsx`; cada panel reutilizable vive en `ui/panels/`.
+`ui/workspaces/WorkspaceLayout.tsx` mantiene la capa de paneles y una superficie
+estable. `ExcalidrawWorkspace.tsx`, `design/DesignWorkspace.tsx` y
+`advanced/AdvancedWorkspace.tsx` colocan la misma lista de paneles (`types.ts`);
+`MobilePanels.tsx`, la hoja del móvil. `advanced/AdvancedChrome.tsx` pinta la barra,
+las pestañas y el estado de Experta. La composición de capacidades pertenece a
+`ui/editor/Canvas2.tsx`; cada panel reutilizable vive en `ui/panels/`.
 
 Para añadir otra distribución, amplía `CanvasWorkspace`, implementa su marco
 en una carpeta propia y añade su opción y etiquetas al menú. Conserva la
 superficie y la sesión en el mismo lugar del árbol React. Las operaciones de
 edición se implementan en `core`, y se reutilizan desde cada UI.
 
-Los textos `labels.workspace` admiten traducción. Los dos espacios respetan `theme`, que elige quien monta el editor; Avanzado, además, no invierte los colores del documento en oscuro. La cuadrícula queda desactivada en Avanzado. No hay cabecera de espacios ni botón para ocultar paneles. Hasta 900 px
-de contenedor, la barra de iconos permanece visible y su panel se superpone al
-lienzo entre las herramientas superiores e inferiores. En Avanzado, los paneles pasan a un dock inferior en pantallas estrechas.
+Los textos `labels.workspace` admiten traducción. El tema lo elige quien monta el editor.
+Si nadie lo elige (sin `theme`, o con `themeChoice` en `app`), Experta abre en oscuro; los
+colores del documento no se invierten. La cuadrícula queda desactivada en Experta.
 
 Estos espacios organizan las capacidades actuales. No añaden retoque raster,
 máscaras, filtros de Photoshop ni fidelidad adicional al importar PSD/AI/PPTX.
@@ -88,7 +101,7 @@ deshacer, arrastre y ancho reducido.
 
 
 
-El cambio de clave deja de heredar el antiguo valor `design`, que se guardaba automáticamente. No modifica documentos ni historiales. Canva usa una barra de 56 px y un ancho total de 288 px con el panel abierto; Excalidraw ocupa 40 px cerrado y 272 px abierto.
+El cambio de clave deja de heredar el antiguo valor `design`, que se guardaba automáticamente. No modifica documentos ni historiales.
 
 
 ## Presentación (`slides`)

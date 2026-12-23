@@ -1,6 +1,5 @@
 {
   "fuente": "vendor/excalidraw",
-  "fork": "https://github.com/polimake/excalidraw",
   "upstream": "https://github.com/excalidraw/excalidraw",
   "version": "0.18.1-polimake.3",
   "commitDelLienzo": "286470c8cbae8908b255cc5edd09363e534d1513"

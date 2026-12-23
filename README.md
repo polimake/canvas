@@ -153,6 +153,28 @@ El parche de esquinas
 de Excalidraw sigue siendo una configuración del consumidor Studio, no una
 característica portable del paquete. [Fronteras y dependencias](docs/BOUNDARY.md).
 
+## El plugin del escritorio
+
+`plugin/` es el editor para la app de escritorio de Polimake: abre y guarda los
+`.excalidraw` por el contrato 1 del núcleo (`docs/decisiones/0022-nucleo-con-plugins.md`
+en polimake/desktop). Lleva sus propias dependencias, pero compila el código de
+`src/`: en un clon limpio, **instala antes la raíz**.
+
+```bash
+pnpm install                      # en la raíz, primero
+cd plugin
+pnpm install --ignore-workspace
+pnpm build                        # deja el plugin en dist-plugin/
+```
+
+Hace falta `@polimake/ui` compilado (`packages/ui` de polimake/brand). Se busca en
+las carpetas de al lado; si está en otro sitio, dilo con `POLIMAKE_UI`, en el entorno
+o en `plugin/.env.local`. El contenido de `dist-plugin/` va en `plugins/canvas/`,
+junto al ejecutable de la app.
+
+`pnpm check-types`, `pnpm test` y `pnpm test:navegador` (con Chrome) lo comprueban
+contra un núcleo de mentira, y `pnpm ver` lo abre en el navegador.
+
 ## Documentación
 
 - [Arquitectura y árbol del repositorio](docs/ARCHITECTURE.md).

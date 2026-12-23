@@ -30,6 +30,10 @@ export interface DesignPanelProps {
   activePageId: string | null;
   theme?: 'light' | 'dark';
   viewMode?: boolean;
+  /** Con la galería de marca encima. `false` donde la marca ya tiene su panel. */
+  brand?: boolean;
+  /** Tamaño en desplegable y medidas en una fila, para el dock de Experta. */
+  compact?: boolean;
   /** `projects.brandKit` crudo; lo traduce `BrandGallery`. */
   brandKit?: BrandKitInput | null;
   /** Textos, inyectados por el host (ver labels.ts). */
@@ -42,6 +46,8 @@ export function DesignPanel({
   theme = 'light',
   viewMode = false,
   brandKit,
+  brand = true,
+  compact = false,
   labels: labelsProp,
 }: DesignPanelProps) {
   const L = mergeLabels(labelsProp);
@@ -84,7 +90,7 @@ export function DesignPanel({
       style={{
         width: '100%',
         overflowY: 'auto',
-        padding: '8px 10px 12px',
+        padding: brand ? '8px 10px 12px' : 0,
         display: 'flex',
         flexDirection: 'column',
         gap: 12,
@@ -93,7 +99,7 @@ export function DesignPanel({
       }}
     >
       {/* Marca. Se dibuja sola si el proyecto no trae ni colores ni logos. */}
-      <BrandGallery
+      {brand && <BrandGallery
         api={api}
         brandKit={brandKit}
         theme={theme}
@@ -101,17 +107,18 @@ export function DesignPanel({
         viewMode={viewMode}
         embedded
         labels={labelsProp}
-      />
+      />}
 
       {!viewMode && activePage && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-          <div style={rotulo}>{L.dock.page}</div>
+          {!compact && <div style={rotulo}>{brand ? L.dock.page : L.menu.size}</div>}
 
           <PageSizePicker
             api={api}
             page={activePage}
             theme={theme}
             labels={L}
+            compact={compact}
             onResized={() => goToPage(api, activePage.id)}
           />
 

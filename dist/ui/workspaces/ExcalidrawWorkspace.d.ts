@@ -1,18 +1,18 @@
 import type { OpenPanelProps, WorkspaceAction, WorkspacePanelsProps } from './types';
 /**
- * El inspector de la derecha en la vista Excalidraw.
- *
- * En escritorio, cerrado, es UNA flecha a la altura del ☰ (25/11): la tira de
- * iconos (Marca · Página · Capas) obligaba a adivinar qué era cada uno. La
- * flecha abre el panel en la última pestaña usada; dentro, las pestañas en
- * texto cambian de panel —los nuestros y los del host, como Comentarios o IA—
- * y la ✕ lo cierra. En móvil sigue la tira de iconos: allí no hay sitio para
- * un panel que tape medio lienzo sin saber antes cuál se abre.
+ * La vista Libre: arriba a la derecha, una píldora de palabras (Insertar ·
+ * Diseño · Comentarios · IA) que abre UNA tarjeta. Insertar y Diseño reúnen
+ * varios paneles, que se cambian dentro de la tarjeta; lo que pone el host va
+ * con su nombre. Pulsar la palabra abierta la cierra, y volver a abrirla
+ * enseña lo último que se miró.
  */
-export declare function ExcalidrawWorkspace({ panels, narrow, actions, openPanel, onOpenPanelChange, closeLabel, openLabel }: WorkspacePanelsProps & OpenPanelProps & {
-    narrow?: boolean;
+export declare function ExcalidrawWorkspace({ panels, actions, openPanel, onOpenPanelChange, onWidth, closeLabel, label, insertLabel, designLabel }: WorkspacePanelsProps & OpenPanelProps & {
     actions?: WorkspaceAction[];
+    /** Ancho de la píldora: las opciones de lo seleccionado acaban antes de ella. */
+    onWidth?: (width: number) => void;
     closeLabel?: string;
-    openLabel?: string;
+    label?: string;
+    insertLabel?: string;
+    designLabel?: string;
 }): import("react").JSX.Element;
 //# sourceMappingURL=ExcalidrawWorkspace.d.ts.map

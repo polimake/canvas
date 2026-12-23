@@ -2,7 +2,7 @@
  * Espacio «Presentación» (la distribución de Slides). Todo va dentro de
  * `[data-workspace="slides"]` o de `.canvas2-slides`: no cambia nada de los
  * otros espacios. Medidas de la maqueta aprobada: menús 34 px, barra 52 px,
- * tira 224 px, tira de paneles 68 px, panel 336 px, notas 96 px.
+ * tira 224 px, tira de paneles 80 px, panel 336 px, notas 96 px.
  *
  * Colores: los del espacio de trabajo (--workspace-*, theme.ts), que ya siguen
  * el tema claro/oscuro. Lo activo va en tinta, como en el resto de Studio.
@@ -22,10 +22,10 @@
    de paneles, bajo las barras, y no encima de ellas. */
 .canvas2-workspace[data-workspace="slides"] .canvas2-stage-overlay {
   top: var(--slides-top, 86px); left: var(--slides-left, 224px);
-  right: var(--slides-right, 68px); bottom: var(--slides-bottom, 96px);
+  right: var(--slides-right, 80px); bottom: var(--slides-bottom, 96px);
 }
 .canvas2-workspace[data-workspace="slides"] [data-canvas2] .sidebar {
-  top: var(--slides-top, 86px); right: 68px; height: auto; bottom: 0;
+  top: var(--slides-top, 86px); right: 80px; height: auto; bottom: 0;
 }
 
 /* Las opciones de formato de la selección, nativas, en el hueco derecho de la
@@ -272,7 +272,7 @@
 
 /* ── Vista de cuadrícula ───────────────────────────────────────────────────── */
 .canvas2-slides-grid {
-  position: absolute; left: 0; bottom: 0; top: var(--slides-top, 86px); right: var(--slides-right, 68px);
+  position: absolute; left: 0; bottom: 0; top: var(--slides-top, 86px); right: var(--slides-right, 80px);
   overflow-y: auto; padding: 24px 40px; background: var(--slides-stage, #efece6);
 }
 .canvas2-slides-grid-head { display: flex; align-items: center; margin-bottom: 20px; }
@@ -289,14 +289,14 @@
 
 /* ── Tira de paneles y panel abierto (derecha) ─────────────────────────────── */
 .canvas2-slides-rail {
-  position: absolute; right: 0; bottom: 0; top: var(--slides-top, 86px); width: 68px;
+  position: absolute; right: 0; bottom: 0; top: var(--slides-top, 86px); width: 80px;
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0;
   background: var(--workspace-bg); border-left: 1px solid var(--workspace-border);
 }
 .canvas2-slides-rail > button {
-  width: 64px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 74px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   padding: 4px 2px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
-  font-size: 10px !important; font-weight: 500 !important; letter-spacing: -.01em;
+  font-size: 10.5px !important; font-weight: 600 !important;
 }
 .canvas2-slides-rail > button svg { width: 20px; height: 20px; }
 .canvas2-slides-rail > button > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -305,11 +305,11 @@
 .canvas2-slides-rail-end { margin-top: auto; }
 
 .canvas2-slides-panel {
-  position: absolute; right: 68px; bottom: 0; top: var(--slides-top, 86px); width: 336px;
+  position: absolute; right: 80px; bottom: 0; top: var(--slides-top, 86px); width: 336px;
   display: flex; flex-direction: column; background: var(--workspace-bg); border-left: 1px solid var(--workspace-border);
 }
 .canvas2-slides-panel-head { display: flex; align-items: center; gap: 10px; padding: 18px 16px 12px 20px; flex: none; }
-.canvas2-slides-panel-head h2 { margin: 0; font: 500 24px var(--slides-heading); }
+.canvas2-slides-panel-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .canvas2-slides-panel-head .canvas2-slides-icon-btn { margin-left: auto; }
 .canvas2-slides-panel-icon { display: grid; place-items: center; }
 .canvas2-slides-panel-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 20px; }
@@ -325,10 +325,14 @@
 .canvas2-slides-radio:hover { background: var(--workspace-hover); }
 .canvas2-slides-radio input { accent-color: var(--workspace-accent); margin: 0; }
 
-/* El selector de modo del host (Ver · Comentar · Editar) al pie de la tira de
-   paneles: en el borde derecho no pisa las notas ni un panel abierto. */
-.canvas2-workspace[data-workspace="slides"] .canvas2-mode-tools { right: 16px !important; z-index: 5; }
-.canvas2-workspace[data-workspace="slides"]:has(.canvas2-mode-tools) .canvas2-slides-rail { padding-bottom: 140px; }
+/* Ver · Comentar · Editar va en la cabecera, junto a «Presentar». */
+.canvas2-slides-menubar .canvas2-mode-tools { height: 28px; margin-right: 8px; padding: 2px; background: var(--workspace-hover); box-shadow: none; }
+.canvas2-slides-menubar .canvas2-mode-tools button { height: 24px; min-width: 28px; font-size: 12px; font-weight: 600; color: var(--mode-sub); }
+.canvas2-slides-menubar .canvas2-mode-tools button[aria-pressed="true"] { color: var(--mode-ink-fg); }
+.canvas2-slides-menubar .canvas2-mode-tools svg { width: 16px; height: 16px; }
+/* En una ventana justa, «Ajustar» se queda en el icono. */
+@container (max-width: 1100px) { .canvas2-slides-zoom-text { display: none; } }
+[data-canvas2][data-slides-menu] .canvas2-object-actions { visibility: hidden; }
 
 /* ── Presentar (va en <body>, fuera del espacio: colores propios) ──────────── */
 .canvas2-slides-present {

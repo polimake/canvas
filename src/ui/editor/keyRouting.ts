@@ -71,6 +71,17 @@ export function shouldForwardKey(
   return true;
 }
 
+/**
+ * Atajos de Excalidraw que este editor no ofrece: «Buscar en el lienzo»
+ * (Ctrl/Cmd+F) y «Ayuda» (?). Al escribir en un campo son teclas normales.
+ */
+export function isRetiredShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'target'>): boolean {
+  if (isTypingTarget(event.target)) return false;
+  const command = event.ctrlKey || event.metaKey;
+  if (command) return !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f';
+  return event.key === '?';
+}
+
 /** Le da el foco al lienzo y le despacha una copia de `event`. */
 export function forwardKey(event: KeyboardEvent, canvas: HTMLElement): void {
   const doc = canvas.ownerDocument;

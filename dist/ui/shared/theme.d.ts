@@ -45,6 +45,8 @@ export declare const palette: Record<Canvas2Theme, Palette>;
  *  isla blanca sobre una página blanca desaparecía; con esto se despega sin
  *  ensuciar. canvas2.css repite los mismos valores en `--shadow-island`. */
 export declare const ISLAND_SHADOW: Record<Canvas2Theme, string>;
+/** Lo que se abre encima del lienzo (el tamaño de la página): se despega más que una isla. */
+export declare const POPOVER_SHADOW: Record<Canvas2Theme, string>;
 /** Fuente fija de los paneles; independiente de las fuentes del documento. */
 export declare const PANEL_FONT = "\"Polimake Funnel Sans\", sans-serif";
 //# sourceMappingURL=theme.d.ts.map

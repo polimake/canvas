@@ -461,6 +461,32 @@ export function pageInView(
  */
 const PAGE_VIEWPORT_COVERAGE = 0.72;
 
+/** Lo que tapa el cromo por cada lado del lienzo, en px de pantalla (con su aire). */
+export interface PageInsets { top: number; right: number; bottom: number; left: number }
+
+/** Con el hueco medido, la página lo llena entero: el aire ya va en los márgenes. */
+const INSET_COVERAGE = 1;
+
+const pageInsets = new WeakMap<object, PageInsets>();
+
+/**
+ * Dice qué parte del lienzo tapan los paneles y las barras de la vista. Desde
+ * ahí, saltar a una página, a una capa o verlas todas encuadra en lo que queda
+ * libre y no detrás de un panel. Sin márgenes (`null`), se centra en el lienzo.
+ */
+export function setPageInsets(api: ExcalidrawImperativeAPI, insets: PageInsets | null): void {
+  if (insets) pageInsets.set(api, insets);
+  else pageInsets.delete(api);
+}
+
+export const getPageInsets = (api: ExcalidrawImperativeAPI): PageInsets | null => pageInsets.get(api) ?? null;
+
+/** El encuadre dentro de los márgenes de la vista, o `null` si no los hay. */
+function insetViewport(api: ExcalidrawImperativeAPI, coverage?: number) {
+  const insets = pageInsets.get(api);
+  return insets ? { viewportZoomFactor: coverage ?? INSET_COVERAGE, canvasOffsets: insets } : null;
+}
+
 /** Lo que ocupa el rótulo de la página sobre su marco. */
 const PAGE_LABEL_HEIGHT = 34;
 /** Lo que ocupa la tira de páginas, abajo. */
@@ -474,10 +500,12 @@ const PAGE_STRIP_HEIGHT = 60;
 function pageViewport(
   api: ExcalidrawImperativeAPI,
   page: { width: number; height: number },
-  coverage = PAGE_VIEWPORT_COVERAGE,
+  coverage?: number,
 ) {
+  const inset = insetViewport(api, coverage);
+  if (inset) return inset;
   const { width, height, viewModeEnabled } = api.getAppState();
-  const centered = { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage)) };
+  const centered = { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage ?? PAGE_VIEWPORT_COVERAGE)) };
   // Al mirar no hay barra ni rótulo.
   if (viewModeEnabled || !isExcalidrawMobile(width, height)) return centered;
   const top = MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT;
@@ -492,6 +520,33 @@ function pageViewport(
   return { viewportZoomFactor: 1, canvasOffsets: { top, bottom } };
 }
 
+/** Cuándo se pidió el último salto: durante su animación el zoom aún no es el final. */
+const lastJump = new WeakMap<object, number>();
+const JUMP_MS = 400;
+
+/** ¿La página está tal y como la deja `goToPage`, o yendo hacia ahí? */
+export function isPageFitted(api: ExcalidrawImperativeAPI, pageId: string): boolean {
+  if (Date.now() - (lastJump.get(api) ?? 0) < JUMP_MS) return true;
+  const insets = pageInsets.get(api);
+  const page = api.getSceneElements().find((e) => e.id === pageId);
+  if (!insets || !page || !pageIsClear(api, pageId, insets)) return false;
+  const { width, height, zoom } = api.getAppState();
+  const fit = Math.min((width - insets.left - insets.right) / page.width, (height - insets.top - insets.bottom) / page.height) * INSET_COVERAGE;
+  // Excalidraw encaja de 10 en 10 % hacia abajo.
+  return Math.abs(Math.max(1, Math.floor(fit * 10)) / 10 - zoom.value) < 0.005;
+}
+
+/** ¿Se ve la página entera, sin nada que la tape a los lados? */
+export function pageIsClear(api: ExcalidrawImperativeAPI, pageId: string, insets: PageInsets): boolean {
+  const page = api.getSceneElements().find((e) => e.id === pageId);
+  if (!page) return false;
+  const { scrollX, scrollY, zoom, width, height } = api.getAppState();
+  const left = (page.x + scrollX) * zoom.value;
+  const top = (page.y + scrollY) * zoom.value;
+  return left >= insets.left - 1 && left + page.width * zoom.value <= width - insets.right + 1
+    && top >= insets.top - 1 && top + page.height * zoom.value <= height - insets.bottom + 1;
+}
+
 export function goToPage(
   api: ExcalidrawImperativeAPI,
   pageId: string,
@@ -499,6 +554,7 @@ export function goToPage(
 ): void {
   const frame = api.getSceneElements().find((e) => e.id === pageId);
   if (!frame) return;
+  lastJump.set(api, Date.now());
   api.scrollToContent(frame, {
     fitToViewport: true,
     ...pageViewport(api, frame, opts?.coverage),
@@ -533,7 +589,8 @@ export function focusLayer(
   commitElements(api, elements, 'never', { selectedElementIds: { [layerId]: true } });
   api.scrollToContent(el, {
     fitToViewport: true,
-    viewportZoomFactor: Math.min(1, Math.max(0.1, opts?.coverage ?? PAGE_VIEWPORT_COVERAGE)),
+    ...(insetViewport(api, opts?.coverage ?? PAGE_VIEWPORT_COVERAGE)
+      ?? { viewportZoomFactor: Math.min(1, Math.max(0.1, opts?.coverage ?? PAGE_VIEWPORT_COVERAGE)) }),
     animate: true,
     duration: 300,
   });
@@ -573,7 +630,8 @@ export function fitAllPages(api: ExcalidrawImperativeAPI, opts?: { coverage?: nu
   if (!marcos.length) return;
   api.scrollToContent(marcos, {
     fitToViewport: true,
-    viewportZoomFactor: Math.min(1, Math.max(0.1, opts?.coverage ?? 0.9)),
+    ...(insetViewport(api, opts?.coverage)
+      ?? { viewportZoomFactor: Math.min(1, Math.max(0.1, opts?.coverage ?? 0.9)) }),
     animate: true,
     duration: 300,
   });

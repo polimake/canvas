@@ -3,10 +3,13 @@ import { convertToExcalidrawElements, type ExcalidrawImperativeAPI } from '../..
 import { commitElements } from '../../core/mutate';
 import { listPages } from '../../core/pages';
 import { insertTextPreset, TEXT_PRESETS } from '../../core/text';
+import { ArrowIcon, DrawIcon, EraserIcon, FrameIcon, ImageIcon, LineIcon } from '../shared/icons';
 import { mergeLabels, textPresetLabel, type PartialLabels } from '../shared/labels';
 
-export function InsertPanel({ api, pageId, text = false, labels, families }: {
-  api: ExcalidrawImperativeAPI; pageId: string | null; text?: boolean; labels?: PartialLabels;
+export function InsertPanel({ api, pageId, text = false, tools = false, labels, families }: {
+  api: ExcalidrawImperativeAPI; pageId: string | null; text?: boolean;
+  /** Con todas las herramientas (vista Canva, que no tiene barra). */
+  tools?: boolean; labels?: PartialLabels;
   families?: { heading: string | null; body: string | null };
 }) {
   const [query, setQuery] = useState('');
@@ -38,19 +41,40 @@ export function InsertPanel({ api, pageId, text = false, labels, families }: {
       {textPresetLabel(L, preset.key)}
     </button>)}
   </div>;
-  const visible = shapes.filter(shape => shape.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  const matches = (label: string) => label.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+  const visible = shapes.filter(shape => matches(shape.label));
+  const drawing = !tools ? [] : [
+    { title: L.workspace.lines, items: [
+      { type: 'line', label: L.workspace.line, icon: LineIcon },
+      { type: 'arrow', label: L.workspace.arrow, icon: ArrowIcon },
+      { type: 'freedraw', label: L.workspace.draw, icon: DrawIcon },
+    ] as const },
+    { title: L.workspace.more, items: [
+      { type: 'image', label: L.workspace.image, icon: ImageIcon },
+      { type: 'eraser', label: L.workspace.eraser, icon: EraserIcon },
+      { type: 'frame', label: L.workspace.frameTool, icon: FrameIcon },
+    ] as const },
+  ].map(group => ({ ...group, items: group.items.filter(item => matches(item.label)) }));
   return <>
     <input className="canvas2-resource-search" type="search" aria-label={L.workspace.searchElements}
       placeholder={L.workspace.searchElements} value={query} onChange={event => setQuery(event.target.value)} />
+    {tools && visible.length > 0 && <h4 className="canvas2-resource-title">{L.workspace.shapes}</h4>}
     <div className="canvas2-element-grid">
       {visible.map(shape => <button key={shape.type} type="button" onClick={() => addShape(shape.type)}>
         <span className="canvas2-shape-preview" data-shape={shape.type} /><span>{shape.label}</span>
       </button>)}
     </div>
-    {!visible.length && <p className="canvas2-resource-empty">{L.workspace.noResults}</p>}
-    <div className="canvas2-drawing-tools">
+    {!visible.length && !drawing.some(group => group.items.length) && <p className="canvas2-resource-empty">{L.workspace.noResults}</p>}
+    {tools ? drawing.filter(group => group.items.length).map(group => <div key={group.title}>
+      <h4 className="canvas2-resource-title">{group.title}</h4>
+      <div className="canvas2-element-grid">
+        {group.items.map(item => <button key={item.type} type="button" onClick={() => api.setActiveTool({ type: item.type })}>
+          <item.icon /><span>{item.label}</span>
+        </button>)}
+      </div>
+    </div>) : <div className="canvas2-drawing-tools">
       <button type="button" onClick={() => api.setActiveTool({ type: 'arrow' })}>{L.workspace.arrow}</button>
       <button type="button" onClick={() => api.setActiveTool({ type: 'freedraw' })}>{L.workspace.draw}</button>
-    </div>
+    </div>}
   </>;
 }

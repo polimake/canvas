@@ -163,6 +163,24 @@ export declare function pageInView(elements: readonly {
     height: number;
     isDeleted?: boolean;
 }[], bounds: readonly [number, number, number, number], currentId: string | null | undefined): string | null;
+/** Lo que tapa el cromo por cada lado del lienzo, en px de pantalla (con su aire). */
+export interface PageInsets {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+}
+/**
+ * Dice qué parte del lienzo tapan los paneles y las barras de la vista. Desde
+ * ahí, saltar a una página, a una capa o verlas todas encuadra en lo que queda
+ * libre y no detrás de un panel. Sin márgenes (`null`), se centra en el lienzo.
+ */
+export declare function setPageInsets(api: ExcalidrawImperativeAPI, insets: PageInsets | null): void;
+export declare const getPageInsets: (api: ExcalidrawImperativeAPI) => PageInsets | null;
+/** ¿La página está tal y como la deja `goToPage`, o yendo hacia ahí? */
+export declare function isPageFitted(api: ExcalidrawImperativeAPI, pageId: string): boolean;
+/** ¿Se ve la página entera, sin nada que la tape a los lados? */
+export declare function pageIsClear(api: ExcalidrawImperativeAPI, pageId: string, insets: PageInsets): boolean;
 export declare function goToPage(api: ExcalidrawImperativeAPI, pageId: string, opts?: {
     coverage?: number;
 }): void;

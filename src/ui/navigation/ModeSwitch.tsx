@@ -31,10 +31,9 @@ const ICONS: Record<Canvas2Mode, string> = {
 };
 
 /**
- * Ver · Comentar · Editar como iconos, iguales a los de la tira de arriba a la
- * derecha (Marca, Página, Capas): botones redondos de 32 px sin fondo, gris
- * cálido y el activo en tinta. Van en la misma columna, abajo, así los dos
- * grupos de iconos del borde derecho se leen como uno. El nombre, al pasar.
+ * Ver · Comentar · Editar en UNA píldora: tres iconos y el nombre del modo en
+ * el que estás. Abajo a la derecha; en Presentación va en la cabecera, junto a
+ * Presentar, y en móvil bajo las herramientas.
  */
 export function ModeSwitch({ mode, onChange, modes, theme = 'light', narrow = false, labels }: ModeSwitchProps) {
   const available = ORDER.filter((m) => modes.includes(m));
@@ -43,7 +42,6 @@ export function ModeSwitch({ mode, onChange, modes, theme = 'light', narrow = fa
     <div
       className="canvas2-mode-tools"
       role="toolbar"
-      aria-orientation="vertical"
       aria-label={labels.group}
       data-theme={theme}
       data-narrow={narrow ? '' : undefined}
@@ -62,6 +60,7 @@ export function ModeSwitch({ mode, onChange, modes, theme = 'light', narrow = fa
           <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
             <path d={ICONS[m]} />
           </svg>
+          {mode === m ? <span aria-hidden="true">{labels[m]}</span> : null}
         </button>
       ))}
     </div>

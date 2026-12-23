@@ -1,0 +1,11 @@
+{
+  "id": "canvas",
+  "nombre": "Diseños",
+  "tipo": "editor",
+  "version": "0.2.0",
+  "contrato": 1,
+  "entrada": "index.html",
+  "formatos": { "propios": ["excalidraw"], "importa": [] },
+  "necesita": ["documento", "medios"],
+  "aprovecha": []
+}

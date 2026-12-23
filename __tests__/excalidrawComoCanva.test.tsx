@@ -218,10 +218,4 @@ describe('lo que el lienzo apaga de la interfaz de Excalidraw', () => {
     expect(l.textos('.App-toolbar__extra-tools-dropdown')).toEqual(['Marco', 'Incrustar Web', 'Puntero láser']);
     expect(l.uno('.App-toolbar__extra-tools-dropdown')!.textContent).not.toMatch(/Generate|Mermaid/);
   });
-
-  it('el buscador del menú sale en español', async () => {
-    const l = await abrirA(1280);
-    await act(async () => { fireEvent.click(l.uno('[data-testid="main-menu-trigger"]')!); });
-    expect(l.uno('[data-testid="search-menu-button"]')!.textContent).toContain('Buscar en el lienzo');
-  });
 });

@@ -183,6 +183,13 @@ export const DrawIcon = () => (
   </Svg>
 );
 
+export const EraserIcon = () => (
+  <Svg>
+    <path d="M8.5 20L3.8 15.3a1.5 1.5 0 0 1 0-2.1l9-9a1.5 1.5 0 0 1 2.1 0l5 5a1.5 1.5 0 0 1 0 2.1L11.5 20z" />
+    <path d="M8.5 8.8l7 7M8.5 20H21" />
+  </Svg>
+);
+
 export const FrameIcon = () => (
   <Svg>
     <path d="M6 2v20M18 2v20M2 6h20M2 18h20" />

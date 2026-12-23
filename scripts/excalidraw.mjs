@@ -6,9 +6,9 @@
  *   node scripts/excalidraw.mjs            compila y empaqueta
  *   node scripts/excalidraw.mjs --instalar instala antes sus dependencias (yarn 1)
  *
- * `vendor/excalidraw` es un `git subtree` de github.com/polimake/excalidraw
- * (rama `polimake`): el fuente se edita ahí mismo y los parches viajan al fork
- * con `git subtree push`. Ver vendor/EXCALIDRAW.md.
+ * `vendor/excalidraw` es un `git subtree` de github.com/excalidraw/excalidraw
+ * con nuestros parches encima: el fuente se edita ahí mismo. Ver
+ * vendor/EXCALIDRAW.md.
  *
  * `vendor/excalidraw-dist` va en git, por lo mismo que nuestro `dist/`: quien
  * coge el lienzo como submódulo (desktop, Studio) lo usa, no lo compila.
@@ -81,7 +81,7 @@ const pkg = {
   version: `${original.version}-${SUFIJO}`,
   description: `${original.description} — compilado por Polimake desde vendor/excalidraw`,
   license: original.license,
-  repository: 'https://github.com/polimake/excalidraw',
+  repository: 'https://github.com/polimake/canvas',
   type: original.type,
   types: original.types,
   main: original.main,
@@ -107,7 +107,6 @@ const pkg = {
 writeFileSync(join(salida, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
 writeFileSync(join(salida, 'ORIGEN.json'), JSON.stringify({
   fuente: 'vendor/excalidraw',
-  fork: 'https://github.com/polimake/excalidraw',
   upstream: 'https://github.com/excalidraw/excalidraw',
   version: pkg.version,
   commitDelLienzo: revision,

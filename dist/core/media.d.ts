@@ -158,6 +158,18 @@ export declare function dataUrlToBlob(dataUrl: string): Blob;
  */
 export declare function insertImageFromUrl(api: ExcalidrawImperativeAPI, url: string, opts?: InsertImageOptions): Promise<string>;
 /**
+ * Inserta una foto que el host ya tiene guardada y pinta él: `dataURL` es solo
+ * para la pantalla, y por `id` sabe qué escribir en el fichero. No sale por
+ * `index.ts`: es del plugin del escritorio, donde las fotos son del núcleo.
+ *
+ * @returns el id del ELEMENTO insertado (ver `insertImageByReference`).
+ */
+export declare function insertHostImage(api: ExcalidrawImperativeAPI, file: {
+    id: string;
+    dataURL: string;
+    mimeType: string;
+}, opts?: InsertImageOptions): Promise<string>;
+/**
  * Inserta una imagen desde bytes locales (selector de ficheros, portapapeles):
  * SUBE primero a MediaMonster y luego inserta la referencia.
  *
@@ -180,7 +192,8 @@ export declare function insertImageFromBlob(api: ExcalidrawImperativeAPI, blob: 
  * un hueco horizontal saldría deformada, y Excalidraw no sabe recortar. Se
  * conserva el CENTRO y se mete dentro de la caja anterior con su propia
  * proporción, que es lo más parecido a "el mismo sitio, el mismo tamaño" que se
- * puede hacer sin mentir sobre la imagen.
+ * puede hacer sin mentir sobre la imagen. El recorte se quita: iba en píxeles de
+ * la foto anterior.
  *
  * Como en `externalizeInlineImages`, el fichero entra con un id NUEVO:
  * `addFiles` ignora en silencio todo id que ya exista, así que reaprovechar el

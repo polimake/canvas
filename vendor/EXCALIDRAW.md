@@ -7,17 +7,23 @@ commits por delante).
 
 | Carpeta | Qué es | En git |
 |---|---|---|
-| `excalidraw/` | Su monorepo entero, como `git subtree` del fork | sí |
+| `excalidraw/` | Su monorepo entero, como `git subtree` del repositorio oficial | sí |
 | `excalidraw-dist/` | El paquete compilado que consumen desktop y Studio | sí, como nuestro `dist/` |
 | `excalidraw/node_modules` | Sus dependencias de compilación (yarn 1) | no |
 
-## El fork
+## De dónde sale
 
-`github.com/polimake/excalidraw`, público, MIT como el original.
+De [excalidraw/excalidraw](https://github.com/excalidraw/excalidraw), MIT, sin fork
+de por medio. La base es la etiqueta `v0.18.1` (`a2ec2889`).
 
-- `master` sigue al original tal cual. No se toca.
-- `polimake` es la que usamos: el original más nuestros parches, **un commit
-  por parche**, con su porqué en el mensaje.
+Nuestros parches viven solo aquí, en los commits que tocan `vendor/excalidraw`: **uno
+por parche**, con su porqué en el mensaje y su línea en la tabla de abajo.
+
+```sh
+git log --oneline -- vendor/excalidraw       # los parches, uno a uno
+git fetch https://github.com/excalidraw/excalidraw.git v0.18.1
+git diff FETCH_HEAD HEAD:vendor/excalidraw   # todo lo que nos separa del original
+```
 
 ## Compilar
 
@@ -38,20 +44,32 @@ fuente.
 
 1. Editar en `excalidraw/packages/…`.
 2. Subir `SUFIJO` en `scripts/excalidraw.mjs` (`polimake.0` → `polimake.1`).
-3. `node scripts/excalidraw.mjs`, probar, commit en el lienzo.
-4. Llevarlo al fork:
-   `git subtree push --prefix=vendor/excalidraw https://github.com/polimake/excalidraw.git polimake`
+3. `node scripts/excalidraw.mjs`, probar y commit, con su línea en la tabla.
 
 Lo que no sea solo nuestro se les manda también como PR al original: cuanto
 menos nos separemos, menos cuesta ponerse al día.
 
 ## Traer lo suyo
 
-1. En el fork, `master` al día con el original y mezclado en `polimake`.
-   Antes, leer sus commits nuevos y quedarse con lo que interesa.
-2. `git subtree pull --prefix=vendor/excalidraw https://github.com/polimake/excalidraw.git polimake --squash`
-3. Compilar, `pnpm typecheck` y pruebas. Lo que rompa su API se arregla en
+1. Leer sus commits nuevos y decidir hasta dónde se sube.
+2. En una rama y sin cambios a medias, con la etiqueta o la rama que toque:
+   `git subtree pull --prefix=vendor/excalidraw https://github.com/excalidraw/excalidraw.git <etiqueta> --squash`
+3. Resolver los choques con la tabla de parches delante: el que ya esté resuelto en
+   el original se quita, de aquí y de la tabla.
+4. Compilar, `pnpm typecheck` y pruebas. Lo que rompa su API se arregla en
    `src/core/excal.ts`, que sigue siendo el único fichero que lo importa.
+
+**Ensayado el 23/12/2026** con su `master` (`c2afe49b`, 529 commits por delante de la
+0.18.1). El `pull` funciona y chocan 22 ficheros, casi todos los de los parches. Antes
+de hacerlo de verdad hay que contar con esto:
+
+- Su código está ahora repartido en paquetes (`common`, `element`, `math`…) y se
+  instala con pnpm. `scripts/excalidraw.mjs` espera uno solo y yarn 1.
+- **Cambia lo que se guarda.** Las flechas se unen de otra forma (`mode`, sin `focus`
+  ni `gap`) y hay notas adhesivas, un tipo que la 0.18.1 descarta al abrir. Studio, la
+  app de escritorio y su plugin tienen que subir a la vez.
+- `lienzo/unido` ya lo hizo en noviembre (hasta `9fbeaed5`), con el lienzo adaptado a
+  su API. No llegó a `dev` y le faltan los parches de después.
 
 ## Parches
 

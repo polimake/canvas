@@ -105,6 +105,25 @@ describe('page background', () => {
     expect(api.getSceneElements().filter(isBg)).toHaveLength(2);
   });
 
+  // Con una segunda pasada, ver un diseño contaba como cambiarlo (polimake/desktop#819).
+  it.each([
+    ['vacía', ['p2'], ['papel', 'p2']],
+    ['con el marco detrás', ['a', 'b', 'p2'], ['papel', 'a', 'b', 'p2']],
+    ['con el marco delante', ['p2', 'a', 'b'], ['papel', 'a', 'b', 'p2']],
+  ])('una página sin papel (%s) queda bien a la primera, sin mover a las demás', (_nombre, suyos, quedan) => {
+    const el = (id: string) => (id === 'p2' ? frame('p2', 500, 0, 500, 500) : member(id, 'p2', 510, 10, 10, 10));
+    const { api, get, commits } = fakeApi([
+      paper('papel1', 'p1', 0, 0, 500, 500),
+      frame('p1', 0, 0, 500, 500),
+      ...suyos.map(el),
+      { ...member('suelto', null as any, -90, 0, 10, 10), frameId: null },
+    ]);
+    ensurePagePapers(api as any);
+    expect(get().map((e: any) => (e.frameId === 'p2' && isBg(e) ? 'papel' : e.id))).toEqual(['papel1', 'p1', ...quedan, 'suelto']);
+    ensurePagePapers(api as any);
+    expect(commits).toHaveLength(1);
+  });
+
   it('migra una escena vieja: el marco pasa DETRAS de sus miembros', () => {
     // Issue #103. Los disenos ya guardados traen `[marco, papel, contenido…]`,
     // y Excalidraw inserta lo que lleva `frameId` en el hueco del MARCO, asi

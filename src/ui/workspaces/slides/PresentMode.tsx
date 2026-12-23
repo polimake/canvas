@@ -19,6 +19,8 @@ export interface PresentModeProps {
   onExit: (lastId: string | null) => void;
   /** Abrir directamente con la vista del orador. */
   presenter?: boolean;
+  /** Ofrecer la vista del orador, que abre otra ventana. Por defecto, sí. */
+  presenterView?: boolean;
 }
 
 /** Tras cuánto sin mover el ratón se esconden los controles. */
@@ -32,7 +34,7 @@ const IDLE_MS = 2500;
  * las imágenes por su URL, sin hidratarlas. Se pintan bajo demanda (la actual
  * y la siguiente) y se guardan para no repetir. Las que se saltan no salen.
  */
-export function PresentMode({ api, slides, startId, labels, onExit, presenter: presenterAtStart }: PresentModeProps) {
+export function PresentMode({ api, slides, startId, labels, onExit, presenter: presenterAtStart, presenterView = true }: PresentModeProps) {
   const L = labels.slides;
   const shown = useMemo(() => slides.filter((s) => !s.skipped), [slides]);
   // Desde la pedida; si se salta, desde la siguiente que no (como Slides).
@@ -246,9 +248,9 @@ export function PresentMode({ api, slides, startId, labels, onExit, presenter: p
         <button type="button" aria-pressed={showNotes} onClick={() => setShowNotes((v) => !v)}>
           <SlidesIcon.notes /><span>{L.notes}</span>
         </button>
-        <button type="button" aria-pressed={Boolean(presenterWin)} onClick={openPresenter}>
+        {presenterView && <button type="button" aria-pressed={Boolean(presenterWin)} onClick={openPresenter}>
           <SlidesIcon.presenter /><span>{L.presenterView}</span>
-        </button>
+        </button>}
         <span className="canvas2-slides-present-sep" aria-hidden="true" />
         <button type="button" onClick={exit}>
           <SlidesIcon.close /><span>{L.exit}</span>

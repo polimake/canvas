@@ -62,13 +62,13 @@ export const palette: Record<Canvas2Theme, Palette> = {
   },
   // En oscuro la tinta se invierte: lo activo es el papel sobre negro.
   dark: {
-    bg: '#1c1b19',
+    bg: '#262420',
     fg: '#f7f4ed',
     sub: '#a39e96',
-    border: '#2e2c29',
+    border: '#3a3731',
     active: '#f7f4ed',
     activeFg: '#111111',
-    hover: '#282622',
+    hover: '#34312c',
     danger: 'var(--color-destructive, #ff6467)',
     dangerFg: 'var(--color-state-ink, #1a1a1a)',
     warnBg: 'rgba(227,163,58,0.12)',
@@ -84,6 +84,12 @@ export const palette: Record<Canvas2Theme, Palette> = {
 export const ISLAND_SHADOW: Record<Canvas2Theme, string> = {
   light: '0 1px 2px rgba(17,17,17,0.06), 0 2px 8px rgba(17,17,17,0.06)',
   dark: '0 1px 2px rgba(0,0,0,0.35), 0 2px 8px rgba(0,0,0,0.25)',
+};
+
+/** Lo que se abre encima del lienzo (el tamaño de la página): se despega más que una isla. */
+export const POPOVER_SHADOW: Record<Canvas2Theme, string> = {
+  light: '0 2px 6px rgba(17,17,17,0.08), 0 12px 32px rgba(17,17,17,0.12)',
+  dark: '0 2px 6px rgba(0,0,0,0.4), 0 12px 32px rgba(0,0,0,0.45)',
 };
 
 /** Fuente fija de los paneles; independiente de las fuentes del documento. */

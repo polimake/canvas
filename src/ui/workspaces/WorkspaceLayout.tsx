@@ -1,11 +1,13 @@
 'use client';
 
-import { type CSSProperties, type ReactNode } from 'react';
-import { ISLAND_SHADOW, palette, PANEL_FONT } from '../shared/theme';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { ISLAND_SHADOW, palette, PANEL_FONT, POPOVER_SHADOW } from '../shared/theme';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { DesignWorkspace } from './design/DesignWorkspace';
 import { AdvancedWorkspace } from './advanced/AdvancedWorkspace';
 import { ExcalidrawWorkspace } from './ExcalidrawWorkspace';
+import { MobilePanels } from './MobilePanels';
+import type { Chrome } from './chrome';
 import type { CanvasWorkspace, OpenPanelProps, WorkspaceAction, WorkspacePanel } from './types';
 import './workspaces.css';
 
@@ -16,39 +18,47 @@ export interface WorkspaceLayoutProps extends OpenPanelProps {
   panels: WorkspacePanel[];
   theme?: 'light' | 'dark';
   labels?: PartialLabels;
-  /**
-   * Excalidraw está en su distribución de móvil (ver `narrow.ts`). En la vista
-   * Excalidraw la tira de iconos pasa al borde izquierdo —el derecho es de las
-   * utilidades de Excalidraw— y recoge también los paneles de la píldora, que
-   * en móvil no se pinta.
-   */
+  /** Excalidraw está en su distribución de móvil (ver `narrow.ts`): en las
+   *  cuatro vistas los paneles van en una hoja desde abajo. */
   narrow?: boolean;
-  /** Botones del host que, en móvil, van en la tira tras los paneles. */
+  /** Botones del host que abren algo suyo (Recursos), junto a los paneles. */
   actions?: WorkspaceAction[];
+  /** Lo que ocupan los paneles (`chrome.ts`), para que lo flotante los esquive. */
+  chrome?: Pick<Chrome, 'panel' | 'left' | 'right'>;
 }
 
 /** The surface stays in the same React slot across every layout change. */
-export function WorkspaceLayout({ children, className, workspace,
-  panels, theme = 'light', labels, narrow = false, actions = [], openPanel, onOpenPanelChange }: WorkspaceLayoutProps) {
+export function WorkspaceLayout({ children, className, workspace, panels, theme = 'light', labels,
+  narrow = false, actions = [], chrome, openPanel, onOpenPanelChange }: WorkspaceLayoutProps) {
   const all = mergeLabels(labels);
   const L = all.workspace;
   const c = palette[theme];
+  const [pill, setPill] = useState(0);
+  const open = { openPanel, onOpenPanelChange };
+  const sheet = narrow && panels.some(panel => panel.id === openPanel);
   return <div className={`canvas2-workspace ${className ?? ''}`} data-workspace={workspace}
+    data-theme={theme}
     data-panel-collapsed={!panels.length ? '' : undefined}
     data-narrow={narrow ? '' : undefined}
+    data-panel-sheet={sheet ? '' : undefined}
     style={{ '--workspace-bg': c.bg, '--workspace-fg': c.fg, '--workspace-border': c.border,
       '--workspace-hover': c.hover, '--workspace-accent': c.active,
       '--workspace-accent-fg': c.activeFg, '--workspace-sub': c.sub,
-      '--workspace-shadow': ISLAND_SHADOW[theme], fontFamily: PANEL_FONT } as CSSProperties}>
+      '--workspace-shadow': ISLAND_SHADOW[theme], '--workspace-pop-shadow': POPOVER_SHADOW[theme],
+      '--c2-panel': `${chrome?.panel ?? 320}px`, '--c2-left': `${chrome?.left ?? 0}px`, '--c2-right': `${chrome?.right ?? 0}px`,
+      '--c2-pill': `${workspace === 'excalidraw' && !narrow && panels.length ? pill : 0}px`,
+      colorScheme: theme, fontFamily: PANEL_FONT } as CSSProperties}>
     <div className="canvas2-workspace-body">
       <aside className="canvas2-workspace-sidebar" aria-label={L.panels}
-        // En la vista Excalidraw los paneles de la píldora no ocupan la tira
-        // (salvo en móvil, donde la píldora no se pinta).
         // En Presentación los paneles los abre su propia tira (slides/SlidesPanels):
         // aquí no se montan, que montarlos dos veces duplicaría sus efectos.
-        hidden={workspace === 'slides' || (!actions.length && !panels.some(panel => workspace !== 'excalidraw' || narrow || !panel.inToolbar || panel.id === openPanel))}>
-        {workspace === 'slides' ? null : workspace === 'excalidraw' ? <ExcalidrawWorkspace panels={panels} narrow={narrow} actions={actions} openPanel={openPanel} onOpenPanelChange={onOpenPanelChange} closeLabel={all.library.close} openLabel={L.openPanel} />
-          : workspace === 'design' ? <DesignWorkspace panels={panels} /> : <AdvancedWorkspace panels={panels} />}
+        hidden={workspace === 'slides' || (narrow ? !sheet : !actions.length && !panels.length)}>
+        {workspace === 'slides' ? null
+          : narrow ? <MobilePanels panels={panels} actions={actions} {...open} closeLabel={all.library.close} />
+          : workspace === 'excalidraw' ? <ExcalidrawWorkspace panels={panels} actions={actions} {...open} onWidth={setPill}
+              label={L.panels} insertLabel={L.insertGroup} designLabel={L.designGroup} closeLabel={all.library.close} />
+          : workspace === 'design' ? <DesignWorkspace panels={panels} actions={actions} {...open} label={L.panels} closeLabel={all.library.close} />
+          : <AdvancedWorkspace panels={panels} actions={actions} {...open} collapseLabel={L.collapsePanel} expandLabel={L.expandPanel} />}
       </aside>
       <div className="canvas2-workspace-surface">{children}</div>
     </div>

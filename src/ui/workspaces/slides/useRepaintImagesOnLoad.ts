@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { newElementWith, type ExcalidrawImperativeAPI, type SceneElement } from '../../../core/excal';
+import type { ExcalidrawImperativeAPI, SceneElement } from '../../../core/excal';
 import { commitElements } from '../../../core/mutate';
 
 /** Lo que se espera tras cargar una foto antes de volver a pintarla otra vez. */
@@ -14,16 +14,18 @@ type ImageLike = SceneElement & { fileId?: string | null };
  * Al abrir un diseño directamente en Presentación, una foto grande se quedaba
  * como hueco gris (el «falta la imagen» de Excalidraw) hasta recargar la
  * ventana, aunque la foto llegaba bien (200) y en la tira sí se veía.
- * Excalidraw guarda cada elemento ya pintado por zoom y por versión, y el de la
- * foto se quedaba con el hueco que pintó antes de tenerla. Moverse por la
- * escena o recargar lo arreglaba porque cambia el zoom; en Presentación la
- * vista se queda quieta.
+ * Excalidraw guarda lo ya pintado de cada elemento, y el de la foto se quedaba
+ * con el hueco que pintó antes de tenerla. Moverse por la escena o recargar lo
+ * arreglaba porque cambia el zoom; en Presentación la vista se queda quieta.
  *
- * Aquí, cuando una foto de la escena termina de cargar, sus imágenes suben de
- * versión, y con eso se pintan otra vez. Se hace dos veces, al cargar y un
- * poco después, porque Excalidraw carga la suya por su lado y no se sabe cuál
- * acaba antes. No entra en el deshacer (`never`) y no cambia nada que se
- * guarde: solo la versión.
+ * Lo pintado se guarda por objeto (es un `WeakMap`), así que, cuando una foto de
+ * la escena termina de cargar, sus imágenes se cambian por una copia igual y se
+ * pintan otra vez. Se hace dos veces, al cargar y un poco después, porque
+ * Excalidraw carga la suya por su lado y no se sabe cuál acaba antes.
+ *
+ * La copia lleva la misma versión, y no entra en el deshacer (`never`): ver una
+ * foto no es cambiar el diseño. Subiéndola, quien guarda por versiones reescribía
+ * el fichero cada vez que se abría (polimake/desktop#819).
  */
 export function useRepaintImagesOnLoad(api: ExcalidrawImperativeAPI): void {
   useEffect(() => {
@@ -37,8 +39,7 @@ export function useRepaintImagesOnLoad(api: ExcalidrawImperativeAPI): void {
       if (!elements.some((el) => el.type === 'image' && el.fileId === fileId && !el.isDeleted)) return;
       commitElements(
         api,
-        // `force`: sin cambios, `newElementWith` devuelve el mismo elemento y no sube la versión.
-        elements.map((el) => (el.type === 'image' && el.fileId === fileId ? (newElementWith(el, {}, true) as ImageLike) : el)),
+        elements.map((el) => (el.type === 'image' && el.fileId === fileId ? ({ ...el } as ImageLike) : el)),
         'never',
       );
     };
