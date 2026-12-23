@@ -162,8 +162,10 @@ const PRUEBAS = [
     const donde = () => p.marco.getByText("Página 1", { exact: true }).first().boundingBox();
     const antes = await donde();
     await p.pagina.evaluate(() => nucleo.cambiarFuera("ref-opaca", conCambio("Desde fuera")));
-    await p.pagina.waitForTimeout(1200);
+    // Lo que tardaría en ordenar las páginas, que no son del lienzo, y guardarlo él solo.
+    await p.pagina.waitForTimeout(2500);
     await p.estado("Guardado");
+    assert.deepEqual([await p.sucios(), await p.cuantos("documento.guardar")], [[], 0]);
     assert.deepEqual(await donde(), antes);
     await p.pagina.keyboard.press("Control+z");
     await p.dibujar(480, 560);

@@ -7,9 +7,12 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@polimake/ui";
 import { Canvas2Editor, registerCustomFont, type Canvas2Api, type Canvas2Controls, type Canvas2Scene } from "../src/index";
+import { ensurePagePapers } from "../src/core/background";
 import { CaptureUpdateAction, restore, viewportCoordsToSceneCoords } from "../src/core/excal";
 import { cascadePoints, insertHostImage } from "../src/core/media";
+import { relayoutPages } from "../src/core/pages";
 import "../src/ui/shared/canvas2.css";
+import { labelsFor } from "../src/ui/shared/labels";
 import type { Abierta, Dibujado } from "./conservar";
 import { CONTRATO, ErrorDelNucleo, conectar, type Saludo } from "./nucleo";
 import { recibir } from "./pegar";
@@ -47,11 +50,14 @@ function vestir(preferencias: Preferencias) {
 const darDeAlta = (abierta: Abierta) => abierta.letrasQueFaltan.forEach(registerCustomFont);
 
 /** Cambia la escena sin tocar la vista ni dejar pasos que deshacer hacia la de antes. */
-function recargarEscena(api: Canvas2Api, abierta: Abierta) {
+function recargarEscena(api: Canvas2Api, abierta: Abierta, langCode: string) {
   darDeAlta(abierta);
   const { elements, files } = restore(abierta.escena as never, null, null, { repairBindings: true });
   api.addFiles(Object.values(files));
   api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
+  // Las páginas que no ha hecho el lienzo se ordenan ya, como al abrir: si lo hace él luego, parece un cambio y se guarda.
+  ensurePagePapers(api, "never");
+  relayoutPages(api, "never", labelsFor(langCode).pages);
   api.history.clear();
 }
 
@@ -82,6 +88,7 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
   const mandos = React.useRef<Canvas2Controls | null>(null);
   const lienzo = React.useRef<Canvas2Api | null>(null);
   const pagina = React.useRef<string | null>(null);
+  const langCode = idioma === "es" ? "es-ES" : "en";
   // Sin vista del orador: abre otra ventana, y el marco no deja.
   const slides = React.useMemo(() => ({ presenterView: false, title: nombre, onInsertImage: () => void sesion.elegirFoto() }), [nombre, sesion]);
   const caja = React.useRef<HTMLDivElement>(null);
@@ -98,7 +105,7 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
         onReady={(api, controles) => {
           mandos.current = controles;
           lienzo.current = api;
-          sesion.ponerLienzo(clave, { soltar: controles.flushSceneChange, recargar: (otra) => recargarEscena(api, otra), ...lasFotosDe(api, () => pagina.current) });
+          sesion.ponerLienzo(clave, { soltar: controles.flushSceneChange, recargar: (otra) => recargarEscena(api, otra, langCode), ...lasFotosDe(api, () => pagina.current) });
         }}
         onSceneChange={(escena) => sesion.llegaEscena(clave, escena as unknown as Dibujado)}
         // Elegir o dejar Presentación cambia el diseño, y el lienzo no lo da hasta el siguiente cambio.
@@ -106,7 +113,7 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
         changeDebounceMs={150}
         fontOverrides={abierta.letras}
         theme={tema}
-        langCode={idioma === "es" ? "es-ES" : "en"}
+        langCode={langCode}
         viewMode={viendo}
         nativeImageExport={false}
         onActivePageChange={(id) => (pagina.current = id)}
