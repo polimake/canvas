@@ -2471,6 +2471,16 @@ class App extends React.Component<AppProps, AppState> {
     }
 
     this.store.onStoreIncrementEmitter.on((increment) => {
+      // Polimake: seleccionar no es un paso de deshacer. Lo que mezcla selección
+      // con un cambio de verdad se graba entero.
+      if (
+        this.props.historyIgnoresSelection &&
+        increment.elementsChange.isEmpty() &&
+        increment.appStateChange.isSelectionOnly()
+      ) {
+        return;
+      }
+
       this.history.record(increment.elementsChange, increment.appStateChange);
     });
 

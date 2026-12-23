@@ -583,6 +583,12 @@ export interface ExcalidrawProps {
   ) => JSX.Element | null;
   aiEnabled?: boolean;
   showDeprecatedFonts?: boolean;
+  /**
+   * Polimake: seleccionar no es un paso de deshacer, como en Canva. De serie,
+   * cada clic que selecciona deja su entrada, y «seleccionar y Ctrl+Z» solo
+   * deselecciona.
+   */
+  historyIgnoresSelection?: boolean;
 }
 
 export type SceneData = {

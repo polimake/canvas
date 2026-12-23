@@ -1,10 +1,33 @@
 import type { AppStateChange, ElementsChange } from "./change";
-import type { SceneElementsMap } from "./element/types";
+import type { ExcalidrawElement, SceneElementsMap } from "./element/types";
 import { Emitter } from "./emitter";
 import type { Snapshot } from "./store";
 import type { AppState } from "./types";
 
 type HistoryStack = HistoryEntry[];
+
+/**
+ * Polimake: un texto nuevo puede ocupar DOS entradas. Si había algo
+ * seleccionado, el `pointerup` del clic con la herramienta de texto graba la
+ * escena con el texto ya puesto y aún vacío, y al cerrar el editor llega la
+ * segunda, con lo escrito. Deshacer solo la segunda dejaba vivo un texto "",
+ * que el editor nunca deja (lo borra al cerrarse): es medio paso.
+ */
+const leavesNewEmptyText = (
+  prevElements: SceneElementsMap,
+  nextElements: SceneElementsMap,
+) => {
+  const isEmptyText = (element: ExcalidrawElement | undefined) =>
+    element?.type === "text" && !element.isDeleted && !element.text;
+
+  for (const [id, element] of nextElements) {
+    if (isEmptyText(element) && !isEmptyText(prevElements.get(id))) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 export class HistoryChangedEvent {
   constructor(
@@ -108,6 +131,8 @@ export class History {
 
       // iterate through the history entries in case they result in no visible changes
       while (historyEntry) {
+        const prevElements = nextElements;
+
         try {
           [nextElements, nextAppState, containsVisibleChange] =
             historyEntry.applyTo(nextElements, nextAppState, snapshot);
@@ -116,7 +141,10 @@ export class History {
           push(historyEntry);
         }
 
-        if (containsVisibleChange) {
+        if (
+          containsVisibleChange &&
+          !leavesNewEmptyText(prevElements, nextElements)
+        ) {
           break;
         }
 
