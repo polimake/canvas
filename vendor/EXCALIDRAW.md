@@ -88,10 +88,16 @@ la de npm. Encima:
 | `polimake.2` (sin recompilar) | Un SVG remoto (su `dataURL` es una URL, como ponemos nosotros los logos) ya no se intenta leer como base64: cada alta de ficheros dejaba un `InvalidCharacterError` de `atob` en la consola y en PostHog (studio#566). Se veía y se guardaba igual. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js`. | `components/App.tsx` (`addMissingFiles`) |
 | `polimake.2` (sin recompilar) | El lienzo quieto ya no pide 60 fotogramas por segundo (studio#461): el láser de los compañeros se miraba en un bucle sin fin, también sin nadie más. Ahora se mira un fotograma cada vez que cambian (`wake`). Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js` y sus tipos. | `laser-trails.ts`, `components/App.tsx` (`componentDidUpdate`) |
 | `polimake.2` (sin recompilar) | Abrir un diseño ya no congela tanto un móvil lento (studio#590). Las fuentes se crean al usarse, y las ~200 de chino y japonés, poco a poco dos segundos después si el diseño no las lleva; el color de selección se lee solo si se pinta algo con él (leerlo recalculaba los estilos de todo el editor en cada render). Además, el paquete exporta `./base`, su trozo común: `src/load.ts` lo carga aparte; `scripts/excalidraw.mjs` lo busca solo. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js` y `chunk-NXJHMEBY.js`. | `fonts/ExcalidrawFontFace.ts`, `fonts/Fonts.ts`, `components/canvases/InteractiveCanvas.tsx` |
+| `polimake.3` | Ctrl+D da índice fraccionario propio a las copias. Con el del original, su build de desarrollo lanza y el duplicado se pierde. Su rama principal ya lo hace igual: al traerla, este parche sobra. | `actions/actionDuplicateSelection.tsx` |
+| `polimake.3` | `UIOptions.helpButton`, `.hints` y `.defaultSidebarTrigger`: con `false` no se pintan la Ayuda, las pistas ni el botón de Biblioteca (su barra lateral se queda: el buscador del menú se abre en ella). Con `aiEnabled={false}` se van también la cabecera «Generate» y Mermaid. En español, la herramienta de marcos es «Marco». | `components/LayerUI.tsx`, `MobileMenu.tsx`, `footer/Footer.tsx` y `Actions.tsx`; `locales/es-ES.json` |
+| `polimake.3` | Prop `historyIgnoresSelection`: seleccionar no es un paso de deshacer, como en Canva. Además, deshacer un texto nuevo ya no se queda a medias dejando uno vacío. | `components/App.tsx` (donde se graba), `change.ts`, `history.ts` |
+| `polimake.3` | Mayúsculas+flecha mueve 10 px (de serie, 5) y cada toque se puede deshacer. La flecha sola sigue como en el original: no se deshace hasta el siguiente cambio. | `constants.ts`, `components/App.tsx` |
+
+Los cuatro de `polimake.3` los comprueba `__tests__/excalidrawComoCanva.test.tsx`, que
+monta el lienzo con el paquete compilado.
 
 Candidatos, de más a menos código que nos ahorran:
 
-- Sacar su historial por la API (hoy `src/core/gestures.ts` sustituye deshacer y rehacer).
 - Poder borrar entradas del mapa de ficheros (`src/core/media.ts`).
 - Medidas reales de nuestras fuentes y nuestras familias en su selector (`src/core/fonts.ts`).
 - Vídeo como elemento propio (`src/core/video.ts`).

@@ -38,7 +38,6 @@ import type { SaveFile, SaveFolder } from '../shared/exportActions';
 import { addPage, createBlankScene, goToPage, isPageFitted, listPages, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
 import { commitElements } from '../../core/mutate';
 import { dropInvalidOrderKeys } from '../../core/orderKeys';
-import { indexDuplicates } from '../../core/duplicate';
 import { ensurePagePapers, hasRaisedPaper, mesaDelTema, mesaGuardada } from '../../core/background';
 import { resolveBrandKit, type BrandKitInput, type Canvas2Brand } from '../../core/brand';
 import { buildFontFaceCss, dedupeFontFaces, type CustomFontFace } from '../../core/fonts';
@@ -47,7 +46,6 @@ import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { copyDropEffect } from '../shared/dropEffect';
 import { imageAtScenePoint, type ImageHit } from '../../core/media';
 import { palette } from '../shared/theme';
-import { installCanvaGestures } from './canvaGestures';
 import { PageDeleteGuard } from './pageDeleteGuard';
 import { installKeyRouting, isRetiredShortcut } from './keyRouting';
 import { installCanvaPick } from './canvaPick';
@@ -1090,12 +1088,6 @@ export function Canvas2Editor({
     };
   }, [api, pages]);
 
-  // Deshacer sin pasos de selección y Mayúsculas+flecha a 10 px, como Canva.
-  // En un efecto y no en `excalidrawAPI`: ver installCanvaGestures.
-  useEffect(() => {
-    if (api) installCanvaGestures(api);
-  }, [api]);
-
   // Pulsar coge lo que se ve bajo el puntero, como en Canva: lo de encima
   // aunque haya otra cosa seleccionada debajo, lo de debajo si lo de encima
   // solo lo roza, lo pegado al borde de una página y no la página (ver
@@ -1306,10 +1298,7 @@ export function Canvas2Editor({
       data-canvas2-narrow={narrow ? '' : undefined}
       // Al mirar o comentar el menú de arriba a la izquierda lleva solo lo que no edita.
       data-canvas2-readonly={viewMode ? '' : undefined}
-      // `--c2-frame-tool`: el rótulo de una entrada de Excalidraw que su español
-      // no traduce; lo pinta canvas2.css.
-      style={{ position: 'relative', width: '100%', height: '100%',
-        ['--c2-frame-tool' as string]: JSON.stringify(L.workspace.frameTool) }}
+      style={{ position: 'relative', width: '100%', height: '100%' }}
       // Buscar y Ayuda no se ofrecen: su atajo no puede abrirlos por detrás. En
       // captura, antes que Excalidraw. Presentación sí tiene su buscador.
       onKeyDownCapture={(e) => {
@@ -1408,12 +1397,16 @@ export function Canvas2Editor({
         UIOptions={{
           canvasActions: { saveAsImage: nativeImageExport },
           dockedSidebarBreakpoint,
+          // Opciones nuestras (vendor/EXCALIDRAW.md): fuera la Ayuda de abajo a la
+          // derecha, las pistas de lienzo infinito y el botón de su Biblioteca. Su
+          // barra lateral se queda: el buscador del menú se abre en ella.
+          helpButton: false,
+          hints: false,
+          defaultSidebarTrigger: false,
         }}
+        // También nuestra: seleccionar no es un paso de deshacer, como en Canva.
+        historyIgnoresSelection
         {...(sceneTheme ? { theme: sceneTheme } : {})}
-        // El Ctrl+D de Excalidraw deja a la copia el índice del original; en la
-        // build de desarrollo eso lanza y el duplicado se pierde (ver
-        // `core/duplicate.ts`).
-        onDuplicate={(next, prev) => indexDuplicates(next, prev)}
         excalidrawAPI={(instance) => {
           apiRef.current = instance;
           setApi(instance);

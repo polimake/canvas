@@ -39,7 +39,7 @@ export const excalMock = {
     };
   },
   getNonDeletedElements: (els: any[]) => els.filter((e) => !e.isDeleted),
-  // Los textos de Excalidraw (la papelera de pageDeleteGuard, los botones de deshacer): la clave tal cual.
+  // Los textos de Excalidraw (la papelera de pageDeleteGuard): la clave tal cual.
   useI18n: () => ({ t: (k: string) => k }),
   getVisibleSceneBounds: () => [0, 0, 1000, 1000] as const,
   Excalidraw: () => null,
@@ -100,11 +100,6 @@ export function fakeApi(initial: any[], initialFiles: Record<string, any> = {}):
     // Arrastrar como en Canva (canvaDrag.ts) se cuelga del pulsar de Excalidraw.
     onPointerDown: () => () => {},
     scrollToContent: () => {},
-    // El lienzo registra sus gestos de teclado (canvaGestures.tsx) al montar.
-    registeredActions: [] as { name: string }[],
-    registerAction(action: { name: string }) {
-      this.registeredActions.push(action);
-    },
   };
   return {
     api,

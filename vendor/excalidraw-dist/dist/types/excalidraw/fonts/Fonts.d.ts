@@ -42,6 +42,13 @@ export declare class Fonts {
      */
     static generateFontFaceDeclarations(elements: readonly ExcalidrawElement[]): Promise<string[]>;
     private static loadFontFaces;
+    private static addFontFaces;
+    private static fontFacesLaterScheduled;
+    /**
+     * Create the font faces a few at a time, without blocking the main thread, and
+     * add them all at once (each addition to `document.fonts` invalidates styles).
+     */
+    private static addFontFacesLater;
     private static fontFacesLoader;
     private static fontFacesStylesGenerator;
     /**

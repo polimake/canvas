@@ -16,8 +16,7 @@
 .canvas2-workspace[data-workspace="slides"] .canvas2-workspace-surface { isolation: isolate; }
 .canvas2-workspace[data-workspace="slides"] [data-canvas2] :is(
   .App-toolbar-container, .main-menu-trigger, .layer-ui__wrapper__footer,
-  .layer-ui__wrapper__top-right, .HintViewer, .scroll-back-to-content, .help-icon,
-  .default-sidebar-trigger
+  .layer-ui__wrapper__top-right, .scroll-back-to-content
 ) { display: none !important; }
 /* El buscador de Excalidraw (Buscar en la presentación) se abre junto a la tira
    de paneles, bajo las barras, y no encima de ellas. */

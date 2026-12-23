@@ -583,6 +583,12 @@ export interface ExcalidrawProps {
   ) => JSX.Element | null;
   aiEnabled?: boolean;
   showDeprecatedFonts?: boolean;
+  /**
+   * Polimake: seleccionar no es un paso de deshacer, como en Canva. De serie,
+   * cada clic que selecciona deja su entrada, y «seleccionar y Ctrl+Z» solo
+   * deselecciona.
+   */
+  historyIgnoresSelection?: boolean;
 }
 
 export type SceneData = {
@@ -627,6 +633,15 @@ export type UIOptions = Partial<{
   tools: {
     image: boolean;
   };
+  /** Polimake: `false` oculta el botón de Ayuda de abajo a la derecha. */
+  helpButton: boolean;
+  /** Polimake: `false` oculta la franja de pistas bajo la barra (`HintViewer`). */
+  hints: boolean;
+  /**
+   * Polimake: `false` oculta el botón que abre la barra lateral por defecto
+   * (la Biblioteca). La barra sigue: el buscador del menú se abre en ella.
+   */
+  defaultSidebarTrigger: boolean;
   /** @deprecated does nothing. Will be removed in 0.15 */
   welcomeScreen?: boolean;
 }>;

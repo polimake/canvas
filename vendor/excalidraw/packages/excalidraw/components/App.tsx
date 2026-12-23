@@ -2471,6 +2471,16 @@ class App extends React.Component<AppProps, AppState> {
     }
 
     this.store.onStoreIncrementEmitter.on((increment) => {
+      // Polimake: seleccionar no es un paso de deshacer. Lo que mezcla selección
+      // con un cambio de verdad se graba entero.
+      if (
+        this.props.historyIgnoresSelection &&
+        increment.elementsChange.isEmpty() &&
+        increment.appStateChange.isSelectionOnly()
+      ) {
+        return;
+      }
+
       this.history.record(increment.elementsChange, increment.appStateChange);
     });
 
@@ -4385,6 +4395,17 @@ class App extends React.Component<AppProps, AppState> {
             simultaneouslyUpdated: selectedElements,
           });
         });
+
+        // Polimake: con Mayúsculas, cada toque es un paso de deshacer, como en
+        // Canva. De serie, lo que mueven las flechas no lo es: se graba con el
+        // siguiente cambio, y así siguen la flecha sola y la cuadrícula.
+        if (
+          event.shiftKey &&
+          !this.getEffectiveGridSize() &&
+          selectedElements.length
+        ) {
+          this.store.shouldCaptureIncrement();
+        }
 
         this.setState({
           suggestedBindings: getSuggestedBindingsForArrows(
