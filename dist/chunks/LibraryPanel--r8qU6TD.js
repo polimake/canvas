@@ -8217,8 +8217,7 @@ function useRepaintImagesOnLoad(api) {
       if (!elements.some((el) => el.type === "image" && el.fileId === fileId && !el.isDeleted)) return;
       commitElements(
         api,
-        // `force`: sin cambios, `newElementWith` devuelve el mismo elemento y no sube la versión.
-        elements.map((el) => el.type === "image" && el.fileId === fileId ? newElementWith(el, {}, true) : el),
+        elements.map((el) => el.type === "image" && el.fileId === fileId ? { ...el } : el),
         "never"
       );
     };
@@ -10961,4 +10960,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-CJ6Mi_SN.js.map
+//# sourceMappingURL=LibraryPanel--r8qU6TD.js.map
