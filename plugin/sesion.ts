@@ -348,8 +348,8 @@ export class Sesion {
     if (this.guardando) return;
     this.avisarSucio(doc, hay);
     if (this.vista.guardado === "conflicto") return;
-    // Se ha deshecho hasta lo guardado: el borrador sobra.
-    if (!hay && doc.enBorrador) this.olvidarBorrador(doc);
+    // Se ha deshecho hasta lo guardado: el borrador sobra. En uno de solo lectura, no: sigue sin guardar.
+    if (!hay && doc.enBorrador && this.puedeGuardar(doc)) this.olvidarBorrador(doc);
     clearTimeout(this.reloj);
     this.pintar({ guardado: hay ? "sin_guardar" : "guardado" });
     if (hay) this.reloj = setTimeout(() => void this.guardarYa(), ESPERA_DEL_GUARDADO);

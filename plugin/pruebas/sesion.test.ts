@@ -314,6 +314,21 @@ describe("borradores", () => {
     expect([m.guardados(), m.dice()]).toEqual([0, "Hola"]);
   });
 
+  it("en uno de solo lectura, recuperarlo no lo borra, y se puede guardar en una copia", async () => {
+    const m = montar();
+    m.falso.poner("a", ORIGINAL);
+    m.falso.soloLectura = "fichero";
+    m.falso.ponerBorrador("a", con("Del borrador"), "r1");
+    await m.abrir();
+    m.sesion.recuperarBorrador();
+    await vi.waitFor(() => expect(m.sesion.vista.asentada).toBe(true));
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "sin_guardar" });
+    expect([m.falso.borradores.size, m.guardados()]).toEqual([1, 0]);
+    expect(await m.sesion.guardarComo()).toBe(true);
+    const copia = [...m.falso.ficheros.keys()].find((k) => k !== "a") as string;
+    expect([m.dice(copia), m.dice()]).toEqual(["Del borrador", "Hola"]);
+  });
+
   it("uno que no se puede leer no se borra", async () => {
     const m = montar();
     m.falso.poner("a", ORIGINAL);
