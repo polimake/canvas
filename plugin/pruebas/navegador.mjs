@@ -566,6 +566,25 @@ const PRUEBAS = [
     const vuelta = await flecha();
     assert.deepEqual([vuelta.elbowed, vuelta.points.length], [false, 2]);
   }],
+  ["doble clic en una línea elegida edita sus puntos", "", async (p) => {
+    await abierto(p);
+    await p.pagina.mouse.move(480, 600);
+    await p.pagina.keyboard.press("l");
+    await p.pagina.mouse.down();
+    await p.pagina.mouse.move(800, 600, { steps: 4 });
+    await p.pagina.mouse.up();
+    await p.pagina.mouse.dblclick(560, 600);
+    // El punto de en medio, hacia abajo: la línea pasa a tener tres.
+    await p.pagina.mouse.move(640, 600);
+    await p.pagina.mouse.down();
+    await p.pagina.mouse.move(640, 700, { steps: 4 });
+    await p.pagina.mouse.up();
+    await p.foto("linea-puntos");
+    await p.pagina.keyboard.press("Escape");
+    await p.pagina.keyboard.press("Control+s");
+    await cambiaron(p, 1);
+    assert.deepEqual(nuevos(await p.escena()).map((e) => [e.type, e.points?.length]), [["line", 3]]);
+  }],
   ["copiar y pegar elementos", "", async (p) => {
     await abierto(p);
     await p.dibujar();

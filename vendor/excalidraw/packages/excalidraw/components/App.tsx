@@ -5383,7 +5383,8 @@ class App extends React.Component<AppProps, AppState> {
 
     if (selectedElements.length === 1 && isLinearElement(selectedElements[0])) {
       if (
-        event[KEYS.CTRL_OR_CMD] &&
+        // Una línea no lleva texto: sin Ctrl también, sus puntos.
+        (event[KEYS.CTRL_OR_CMD] || selectedElements[0].type === "line") &&
         (!this.state.editingLinearElement ||
           this.state.editingLinearElement.elementId !==
             selectedElements[0].id) &&
