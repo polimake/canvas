@@ -329,6 +329,23 @@ describe('el papel, en su marco', () => {
     expect(commits.map((c) => c.captureUpdate)).toEqual(['NEVER']);
   });
 
+  it('sin su página no queda una hoja en blanco, tampoco sin ninguna página; una de color sí', () => {
+    const suelto = (id: string, backgroundColor: string) => ({ ...paper(id, 'x', 0, 0, 10, 10), frameId: null, locked: true, backgroundColor });
+    const { api, get } = fakeApi([suelto('blanco', '#ffffff'), suelto('rojo', '#ff0000')]);
+    ensurePagePapers(api as any);
+    expect(get().map((e: any) => e.id)).toEqual(['rojo']);
+  });
+
+  it('el papel que falta es el mismo que se quitó: rehacer un color lo encuentra', () => {
+    const marco = frame('p1', 0, 0, 1080, 1080);
+    const { api, get } = fakeApi([{ ...paper('hoja', 'p1', 0, 0, 1080, 1080), backgroundColor: '#ffffff' }]);
+    ensurePagePapers(api as any);
+    expect(get()).toEqual([]);
+    api.updateScene({ elements: [...(api as any).getSceneElementsIncludingDeleted(), marco] });
+    ensurePagePapers(api as any);
+    expect(get().map((e: any) => e.id)).toEqual(['hoja', 'p1']);
+  });
+
   it('ensurePagePapers lo aplica en UN commit invisible al historial, y luego se calla', () => {
     const { api, get, commits } = fakeApi([
       // Forma canónica de una página (ver `pageElementsInOrder`): los miembros

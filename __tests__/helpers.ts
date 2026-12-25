@@ -72,8 +72,11 @@ export function fakeApi(initial: any[], initialFiles: Record<string, any> = {}):
   const commits: Commit[] = [];
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((cb) => cb());
+  const alive = () => (elements.some((e) => e.isDeleted) ? elements.filter((e) => !e.isDeleted) : elements);
   const api = {
-    getSceneElements: () => elements,
+    // Como Excalidraw: los borrados siguen en la escena, y solo salen si se piden.
+    getSceneElements: () => alive(),
+    getSceneElementsIncludingDeleted: () => elements,
     getAppState: () => appState,
     getFiles: () => files,
     updateScene: (payload: Commit) => {
@@ -108,7 +111,7 @@ export function fakeApi(initial: any[], initialFiles: Record<string, any> = {}):
   };
   return {
     api,
-    get: () => elements,
+    get: alive,
     commits,
     setSelected: (ids: string[]) => {
       appState = {

@@ -213,7 +213,6 @@ export function ensurePagePapers(
 ): void {
   const all = api.getSceneElements();
   const frames = all.filter((e): e is FrameElement => e.type === 'frame');
-  if (frames.length === 0) return;
 
   // El papel de cada página, y fuera los que sobran: los que nacen aquí no están
   // en el historial, así que deshacer un marco dibujado dejaba el suyo de hoja en
@@ -225,7 +224,10 @@ export function ensurePagePapers(
     const other = papers.get(e.frameId);
     if (!other || (isWhite(other) && !isWhite(e))) papers.set(e.frameId, e);
   }
-  const elements = all.filter((e) => !isPageBackground(e) || !e.frameId || papers.get(e.frameId) === e);
+  // Al abrir, Excalidraw suelta (`frameId: null`) lo de un marco que ya no está:
+  // de esos se va la hoja en blanco, y una de color se queda.
+  const elements = all.filter((e) => !isPageBackground(e)
+    || (e.frameId ? papers.get(e.frameId) === e : !(e.locked && isWhite(e))));
   const missing = frames.filter((f) => !papers.get(f.id));
 
   // Páginas cuyo papel ya no es su miembro más bajo: el fallo silencioso que
@@ -271,10 +273,18 @@ export function ensurePagePapers(
   // página está vacía, justo antes de su marco. Puesto al final hacía falta otra
   // pasada para ordenarlo, y esa llegaba tarde: ver un diseño contaba como
   // cambiarlo, y quien guarda solo lo reescribía (polimake/desktop#819).
+  // Si se quitó uno suyo en blanco, vuelve ese: el historial puede llevar un
+  // color para él, y rehacerlo con otro papel lo perdía.
+  const known = api.getSceneElementsIncludingDeleted?.() ?? all;
   for (const frame of missing) {
+    const old = known.find((e) => e.isDeleted && e.frameId === frame.id && isPageBackground(e) && isWhite(e));
+    const { x, y, width, height } = frame;
+    const paper = old
+      ? [patchElement(old, { isDeleted: false, x, y, width, height })]
+      : buildPageBackground(frame.id, frame, '#ffffff');
     const first = combined.findIndex((e) => e.frameId === frame.id);
     const at = first < 0 ? combined.findIndex((e) => e.id === frame.id) : first;
-    combined = [...combined.slice(0, at), ...buildPageBackground(frame.id, frame, '#ffffff'), ...combined.slice(at)];
+    combined = [...combined.slice(0, at), ...paper, ...combined.slice(at)];
   }
   // Recolocar cada marco tras sus miembros, sin tocar el orden relativo de
   // nadie más: se saca el marco de su hueco y se reinserta justo después del
@@ -296,7 +306,10 @@ export function ensurePagePapers(
   // entra en el historial (`capture: 'never'`), así que un Ctrl+Z del gesto lo
   // devolvía a su página pero encima de todo lo de ella, y no donde estaba.
   for (const frame of sunk) combined = lowerPaperInArray(combined, frame.id);
-  commitElements(api, combined, capture);
+  // Borrados, y no fuera de la lista, para poder recuperarlos (ver arriba).
+  const kept = new Set(elements);
+  const gone = all.filter((e) => !kept.has(e)).map((e) => patchElement(e, { isDeleted: true }));
+  commitElements(api, [...combined, ...gone], capture);
 }
 
 /** Current background color of a page, or null if it has none. */
