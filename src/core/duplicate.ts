@@ -19,15 +19,19 @@
  * una fracción más larga en base 62). Lo que ya estaba no se toca, y una copia
  * cuyo índice ya vale (Alt+arrastrar deja la copia en el hueco del original)
  * tampoco.
+ *
+ * Se pone en el mismo objeto, que aún no está en la escena: al pegar, Excalidraw
+ * le da después su página (`frameId`) al suyo, y con otro en su lugar lo pegado
+ * no era de ninguna.
  */
 export function indexDuplicates<T extends { readonly id: string; readonly index: string | null }>(
   next: readonly T[],
   prev: readonly T[],
 ): T[] {
   const before = new Set(prev.map((el) => el.id));
-  const out = next.slice();
+  const out = next as T[];
   for (let i = 0; i < out.length; i++) {
-    const el = out[i];
+    const el: { id: string; index: string | null } = out[i];
     if (before.has(el.id)) continue;
     const lower = out[i - 1]?.index ?? null;
     // Sin vecino de abajo con índice no hay de dónde partir: lo deja para el
@@ -41,9 +45,8 @@ export function indexDuplicates<T extends { readonly id: string; readonly index:
     while (j < out.length && !before.has(out[j].id)) j++;
     const following = out[j]?.index ?? null;
     const upper = following !== null && following > lower ? following : null;
-    const index = el.index;
-    if (index && lower < index && (upper === null || index < upper)) continue;
-    out[i] = { ...el, index: keyAfter(lower, upper) } as T;
+    if (el.index && lower < el.index && (upper === null || el.index < upper)) continue;
+    el.index = keyAfter(lower, upper);
   }
   return out;
 }

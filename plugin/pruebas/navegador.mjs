@@ -552,7 +552,7 @@ const PRUEBAS = [
     await p.pagina.waitForTimeout(300);
     await p.pagina.keyboard.press("Control+s");
     await cambiaron(p, 1);
-    assert.equal(nuevos(await p.escena()).length, 2);
+    assert.deepEqual(nuevos(await p.escena()).map((e) => e.frameId), ["p1", "p1"]);
   }],
   ["con el núcleo de hoy, sin borradores ni copias", "?hoy", async (p) => {
     await abierto(p);

@@ -80,8 +80,9 @@ describe('Ctrl+D: la copia no hereda el índice del original', () => {
     expect(typeof props.onDuplicate).toBe('function');
     const out = props.onDuplicate(next, prev) ?? next;
     expect(invalidIndices(out)).toEqual([]);
-    // Lo que ya estaba es el mismo objeto: ni índice ni versión nuevos.
-    [0, 1, 3, 4].forEach((i) => expect(out[i]).toBe(next[i]));
+    // Los mismos objetos: a la copia, Excalidraw le pone después su página.
+    [0, 1, 2, 3, 4].forEach((i) => expect(out[i]).toBe(next[i]));
+    [0, 2, 3].forEach((i) => expect(prev[i]).toEqual(escena()[i]));
     expect(out[2].index > 'a4V' && out[2].index < 'a5').toBe(true);
     expect(out[2].index).toMatch(KEY);
   });
