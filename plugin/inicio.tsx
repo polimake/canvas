@@ -132,6 +132,7 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
         langCode={langCode}
         viewMode={viendo}
         nativeImageExport={false}
+        embeds={false}
         onActivePageChange={(id) => (pagina.current = id)}
         hydrateFiles={(opciones) => sesion.paraExportar(lienzo.current?.getFiles() ?? {}, opciones?.output === "dataurl")}
         saveFile={async (fichero, propuesto) => {

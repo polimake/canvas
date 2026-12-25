@@ -374,6 +374,11 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   display: none !important;
 }
 
+/* «Incrustar web», donde no se pueden cargar. */
+[data-canvas2-no-embeds] [data-testid="toolbar-embeddable"] {
+  display: none !important;
+}
+
 /* «Frame tool» no está en el español de Excalidraw y
    salía en inglés con el editor en español. No hay prop para cambiar un
    rótulo suyo: se esconde el texto y se pinta el del editor

@@ -392,6 +392,21 @@ const PRUEBAS = [
     await cambiaron(p, 5);
     assert.deepEqual(await dentro(), [true, true, true]);
   }],
+  ["la dirección de un vídeo entra como texto, y no se ofrece incrustar webs", "", async (p) => {
+    await abierto(p);
+    await p.pagina.mouse.move(640, 600);
+    await p.dentro().evaluate(() => {
+      const d = new DataTransfer();
+      d.setData("text/plain", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+      document.querySelector(".excalidraw").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    });
+    await cambiaron(p, 1);
+    assert.deepEqual(nuevos(await p.escena()).map((e) => [e.type, e.originalText]), [["text", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"]]);
+    await p.marco.locator(".App-toolbar__extra-tools-trigger").first().click();
+    await p.marco.getByTestId("toolbar-laser").waitFor();
+    assert.equal(await p.marco.getByTestId("toolbar-embeddable").first().isVisible(), false);
+    await p.foto("mas-herramientas");
+  }],
   ["fotos: lo copiado de otro diseño trae las suyas", "?sinabrir", async (p) => {
     await p.abrirCon({ "Playa.png": [600, 400, "#0ff"] });
     await p.pagina.mouse.move(640, 500);

@@ -160,6 +160,9 @@ export interface Canvas2EditorProps {
   fontOverrides?: CustomFontFace[];
   /** Se pulsa el enlace de un elemento. Con `event.preventDefault()` no se abre. */
   onLinkOpen?: ExcalidrawProps['onLinkOpen'];
+  /** Webs y vídeos de otro sitio dentro del diseño. `false`, donde no se pueden
+   *  cargar: su dirección se pega como texto. Defaults to true. */
+  embeds?: boolean;
   /** Debounce window for `onSceneChange`, in ms. Defaults to 400. */
   changeDebounceMs?: number;
   /** Enable the fixed-size multi-page artboard model (frames-as-pages) and show
@@ -517,6 +520,7 @@ export function Canvas2Editor({
   nativeImageExport = true,
   fontOverrides,
   onLinkOpen,
+  embeds = true,
   changeDebounceMs = 400,
   pages = false,
   pageSize,
@@ -1314,6 +1318,7 @@ export function Canvas2Editor({
       data-canvas2-narrow={narrow ? '' : undefined}
       // Al mirar o comentar el menú de arriba a la izquierda lleva solo lo que no edita.
       data-canvas2-readonly={viewMode ? '' : undefined}
+      data-canvas2-no-embeds={embeds ? undefined : ''}
       // `--c2-frame-tool`: el rótulo de una entrada de Excalidraw que su español
       // no traduce; lo pinta canvas2.css.
       style={{ position: 'relative', width: '100%', height: '100%',
@@ -1423,6 +1428,7 @@ export function Canvas2Editor({
         // `core/duplicate.ts`).
         onDuplicate={(next, prev) => indexDuplicates(next, prev)}
         onLinkOpen={onLinkOpen}
+        validateEmbeddable={embeds ? undefined : false}
         onPaste={(data) => {
           if (pages && data.text && apiRef.current) keepPastedTextInPage(apiRef.current, activePageIdRef.current);
           return true;
