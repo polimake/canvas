@@ -24,7 +24,7 @@ export interface Vista {
   abierta: Abierta | null;
   /** El lienzo ya tiene la escena entera: antes no se puede tocar ni guardar. */
   asentada: boolean;
-  soloLectura: null | "fichero" | "permiso" | "no_se_conserva";
+  soloLectura: null | "fichero" | "permiso" | "tamano" | "no_se_conserva";
   guardado: EstadoDelGuardado;
   /** Por qué no se pudo guardar, si `guardado` es «error». */
   motivo: Codigo | null;
@@ -154,7 +154,7 @@ export class Sesion {
       clave: this.vista.clave + (vale ? 0 : 1),
       abierta,
       asentada: false,
-      soloLectura: soloLectura ? (soloLectura === "permiso" ? "permiso" : "fichero") : null,
+      soloLectura: soloLectura ? (soloLectura === "permiso" || soloLectura === "tamano" ? soloLectura : "fichero") : null,
       guardado: "guardado",
       otraRota: false,
       borrador: pendiente ? (pendiente.revision === revision ? "igual" : "otro") : null,

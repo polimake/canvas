@@ -167,6 +167,10 @@ describe("abrir y guardar", () => {
     m.escribir("X");
     await m.falso.cerrar();
     expect([m.sesion.vista.soloLectura, m.guardados(), m.sucios()]).toEqual(["fichero", 0, []]);
+    // Dice por qué: si es por lo que pesa, una copia tampoco se podría guardar.
+    m.falso.soloLectura = "tamano";
+    await m.abrir();
+    expect(m.sesion.vista.soloLectura).toBe("tamano");
   });
 
   it("si falla (con cualquier código) no se pierde nada, y se puede volver a intentar", async () => {

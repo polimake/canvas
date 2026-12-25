@@ -187,7 +187,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
           {!asentada ? t.abriendo : soloLectura ? t.soloLectura : t[guardado]}
         </span>
       </header>
-      {soloLectura ? <Aviso texto={t[soloLectura]}>{copia}</Aviso> : null}
+      {soloLectura ? <Aviso texto={t[soloLectura]}>{soloLectura === "tamano" ? null : copia}</Aviso> : null}
       {borrador ? (
         <Aviso urgente texto={borrador === "igual" ? t.borradorIgual : t.borradorOtro}>
           <Button size="sm" variant="outline" onClick={() => sesion.descartarBorrador()}>
