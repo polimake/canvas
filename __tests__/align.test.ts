@@ -37,6 +37,20 @@ describe('alignToPage', () => {
     expect(alignToPage(api as any, 'p1', 'left')).toBe(1);
   });
 
+  it('un grupo se mueve entero, y una forma con su texto', () => {
+    const { api } = fakeApi([
+      frame('p1', 0, 0, 1000, 800),
+      member('caja', 'p1', 500, 100, 100, 100, { groupIds: ['g'] }),
+      member('ovalo', 'p1', 700, 150, 100, 100, { groupIds: ['g'] }),
+      member('forma', 'p1', 300, 400, 200, 100),
+      member('rotulo', 'p1', 350, 440, 100, 20, { containerId: 'forma' }),
+    ]);
+    api.updateScene({ appState: { selectedElementIds: { caja: true, ovalo: true, forma: true }, selectedGroupIds: { g: true } } });
+    expect(alignToPage(api as any, 'p1', 'left')).toBe(4);
+    const x = (id: string) => (api.getSceneElements().find((e: any) => e.id === id) as any).x;
+    expect(['caja', 'ovalo', 'forma', 'rotulo'].map(x)).toEqual([0, 200, 0, 50]);
+  });
+
   it('ignores locked elements and members of other pages', () => {
     const { api, get } = scene();
     const before = get();

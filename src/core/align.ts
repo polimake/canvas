@@ -1,4 +1,5 @@
 import { type ExcalidrawImperativeAPI, type FrameElement, type SceneElement } from './excal';
+import { elementsBounds } from './bounds';
 import { commitElements, patchElement } from './mutate';
 
 /**
@@ -22,30 +23,29 @@ export const PAGE_ALIGNMENTS: Array<{ key: PageAlignment; label: string; glyph: 
   { key: 'bottom', label: 'Alinear abajo', glyph: '⤓' },
 ];
 
-function alignedPosition(
-  frame: FrameElement,
-  el: { x: number; y: number; width: number; height: number },
-  alignment: PageAlignment,
-): { x: number; y: number } {
+/** Lo que hay que mover la caja para que quede en su sitio de la página. */
+function shift(frame: FrameElement, box: ReturnType<typeof elementsBounds>, alignment: PageAlignment) {
+  const [x1, y1, x2, y2] = box;
   switch (alignment) {
     case 'left':
-      return { x: frame.x, y: el.y };
+      return { dx: frame.x - x1, dy: 0 };
     case 'centerX':
-      return { x: frame.x + (frame.width - el.width) / 2, y: el.y };
+      return { dx: frame.x + (frame.width - x1 - x2) / 2, dy: 0 };
     case 'right':
-      return { x: frame.x + frame.width - el.width, y: el.y };
+      return { dx: frame.x + frame.width - x2, dy: 0 };
     case 'top':
-      return { x: el.x, y: frame.y };
+      return { dx: 0, dy: frame.y - y1 };
     case 'centerY':
-      return { x: el.x, y: frame.y + (frame.height - el.height) / 2 };
+      return { dx: 0, dy: frame.y + (frame.height - y1 - y2) / 2 };
     case 'bottom':
-      return { x: el.x, y: frame.y + frame.height - el.height };
+      return { dx: 0, dy: frame.y + frame.height - y2 };
   }
 }
 
 /**
  * Align the given elements (default: the current selection) to the page.
- * Only the page's own members move; locked elements are left alone.
+ * A selected group moves as one piece, and a shape takes its text along. Only
+ * the page's own members move; locked elements are left alone.
  * Returns how many elements moved.
  */
 export function alignToPage(
@@ -60,20 +60,26 @@ export function alignToPage(
   );
   if (!frame) return 0;
 
-  const selected = api.getAppState().selectedElementIds;
+  const { selectedElementIds: selected, selectedGroupIds: groups } = api.getAppState();
   const targets = new Set(
     elementIds ?? Object.keys(selected).filter((id) => selected[id]),
   );
-  if (targets.size === 0) return 0;
 
-  let moved = 0;
-  const next = elements.map((e) => {
-    if (!targets.has(e.id) || e.frameId !== pageId || e.locked) return e;
-    moved += 1;
-    return patchElement(e, alignedPosition(frame, e, alignment) as Partial<SceneElement>);
-  });
-  if (moved === 0) return 0;
+  const pieces = new Map<string, SceneElement[]>();
+  for (const e of elements) {
+    const container = (e as { containerId?: string | null }).containerId ?? e.id;
+    if (!(targets.has(e.id) || targets.has(container)) || e.frameId !== pageId || e.locked) continue;
+    const key = e.groupIds?.find((g) => groups?.[g]) ?? container;
+    pieces.set(key, [...(pieces.get(key) ?? []), e]);
+  }
+  if (pieces.size === 0) return 0;
 
-  commitElements(api, next);
-  return moved;
+  const moved = new Map<string, SceneElement>();
+  for (const piece of pieces.values()) {
+    const { dx, dy } = shift(frame, elementsBounds(piece), alignment);
+    for (const e of piece) moved.set(e.id, patchElement(e, { x: e.x + dx, y: e.y + dy }));
+  }
+
+  commitElements(api, elements.map((e) => moved.get(e.id) ?? e));
+  return moved.size;
 }
