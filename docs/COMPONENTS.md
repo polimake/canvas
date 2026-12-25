@@ -73,7 +73,7 @@ bundle de servidor (`window is not defined`). Pasando datos, eso no pasa.
 | `nativeImageExport` | `boolean` | Por defecto `true`. **Ponlo a `false` si la escena puede tener imágenes por URL remota.** |
 | `saveFile` | `((blob, name) => void \| boolean \| Promise<void \| boolean>) \| null` | Quién guarda lo exportado. Sin él, se descarga con el navegador. Con `null` no se ofrece exportar. Si devuelve `false`, la persona ha cancelado: no se avisa y, al exportar todas las páginas, no se siguen pidiendo. |
 | `onExportError` | `(error) => void` | No se ha podido exportar. El menú ya está cerrado: decirlo es cosa del host. |
-| `slides.onInsertImage` | `() => void` | Inserta una imagen que elige el host. Sin él, el botón abre el panel `library`, si lo hay. |
+| `slides.onInsertImage` | `() => void` | Inserta una imagen que elige el host, también desde Elementos. Sin él, el botón de Presentación abre el panel `library`, si lo hay, y el de Elementos usa la herramienta de Excalidraw. |
 | `slides.presenterView` | `boolean` | Por defecto `true`. `false` esconde la vista del orador, donde no se puedan abrir ventanas. |
 
 Sobre `nativeImageExport`: el diálogo propio de Excalidraw carga las imágenes con

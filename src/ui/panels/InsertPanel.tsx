@@ -6,10 +6,12 @@ import { insertTextPreset, TEXT_PRESETS } from '../../core/text';
 import { ArrowIcon, DrawIcon, EraserIcon, FrameIcon, ImageIcon, LineIcon } from '../shared/icons';
 import { mergeLabels, textPresetLabel, type PartialLabels } from '../shared/labels';
 
-export function InsertPanel({ api, pageId, text = false, tools = false, labels, families }: {
+export function InsertPanel({ api, pageId, text = false, tools = false, onInsertImage, labels, families }: {
   api: ExcalidrawImperativeAPI; pageId: string | null; text?: boolean;
   /** Con todas las herramientas (vista Canva, que no tiene barra). */
   tools?: boolean; labels?: PartialLabels;
+  /** El host elige la imagen y la mete en la página. Sin él, la herramienta de Excalidraw. */
+  onInsertImage?: () => void;
   families?: { heading: string | null; body: string | null };
 }) {
   const [query, setQuery] = useState('');
@@ -68,7 +70,8 @@ export function InsertPanel({ api, pageId, text = false, tools = false, labels, 
     {tools ? drawing.filter(group => group.items.length).map(group => <div key={group.title}>
       <h4 className="canvas2-resource-title">{group.title}</h4>
       <div className="canvas2-element-grid">
-        {group.items.map(item => <button key={item.type} type="button" onClick={() => api.setActiveTool({ type: item.type })}>
+        {group.items.map(item => <button key={item.type} type="button"
+          onClick={() => item.type === 'image' && onInsertImage ? onInsertImage() : api.setActiveTool({ type: item.type })}>
           <item.icon /><span>{item.label}</span>
         </button>)}
       </div>

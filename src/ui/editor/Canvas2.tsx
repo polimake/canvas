@@ -1242,7 +1242,8 @@ export function Canvas2Editor({
     // se esconde o cambia de sitio.
     if (layoutWorkspace !== 'excalidraw') {
       workspacePanels.push({ id: 'elements', title: L.workspace.elements,
-        content: <InsertPanel api={api} pageId={activePageId} labels={L} tools={layoutWorkspace === 'design'} /> });
+        content: <InsertPanel api={api} pageId={activePageId} labels={L} tools={layoutWorkspace === 'design'}
+          onInsertImage={slidesHost?.onInsertImage} /> });
       workspacePanels.push({ id: 'text', title: L.workspace.text,
         content: <InsertPanel api={api} pageId={activePageId} text labels={L}
           families={{ heading: brand.headingFamily, body: brand.bodyFamily }} /> });
