@@ -243,8 +243,10 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   z-index: 99999;
 }
 /* Y sin lo que aquí no lleva a nada: la biblioteca de Excalidraw no se ve, y un
-   marco es una página («Meter la selección en un marco» se la llevaba a otra). */
+   marco es una página: «Meter la selección en un marco» se la llevaba a otra, y
+   «Eliminar todos los elementos del marco» los dejaba sueltos, tapados por ella. */
 [data-canvas2] .context-menu :is(li[data-testid="addToLibrary"], li[data-testid="addToLibrary"] + hr),
+[data-canvas2-artboards] .context-menu li[data-testid="removeAllElementsFromFrame"],
 [data-canvas2-artboards] .context-menu :is(li[data-testid="wrapSelectionInFrame"], li[data-testid="wrapSelectionInFrame"] + hr) {
   display: none;
 }

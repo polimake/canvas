@@ -773,6 +773,18 @@ const PRUEBAS = [
     await elige("Desbloquear");
     assert.equal(await azul(), false);
   }],
+  ["botón derecho en una página: sin las opciones de marco que sueltan lo que lleva", "", async (p) => {
+    await abierto(p);
+    await p.marco.getByText("50%").waitFor();
+    await p.pagina.waitForTimeout(400); // la vista acaba de encajarse
+    const caja = await p.marco.getByText("Página 1", { exact: true }).first().boundingBox();
+    const menu = p.marco.locator(".context-menu"), opcion = (t) => menu.getByText(t, { exact: true });
+    // Por el borde, que es por donde se elige la página.
+    await p.pagina.mouse.click(caja.x + 1, caja.y + 260, { button: "right" });
+    await opcion("Seleccionar todos los elementos en el marco").waitFor();
+    assert.equal(await opcion("Eliminar todos los elementos del marco").isVisible(), false);
+    await p.foto("menu-pagina");
+  }],
   ["botón derecho › «Enviar al fondo» no esconde nada bajo el papel", "", async (p) => {
     await abierto(p);
     await p.pagina.setViewportSize({ width: 1100, height: 520 });
