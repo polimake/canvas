@@ -685,6 +685,34 @@ const PRUEBAS = [
     await p.pagina.keyboard.press("Control+Shift+s");
     await p.marco.getByText("aún no puede guardar copias").waitFor();
   }],
+  ["«Otro color…» del fondo es un paso de deshacer, suyo y de nadie más", "", async (p) => {
+    await abierto(p);
+    const fondo = async () => {
+      await p.pagina.waitForTimeout(400); // lo que tarda en dar el cambio
+      await p.pagina.keyboard.press("Control+s");
+      await p.estado("Guardado");
+      const e = await p.escena();
+      return [e.elements.find((x) => x.customData?.c2 === "pageBackground").backgroundColor, nuevos(e).length];
+    };
+    await p.dibujar(480, 480);
+    assert.deepEqual(await fondo(), ["#ffffff", 1]);
+    await p.marco.getByRole("button", { name: "Diseño", exact: true }).click();
+    // Como lo hace el selector: colores al arrastrar, y al cerrarlo el último otra vez.
+    await p.marco.locator('input[type="color"]').evaluate((e) => {
+      for (const color of ["#ffeeee", "#ff8888", "#ff0000"]) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, color);
+        e.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      e.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.deepEqual(await fondo(), ["#ff0000", 1]);
+    await p.dibujar(480, 560);
+    assert.deepEqual(await fondo(), ["#ff0000", 2]);
+    await p.pagina.keyboard.press("Control+z");
+    assert.deepEqual(await fondo(), ["#ff0000", 1]);
+    await p.pagina.keyboard.press("Control+z");
+    assert.deepEqual(await fondo(), ["#ffffff", 1]);
+  }],
   ["un marco dibujado despacio es una página, y al deshacerlo se va también su papel", "", async (p) => {
     await abierto(p);
     const papeles = async () => {

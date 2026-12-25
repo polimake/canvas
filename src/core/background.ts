@@ -313,8 +313,8 @@ export function getPageBackground(
 /**
  * Set (or replace) a page's background color. Pass `null` to remove it.
  * Re-coloring PATCHES the existing paper in place — same element id, one
- * history-visible change. `capture: 'transient'` is for live previews (the
- * color-input drag); the final pick commits 'undoable'.
+ * history-visible change. The color-input drag previews with `capture: 'never'`
+ * and the final pick commits 'undoable' (see `DesignPanel`).
  * Returns the background element id, or null when removing.
  */
 export function setPageBackgroundColor(

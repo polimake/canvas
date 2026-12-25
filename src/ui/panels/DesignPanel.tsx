@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { ExcalidrawImperativeAPI } from '../../core/excal';
 import { BrandGallery } from './BrandGallery';
 import { listPages, goToPage, type PageInfo } from '../../core/pages';
@@ -55,6 +55,24 @@ export function DesignPanel({
   const [pages, setPages] = useState<PageInfo[]>(() => listPages(api));
 
   const activePage = pages.find((p) => p.id === activePageId) ?? null;
+
+  // «Otro color…» se ve mientras se elige, sin apuntarlo; al cerrarse el selector
+  // se vuelve al de antes y se pone el elegido, en un solo paso de deshacer. Lo
+  // avisa con `change`, que React se calla porque el valor ya es ese.
+  const colorInput = useRef<HTMLInputElement>(null);
+  const colorBefore = useRef<string | null>(null);
+  useEffect(() => {
+    const input = colorInput.current;
+    if (!input || !activePageId) return;
+    const commit = () => {
+      if (!colorBefore.current) return;
+      setPageBackgroundColor(api, activePageId, colorBefore.current, { capture: 'never' });
+      colorBefore.current = null;
+      setPageBackgroundColor(api, activePageId, input.value);
+    };
+    input.addEventListener('change', commit);
+    return () => input.removeEventListener('change', commit);
+  });
 
   // Los fondos del cliente delante: la paleta de la marca es la que se acaba
   // usando, no una tira de pasteles genéricos. `resolveBrandKit` ya devuelve hex
@@ -144,18 +162,15 @@ export function DesignPanel({
               />
             ))}
             <input
+              ref={colorInput}
               type="color"
               aria-label={L.menu.backgroundOther}
               title={L.menu.backgroundOther}
               value={getPageBackground(api, activePage.id) || '#ffffff'}
-              onChange={(e) =>
-                // Vista previa mientras se arrastra el selector; se pliega en el
-                // commit final deshacible (capture 'transient').
-                setPageBackgroundColor(api, activePage.id, e.target.value, {
-                  capture: 'transient',
-                })
-              }
-              onBlur={(e) => setPageBackgroundColor(api, activePage.id, e.target.value)}
+              onChange={(e) => {
+                colorBefore.current ??= getPageBackground(api, activePage.id) || '#ffffff';
+                setPageBackgroundColor(api, activePage.id, e.target.value, { capture: 'never' });
+              }}
               style={{
                 width: 24,
                 height: 20,
