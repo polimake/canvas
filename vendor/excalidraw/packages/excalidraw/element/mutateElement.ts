@@ -44,8 +44,11 @@ export const mutateElement = <TElement extends Mutable<ExcalidrawElement>>(
       typeof startBinding !== "undefined" ||
       typeof endBinding !== "undefined") // manual binding to element
   ) {
+    // Al pasar una flecha a codo, `element` es una copia que aún no está en la
+    // escena: sin buscarla por su id, una unida a otras formas quedaba en diagonal.
+    const scene = Scene.getScene(element) ?? Scene.getScene(element.id);
     const elementsMap = toBrandedType<NonDeletedSceneElementsMap>(
-      Scene.getScene(element)?.getNonDeletedElementsMap() ?? new Map(),
+      scene?.getNonDeletedElementsMap() ?? new Map(),
     );
 
     updates = {

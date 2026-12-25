@@ -540,6 +540,32 @@ const PRUEBAS = [
     await cambiaron(p, 1);
     assert.equal(nuevos(await p.escena())[0].endArrowhead, "triangle_outline");
   }],
+  ["flechas: una unida a dos formas pasa a codo", "", async (p) => {
+    await abierto(p);
+    await p.dibujar(480, 540);
+    await p.dibujar(760, 660);
+    await p.pagina.mouse.move(573, 560);
+    await p.pagina.keyboard.press("a");
+    await p.pagina.mouse.down();
+    await p.pagina.mouse.move(757, 690, { steps: 8 });
+    await p.pagina.mouse.up();
+    const flecha = async () => (await p.escena()).elements.find((e) => e.type === "arrow");
+    await p.pagina.keyboard.press("Control+s");
+    await p.estado("Guardado");
+    const recta = await flecha();
+    assert.ok(recta.startBinding && recta.endBinding && recta.points.length === 2);
+    await p.marco.getByTestId("elbow-arrow").locator("xpath=ancestor-or-self::label").click();
+    await p.pagina.keyboard.press("Control+s");
+    await p.estado("Guardado");
+    const { points } = await flecha();
+    assert.ok(points.length > 2 && points.slice(1).every(([x, y], i) => x === points[i][0] || y === points[i][1]), JSON.stringify(points));
+    await p.foto("flecha-en-codo");
+    await p.pagina.keyboard.press("Control+z");
+    await p.pagina.keyboard.press("Control+s");
+    await p.estado("Guardado");
+    const vuelta = await flecha();
+    assert.deepEqual([vuelta.elbowed, vuelta.points.length], [false, 2]);
+  }],
   ["copiar y pegar elementos", "", async (p) => {
     await abierto(p);
     await p.dibujar();
