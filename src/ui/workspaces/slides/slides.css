@@ -48,7 +48,7 @@
   /* Botones de 28 px (32 de serie): con una flecha, la fila entera cabe en 1440. */
   --default-button-size: 1.75rem;
   display: flex; flex-direction: row; align-items: center; gap: 6px;
-  width: max-content; height: 40px;
+  width: max-content; height: 100%;
 }
 .canvas2-workspace[data-workspace="slides"] [data-canvas2] .selected-shape-actions .panelColumn > * {
   flex-shrink: 0; margin: 0;

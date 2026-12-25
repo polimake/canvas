@@ -1276,7 +1276,7 @@ export function Canvas2Editor({
     content: <BrandGallery api={api} activePageId={activePageId} brandKit={brandKit} theme={theme} labels={L} embedded /> });
   if (!viewMode && api && pages) workspacePanels.push({ id: 'design', title: L.workspace.page,
     content: <DesignPanel api={api} activePageId={activePageId} theme={theme} brandKit={brandKit} labels={L}
-      brand={false} compact={layoutWorkspace === 'advanced' && !narrow} /> });
+      brand={false} compact={layoutWorkspace === 'advanced' && !narrow} allPages={slidesActive} /> });
   if (!viewMode && agentPanel) workspacePanels.push({ id: 'agent', title: L.dock.agent, content: agentPanel });
   if (!viewMode && api && layers && pages) workspacePanels.push({ id: 'layers', title: L.dock.layers,
     content: <LayersPanel api={api} activePageId={activePageId} theme={theme} labels={L} embedded /> });

@@ -515,6 +515,34 @@ const PRUEBAS = [
     await p.pagina.waitForTimeout(600);
     assert.deepEqual((await p.escena()).elements.filter((e) => e.type === "rectangle" && e.id.length === 1).map((e) => e.id), ["a", "b"]);
   }],
+  ["Presentación: buscar lleva a la diapositiva, Escape cierra el menú y el tamaño es de todas", "?sinabrir", async (p) => {
+    const letra = { width: 400, height: 60, fontSize: 48, fontFamily: 5, textAlign: "left", verticalAlign: "top", containerId: null, lineHeight: 1.25, autoResize: true };
+    const paginas = [1, 2, 3].flatMap((n) => [elemento("frame", `p${n}`, (n - 1) * 1128, 0, 1080, 1080, { name: `Página ${n}` }),
+      elemento("text", `t${n}`, (n - 1) * 1128 + 100, 100, 400, 60, { ...letra, frameId: `p${n}`, text: `Texto ${n}`, originalText: `Texto ${n}` })]);
+    await p.abrirCon({}, comoFichero({ ...variado(), workspace: "slides", elements: paginas }));
+    await p.pagina.setViewportSize({ width: 1100, height: 720 });
+    await p.pagina.waitForTimeout(600);
+    await p.marco.getByRole("menuitem", { name: "Archivo" }).click();
+    await p.pagina.keyboard.press("Escape");
+    assert.equal(await p.marco.getByRole("menu").count(), 0, "el menú sigue abierto");
+    await p.marco.getByRole("button", { name: "Buscar en la presentación" }).click();
+    await p.pagina.keyboard.type("Texto 3");
+    await p.marco.locator(".layer-ui__result-item").click();
+    await p.pagina.waitForTimeout(900);
+    await p.foto("buscar-diapositiva");
+    assert.equal(await p.marco.locator('[data-slide-id="p3"] .canvas2-slides-thumb').getAttribute("aria-current"), "true");
+    const blanco = await p.dentro().evaluate(() => {
+      const c = document.querySelector("canvas.static"), { data } = c.getContext("2d").getImageData(c.width / 2, c.height / 2, 1, 1);
+      return [...data.slice(0, 3)].join();
+    });
+    assert.equal(blanco, "255,255,255", "la 3 no está a la vista");
+    await p.marco.getByRole("button", { name: "Fondo", exact: true }).click();
+    await p.marco.getByRole("button", { name: /16:9/ }).click();
+    await p.pagina.waitForTimeout(500);
+    await p.pagina.keyboard.press("Control+s");
+    await p.pagina.waitForTimeout(700);
+    assert.deepEqual((await p.escena()).elements.filter((e) => e.type === "frame").map((e) => e.width), [1920, 1920, 1920]);
+  }],
   ["Presentación: lo elegido en una diapositiva no se borra desde otra", "?sinabrir", async (p) => {
     await p.abrirCon({}, comoFichero({ ...variado(), workspace: "slides" }));
     await p.pagina.setViewportSize({ width: 1100, height: 720 });

@@ -51,7 +51,7 @@ export function SlidesMenu({ label, items, onClose, style, autoFocus = true, kee
   const [openSub, setOpenSub] = useState<number | null>(null);
   const [fitStyle, setFitStyle] = useState<CSSProperties>({});
 
-  // Que no se salga por abajo del editor: si no cabe, sube lo que sobre. Se
+  // Que no se salga del editor por abajo ni por la derecha: se aparta lo que sobre. Se
   // mide contra el espacio entero y no contra su padre (la barra de menús
   // mide 34 px y lo subía siempre, tapando el propio botón).
   useLayoutEffect(() => {
@@ -59,8 +59,9 @@ export function SlidesMenu({ label, items, onClose, style, autoFocus = true, kee
     const box = (el?.closest('.canvas2-slides') ?? el?.offsetParent)?.getBoundingClientRect();
     if (!el || !box) return;
     const r = el.getBoundingClientRect();
-    const overflow = r.bottom - box.bottom + 8;
-    if (overflow > 0) setFitStyle({ transform: `translateY(-${Math.min(overflow, Math.max(0, r.top - box.top - 8))}px)` });
+    const up = Math.max(0, Math.min(r.bottom - box.bottom + 8, r.top - box.top - 8));
+    const left = Math.max(0, r.right - box.right + 8);
+    if (up || left) setFitStyle({ transform: `translate(-${left}px, -${up}px)` });
   }, []);
 
   // Al abrir (y cuando se pide): no en cada render, o el foco saltaría al primero.

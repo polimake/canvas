@@ -152,6 +152,8 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     setTransitionOpen(value === 'transition');
     props.onOpenPanelChange?.(value === 'transition' ? null : value);
   };
+  // El buscador de Excalidraw se abre en el sitio de los paneles: uno u otro.
+  useEffect(() => { if (openPanel) api.toggleSidebar?.({ name: 'default', force: false }); }, [api, openPanel]);
   const [view, setView] = useState<'slide' | 'grid'>('slide');
   const [menusHidden, setMenusHidden] = useState(false);
   const [filmstripHidden, setFilmstripHidden] = useState(false);
@@ -177,7 +179,8 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
   /** Dónde estaba la activa: si desaparece (borrar, deshacer), se queda la de su sitio. */
   const lastIndex = useRef(0);
   if (activeIndex >= 0) lastIndex.current = activeIndex;
-  const activate = useCallback((id: string) => onActiveChange(id), [onActiveChange]);
+  // Volver a pulsar la activa la encaja otra vez: es como se recupera si se ha ido de la vista.
+  const activate = (id: string) => (id === activePageId ? fitRef.current() : onActiveChange(id));
 
   // Siempre hay una diapositiva activa que existe. En los otros espacios eso lo
   // arregla seguir la vista; aquí la vista sigue a la activa, así que si esta
@@ -259,6 +262,25 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     const later = setTimeout(() => fitRef.current(), 360);
     return () => clearTimeout(later);
   }, [deck.slides]);
+
+  // El buscador de Excalidraw lleva la vista (300 ms) al texto que encuentra, y
+  // las otras diapositivas están tapadas: se pasa a la suya y se vuelve a encajar.
+  useEffect(() => {
+    let found = -1;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const stop = api.onChange(() => {
+      const matches = api.getAppState().searchMatches ?? [];
+      const at = matches.findIndex((match) => match.focus);
+      if (at === found) return;
+      found = at;
+      const slide = api.getSceneElements().find((e) => e.id === matches[at]?.id)?.frameId;
+      if (!slide) return;
+      onActiveChange(slide);
+      clearTimeout(later);
+      later = setTimeout(() => fitRef.current(), 360);
+    });
+    return () => { stop(); clearTimeout(later); };
+  }, [api, onActiveChange]);
 
   // Las opciones de formato de Excalidraw, dentro de la píldora (slides.css).
   // Se colocan respecto a su contenedor (`FixedSideContainer`), que Excalidraw
@@ -616,7 +638,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
         }}
         menusHidden={menusHidden}
         viewMode={viewMode}
-        onSearch={() => api.toggleSidebar({ name: 'default', tab: 'search' })}
+        onSearch={() => { setOpenPanel(null); api.toggleSidebar({ name: 'default', tab: 'search' }); }}
         onNewSlide={() => newSlide(api, activePageId, newSize, labels.pages, activate)}
         onUndo={() => runCanvasKey(root(), 'undo')}
         onRedo={() => runCanvasKey(root(), 'redo')}

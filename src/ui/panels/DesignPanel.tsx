@@ -34,6 +34,8 @@ export interface DesignPanelProps {
   brand?: boolean;
   /** Tamaño en desplegable y medidas en una fila, para el dock de Experta. */
   compact?: boolean;
+  /** El tamaño es de todas las páginas (Presentación). */
+  allPages?: boolean;
   /** `projects.brandKit` crudo; lo traduce `BrandGallery`. */
   brandKit?: BrandKitInput | null;
   /** Textos, inyectados por el host (ver labels.ts). */
@@ -48,6 +50,7 @@ export function DesignPanel({
   brandKit,
   brand = true,
   compact = false,
+  allPages = false,
   labels: labelsProp,
 }: DesignPanelProps) {
   const L = mergeLabels(labelsProp);
@@ -137,6 +140,7 @@ export function DesignPanel({
             theme={theme}
             labels={L}
             compact={compact}
+            allPages={allPages}
             onResized={() => goToPage(api, activePage.id)}
           />
 

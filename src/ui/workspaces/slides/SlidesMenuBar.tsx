@@ -55,7 +55,7 @@ export function SlidesMenuBar({ title, menus, label, status, end }: SlidesMenuBa
           // Dentro de un submenú las flechas son suyas (SlidesMenu las para).
           e.preventDefault();
           step(open.id, e.key === 'ArrowRight' ? 1 : -1);
-        }
+        } else if (e.key === 'Escape') closeMenu();
       }}>
       {title && <span className="canvas2-slides-title">{title}</span>}
       {menus.map((menu) => (
