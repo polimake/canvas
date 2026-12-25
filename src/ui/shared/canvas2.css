@@ -234,6 +234,11 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   z-index: 99999;
 }
 
+/* El del botón derecho, igual: la tira de páginas le tapaba «Borrar». */
+[data-canvas2] .popover:has(> .context-menu) {
+  z-index: 99999;
+}
+
 /* Hide Excalidraw's bottom-right Help ("Ayuda") button. */
 [data-canvas2] .help-icon {
   display: none !important;

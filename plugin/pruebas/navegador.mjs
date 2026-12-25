@@ -546,6 +546,11 @@ const PRUEBAS = [
     await p.pagina.mouse.click(482, 565, { button: "right" });
     await p.marco.locator(".context-menu").getByText("Copiar", { exact: true }).waitFor();
     assert.equal(await p.marco.locator(".context-menu").getByText("Pegar", { exact: true }).isVisible(), false);
+    const encima = await p.dentro().evaluate(() => [...document.querySelectorAll(".context-menu li")].filter((e) => e.checkVisibility()).map((e) => {
+      const r = e.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].every((f) => e.contains(document.elementFromPoint(r.x + r.width * f, r.y + r.height / 2)));
+    }));
+    assert.ok(encima.length > 10 && encima.every(Boolean), "algo tapa el menú");
     await p.pagina.keyboard.press("Escape");
     await p.pagina.keyboard.press("Control+c");
     await p.pagina.mouse.move(560, 460);
