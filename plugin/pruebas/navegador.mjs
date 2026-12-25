@@ -770,6 +770,19 @@ const PRUEBAS = [
     await elige("Desbloquear");
     assert.equal(await azul(), false);
   }],
+  ["botón derecho › «Enviar al fondo» no esconde nada bajo el papel", "", async (p) => {
+    await abierto(p);
+    await p.pagina.setViewportSize({ width: 1100, height: 520 });
+    await p.pagina.waitForTimeout(500);
+    const caja = await p.marco.getByText("Página 1", { exact: true }).first().boundingBox();
+    await p.pagina.mouse.click(caja.x + 50, caja.y + 90, { button: "right" });
+    await p.marco.locator(".context-menu").getByText("Enviar al fondo", { exact: true }).click();
+    await p.pagina.waitForTimeout(900);
+    await p.pagina.keyboard.press("Control+s");
+    await p.pagina.waitForTimeout(600);
+    const { elements } = await p.escena(), azul = elements.find((e) => e.id === "r1");
+    assert.deepEqual(elements.filter((e) => e.frameId === azul.frameId).slice(0, 2).map((e) => e.customData?.c2 ?? e.id), ["pageBackground", "r1"]);
+  }],
   ["copiar y pegar elementos", "", async (p) => {
     await abierto(p);
     await p.dibujar();

@@ -1148,11 +1148,27 @@ export function Canvas2Editor({
    * recoloca bajo el cursor sino al soltar. Los commits son invisibles al
    * historial: es la forma canónica de la escena, no una edición del usuario.
    */
+  /**
+   * ¿Está pulsado el botón principal, o el dedo? `cursorButton` no lo dice: con el
+   * botón derecho o con dos dedos, Excalidraw lo deja en `down` después de soltar.
+   */
+  const pressing = useRef(false);
+  useEffect(() => {
+    const down = (e: PointerEvent) => { if (e.button === 0 && e.isPrimary !== false) pressing.current = true; };
+    const up = (e: Event) => { if ((e as PointerEvent).isPrimary !== false) pressing.current = false; };
+    window.addEventListener('pointerdown', down, true);
+    const ends = ['pointerup', 'pointercancel', 'blur'];
+    for (const end of ends) window.addEventListener(end, up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      for (const end of ends) window.removeEventListener(end, up, true);
+    };
+  }, []);
   const normalizePages = useDebouncedCallback(() => {
     const live = apiRef.current;
     // A medio gesto no: al soltar vuelve a llamarse. Un marco dibujado despacio
     // se cambiaba por otro bajo el ratón y se quedaba de página de 0×0.
-    if (!live || !didInitPages.current || live.getAppState()?.cursorButton === 'down') return;
+    if (!live || !didInitPages.current || pressing.current) return;
     ensurePagePapers(live, 'never');
     relayoutPages(live, 'never', pageNames.current);
   }, 600);
@@ -1162,12 +1178,12 @@ export function Canvas2Editor({
     // de una escena antigua ya la hace la inicialización de arriba: normalizar
     // aquí solo emitiría cambios de escena en una sesión que no edita.
     if (!pages || !api || viewMode) return;
-    return api.onChange((_elements, appState) => {
+    return api.onChange(() => {
       // El papel no espera al normalizador: lo que se suelta en otra página
       // queda debajo del papel nuevo y desaparecía 600 ms (o más, si el ratón
       // seguía moviéndose). Se hunde en cuanto se suelta; mientras se arrastra
       // no, que un commit a medio gesto le cambia la escena a Excalidraw.
-      if (didInitPages.current && appState?.cursorButton !== 'down' && hasRaisedPaper(api.getSceneElements())) {
+      if (didInitPages.current && !pressing.current && hasRaisedPaper(api.getSceneElements())) {
         ensurePagePapers(api, 'never');
       }
       normalizePages();
