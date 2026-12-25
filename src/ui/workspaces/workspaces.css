@@ -112,6 +112,8 @@
   position: absolute; right: 0; top: 42px; bottom: 28px; width: var(--c2-panel); min-height: 0;
   display: flex; flex-direction: column; gap: 2px; background: var(--c2-gap); box-shadow: -2px 0 0 var(--c2-gap);
 }
+/* Con los tres grupos plegados, el dock es lo que ocupan sus pestañas. */
+.canvas2-advanced-panels:not(:has(.canvas2-dock-group:not([data-shut]))) { bottom: auto; }
 .canvas2-workspace { --c2-gap: #e2ddd3; --c2-dock: #ffffff; --c2-dock-tab: #f5f2ec; }
 .canvas2-workspace[data-theme="dark"] { --c2-gap: #11100e; --c2-dock: #262420; --c2-dock-tab: #1f1d1a; }
 .canvas2-dock-group { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 28px; background: var(--c2-dock); }
