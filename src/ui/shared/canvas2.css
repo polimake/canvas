@@ -724,6 +724,8 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2] > .canvas2-mode-tools[data-narrow] { left: 8px; right: auto; top: 64px; bottom: auto; margin: 0; }
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2][data-canvas2-readonly] > .canvas2-mode-tools[data-narrow] { top: 8px; }
 [data-canvas2-narrow] .mobile-misc-tools-container { flex-direction: row !important; }
+/* Si caben al lado de las herramientas, ahí y en columna: debajo caían sobre la cabecera de la página. */
+@container (min-width: 570px) { [data-canvas2-narrow] .mobile-misc-tools-container { top: -8px; flex-direction: column !important; } }
 @media (pointer: coarse) { .canvas2-mode-tools[data-narrow] { height: 48px; } .canvas2-mode-tools[data-narrow] button { height: 40px; min-width: 40px; } }
 
 /* Ver y Comentar (solo lectura): el menú de arriba a la izquierda se queda, con
