@@ -48,11 +48,12 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     /** Lo que tarda en contestar, en ms. */
     retardo: 0,
     alCambiar: () => {},
-    poner(ref, contenido, revision = "r1") {
-      ficheros.set(ref, { bytes: typeof contenido === "string" ? new TextEncoder().encode(contenido) : contenido, revision });
+    poner(ref, contenido) {
+      const bytes = typeof contenido === "string" ? new TextEncoder().encode(contenido) : contenido;
+      ficheros.set(ref, { bytes, revision: revisionDe(bytes) });
       falso.alCambiar();
     },
-    ponerBorrador: (ref, contenido, revision) => void borradores.set(ref, { bytes: new TextEncoder().encode(contenido), revision }),
+    ponerBorrador: (ref, contenido, revision = falso.revision(ref)) => void borradores.set(ref, { bytes: new TextEncoder().encode(contenido), revision }),
     texto: (ref) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(ficheros.get(ref).bytes),
     revision: (ref) => ficheros.get(ref).revision,
     pidio: (metodo) => pedidos.filter((p) => p.metodo === metodo),
@@ -68,12 +69,13 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     avisar: (aviso, datos) => puerto.postMessage({ aviso, datos }),
     /** Otro programa escribe el fichero, y se avisa al plugin. */
     cambiarFuera(ref, contenido, { avisar = true } = {}) {
-      falso.poner(ref, contenido, nuevaRevision());
+      falso.poner(ref, contenido);
       if (avisar) falso.avisar("alCambiarFuera", { ref, revision: falso.revision(ref) });
     },
   };
   let revisiones = 1;
-  const nuevaRevision = () => `r${++revisiones}`;
+  // Como la de verdad, sale del contenido: el mismo contenido, la misma revisión.
+  const revisionDe = (bytes) => `r${bytes.reduce((h, b) => (Math.imul(h, 31) + b) | 0, bytes.length)}`;
   const error = (codigo, mensaje = codigo) => Object.assign(new Error(mensaje), { codigo });
   const hayBytes = (bytes) => {
     if (!(bytes instanceof ArrayBuffer)) throw error("entrada");
@@ -167,7 +169,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       borradores.set(ref, { bytes: nuevos, revision });
       if (falso.falloAlGuardar) throw error(falso.falloAlGuardar);
       borradores.delete(ref);
-      falso.poner(ref, nuevos, nuevaRevision());
+      falso.poner(ref, nuevos);
       return { revision: falso.revision(ref) };
     },
     "documento.borrador": ({ ref, bytes, revision }) => {
@@ -183,7 +185,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       borradores.delete(abierta);
       caducadas.add(abierta);
       const ref = `copia-${++revisiones}`;
-      falso.poner(ref, hayBytes(bytes), nuevaRevision());
+      falso.poner(ref, hayBytes(bytes));
       abierta = ref;
       return { ref, revision: falso.revision(ref), nombre: falso.nombreDeLaCopia };
     },

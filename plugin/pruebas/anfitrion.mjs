@@ -46,7 +46,7 @@ addEventListener("message", (e) => {
   nucleo.conflictoSinRevision = q.has("hoy");
   nucleo.poner("ref-opaca", contenido);
   if (q.has("lectura")) nucleo.soloLectura = "fichero";
-  if (q.has("borrador")) nucleo.ponerBorrador("ref-opaca", contenido.replaceAll('"Hola"', '"Del borrador"'), q.get("borrador") || "r1");
+  if (q.has("borrador")) nucleo.ponerBorrador("ref-opaca", contenido.replaceAll('"Hola"', '"Del borrador"'), q.get("borrador") || undefined);
   nucleo.alCambiar = () => (document.querySelector("#dice").textContent = "Revisión " + nucleo.revision("ref-opaca"));
   marco.contentWindow.postMessage({ polimake: "puerto" }, "${origen}", [port2]);
   window.inicio = performance.now();

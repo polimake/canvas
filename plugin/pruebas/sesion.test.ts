@@ -334,7 +334,7 @@ describe("borradores", () => {
     await pasa(1);
     await vi.waitFor(() => expect(hay()).toBe(1));
     const b = m.falso.borradores.get("a");
-    expect(b.revision).toBe("r1");
+    expect(b.revision).toBe(m.falso.revision("a"));
     expect(new TextDecoder().decode(b.bytes)).toContain('"Mío"');
     m.dar();
     await pasa(ESPERA_DEL_BORRADOR * 2);
@@ -346,7 +346,7 @@ describe("borradores", () => {
   it("ofrece el que quedó, y recuperarlo lo guarda", async () => {
     const m = montar();
     m.falso.poner("a", ORIGINAL);
-    m.falso.ponerBorrador("a", con("Del borrador"), "r1");
+    m.falso.ponerBorrador("a", con("Del borrador"));
     await m.abrir();
     expect(m.sesion.vista.borrador).toBe("igual");
     expect(await m.sesion.guardarYa()).toBe(true);
@@ -373,7 +373,7 @@ describe("borradores", () => {
     const m = montar();
     m.falso.poner("a", ORIGINAL);
     m.falso.soloLectura = "fichero";
-    m.falso.ponerBorrador("a", con("Del borrador"), "r1");
+    m.falso.ponerBorrador("a", con("Del borrador"));
     await m.abrir();
     m.sesion.recuperarBorrador();
     await vi.waitFor(() => expect(m.sesion.vista.asentada).toBe(true));
@@ -387,7 +387,7 @@ describe("borradores", () => {
   it("uno que no se puede leer no se borra", async () => {
     const m = montar();
     m.falso.poner("a", ORIGINAL);
-    m.falso.ponerBorrador("a", "roto", "r1");
+    m.falso.ponerBorrador("a", "roto");
     await m.abrir();
     m.sesion.recuperarBorrador();
     await m.falso.cerrar();

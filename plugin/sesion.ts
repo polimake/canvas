@@ -520,7 +520,7 @@ export class Sesion {
     // Lo de fuera estaba roto y aquí no se ha tocado nada: si ya se puede abrir, se abre.
     if (otraRota && firmaDeAhora(doc) === doc.guardada) return this.cargarLoDeFuera(doc, leido);
     // Vale lo que hay de verdad en el disco: el aviso puede ser de un guardado propio.
-    if (leido.revision === doc.revision) return;
+    if (!otraRota && leido.revision === doc.revision) return;
     if (!otraRota && iguales(doc.bytes, new Uint8Array(leido.bytes))) return void (doc.revision = leido.revision);
     if (this.hayCambios(doc) || doc.recuperado) {
       doc.revisionDeFuera = leido.revision;
