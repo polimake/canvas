@@ -64,6 +64,7 @@ export {
 export type {
   ExcalidrawImperativeAPI,
   ExcalidrawInitialDataState,
+  ExcalidrawProps,
 } from '@excalidraw/excalidraw/types';
 
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';

@@ -61,6 +61,15 @@ function recargarEscena(api: Canvas2Api, abierta: Abierta, langCode: string) {
   api.history.clear();
 }
 
+/** A donde lleva «Copiar el enlace al objeto». Con uno que no es de un objeto no hace nada. */
+function irAlObjeto(api: Canvas2Api, enlace: string) {
+  const id = /[?&]element=([^&#]+)/.exec(enlace)?.[1] ?? "";
+  const suyos = api.getSceneElements().filter((e) => e.id === id || e.groupIds.includes(id));
+  // Señalado, su página pasa a ser la que se ve: en Presentación, las demás están tapadas.
+  if (suyos.length) api.updateScene({ appState: { selectedElementIds: Object.fromEntries(suyos.map((e) => [e.id, true as const])) }, captureUpdate: CaptureUpdateAction.NEVER });
+  api.scrollToContent(enlace);
+}
+
 /** Lo de las fotos que necesita la sesión. `pagina`: la que se está viendo. */
 const lasFotosDe = (api: Canvas2Api, pagina: () => string | null): Pick<LienzoMontado, "pintar" | "insertar" | "ensenar"> => ({
   pintar: (fotos) => api.addFiles(fotos as never),
@@ -111,6 +120,12 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
         // Elegir o dejar Presentación cambia el diseño, y el lienzo no lo da hasta el siguiente cambio.
         onWorkspaceChange={() => mandos.current && sesion.cambiaLaMarca(clave, mandos.current.withWorkspace)}
         changeDebounceMs={150}
+        // Los que Excalidraw abriría en esta misma página (`isLocalLink`) se llevarían el editor.
+        onLinkOpen={({ link }, evento) => {
+          if (!link?.startsWith("/") && !link?.includes(location.origin)) return;
+          evento.preventDefault();
+          if (lienzo.current) irAlObjeto(lienzo.current, link);
+        }}
         fontOverrides={abierta.letras}
         theme={tema}
         langCode={langCode}

@@ -414,6 +414,37 @@ const PRUEBAS = [
     await p.pagina.keyboard.press("Escape");
     await p.marco.locator(".canvas2-slides-present-main").waitFor();
   }],
+  ["un enlace que se abriría aquí mismo no se lleva el editor, y el de un objeto va a él", "?sinabrir", async (p) => {
+    await p.pagina.waitForFunction(() => window.nucleo);
+    const aqui = await p.dentro().evaluate(() => ((window.vivo = true), location.href));
+    const con = async (link, mas) => {
+      const d = { ...variado(), ...mas };
+      d.elements.find((e) => e.id === "r1").link = link;
+      await p.abrirCon({}, comoFichero(d));
+      await p.pagina.waitForTimeout(800); // la vista va a su página
+    };
+    const globo = async () => {
+      await p.pagina.mouse.click(520, 380);
+      await p.marco.locator(".excalidraw-hyperlinkContainer-link").click();
+    };
+    for (const link of ["/algo", "//fuera.invalid/x", `https://fuera.invalid/?de=${new URL(aqui).origin}`]) {
+      await con(link);
+      await p.pagina.mouse.click(608, 321); // su icono
+      await globo();
+      await p.pagina.waitForTimeout(300);
+      assert.equal(await p.dentro().evaluate(() => window.vivo), true, link);
+      await p.marco.getByText("50%").waitFor();
+    }
+    await con(`${aqui}?element=e1`);
+    await globo();
+    await p.marco.getByText("100%").waitFor();
+    await con(`${aqui}?element=e1`, { workspace: "slides" });
+    await p.pagina.mouse.click(656, 324);
+    await p.marco.locator('[data-slide-id="p3"] [aria-current="true"]').waitFor();
+    await p.foto("enlace-a-un-objeto");
+    assert.equal(await p.dentro().evaluate(() => window.vivo), true);
+    assert.equal(await p.cuantos("documento.guardar"), 0);
+  }],
   ["copiar y pegar elementos", "", async (p) => {
     await abierto(p);
     await p.dibujar();

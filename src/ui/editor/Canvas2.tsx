@@ -9,6 +9,7 @@ import {
   getVisibleSceneBounds,
   CaptureUpdateAction,
   type ExcalidrawImperativeAPI,
+  type ExcalidrawProps,
   type SceneElement,
 } from '../../core/excal';
 import { PageNavigator } from '../navigation/PageNavigator';
@@ -156,6 +157,8 @@ export interface Canvas2EditorProps {
    * pasa por aquí; las del brand kit del proyecto se añaden aparte.
    */
   fontOverrides?: CustomFontFace[];
+  /** Se pulsa el enlace de un elemento. Con `event.preventDefault()` no se abre. */
+  onLinkOpen?: ExcalidrawProps['onLinkOpen'];
   /** Debounce window for `onSceneChange`, in ms. Defaults to 400. */
   changeDebounceMs?: number;
   /** Enable the fixed-size multi-page artboard model (frames-as-pages) and show
@@ -510,6 +513,7 @@ export function Canvas2Editor({
   onReady,
   nativeImageExport = true,
   fontOverrides,
+  onLinkOpen,
   changeDebounceMs = 400,
   pages = false,
   pageSize,
@@ -1398,6 +1402,7 @@ export function Canvas2Editor({
         // build de desarrollo eso lanza y el duplicado se pierde (ver
         // `core/duplicate.ts`).
         onDuplicate={(next, prev) => indexDuplicates(next, prev)}
+        onLinkOpen={onLinkOpen}
         excalidrawAPI={(instance) => {
           apiRef.current = instance;
           setApi(instance);

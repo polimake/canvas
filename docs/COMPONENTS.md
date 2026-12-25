@@ -38,6 +38,7 @@ Props, agrupadas por lo que hacen. Todas son opcionales salvo donde se diga.
 | `changeDebounceMs` | `number` | Por defecto `400`. |
 | `onReady` | `(api) => void` | Te entrega la API imperativa de Excalidraw al montar. |
 | `viewMode` | `boolean` | Solo lectura: oculta todo control que mute. |
+| `onLinkOpen` | `(element, event) => void` | Se pulsa el enlace de un elemento. Con `event.preventDefault()` no se abre. |
 | `theme` | `'light' \| 'dark'` | |
 | `langCode` | `string` | Por defecto `'es-ES'`. |
 | `className` | `string` | |
