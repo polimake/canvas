@@ -1321,6 +1321,7 @@ export function Canvas2Editor({
       // Al mirar o comentar el menú de arriba a la izquierda lleva solo lo que no edita.
       data-canvas2-readonly={viewMode ? '' : undefined}
       data-canvas2-no-embeds={embeds ? undefined : ''}
+      data-canvas2-artboards={pages ? '' : undefined}
       // `--c2-frame-tool`: el rótulo de una entrada de Excalidraw que su español
       // no traduce; lo pinta canvas2.css.
       style={{ position: 'relative', width: '100%', height: '100%',

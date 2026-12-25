@@ -343,7 +343,10 @@ import {
 } from "../components/hyperlink/Hyperlink";
 import { isLocalLink, normalizeLink, toValidURL } from "../data/url";
 import { shouldShowBoundingBox } from "../element/transformHandles";
-import { actionUnlockAllElements } from "../actions/actionElementLock";
+import {
+  actionUnlockAllElements,
+  isPagePaper,
+} from "../actions/actionElementLock";
 import { Fonts, getLineHeight } from "../fonts";
 import {
   getFrameChildren,
@@ -10439,10 +10442,12 @@ class App extends React.Component<AppProps, AppState> {
     }
 
     const { x, y } = viewportCoordsToSceneCoords(event, this.state);
-    const element = this.getElementAtPosition(x, y, {
+    const hit = this.getElementAtPosition(x, y, {
       preferSelected: true,
       includeLockedElements: true,
     });
+    // En el hueco de una página, el menú del lienzo y no el de su papel.
+    const element = hit && !isPagePaper(hit) ? hit : null;
 
     const selectedElements = this.scene.getSelectedElements(this.state);
     const isHittingCommonBoundBox =

@@ -658,6 +658,38 @@ const PRUEBAS = [
     await p.foto("alinear-con-texto");
     assert.ok(await boton.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), "no se ve");
   }],
+  ["botón derecho: en el hueco no coge el papel, lo bloqueado se desbloquea, y no corre el lienzo", "", async (p) => {
+    await abierto(p);
+    await p.pagina.setViewportSize({ width: 1100, height: 520 });
+    await p.pagina.waitForTimeout(500);
+    const caja = await p.marco.getByText("Página 1", { exact: true }).first().boundingBox();
+    const menu = p.marco.locator(".context-menu"), opcion = (t) => menu.getByText(t, { exact: true });
+    const abre = async (x, y) => (await p.pagina.mouse.click(caja.x + x, caja.y + y, { button: "right" }), menu.waitFor());
+    const elige = async (t) => {
+      await opcion(t).click();
+      await p.pagina.waitForTimeout(400);
+      await p.pagina.keyboard.press("Control+s");
+      await p.estado("Guardado");
+    };
+    const azul = async () => (await p.escena()).elements.find((e) => e.id === "r1").locked;
+    // El hueco: el menú del lienzo.
+    await abre(150, 160);
+    await opcion("Seleccionar todo").waitFor();
+    assert.deepEqual([await opcion("Duplicar").count(), await opcion("Borrar").count(), await opcion("Desbloquear todo").count()], [0, 0, 0]);
+    await p.pagina.keyboard.press("Escape");
+    // El menú más alto que lo que hay: no se lleva el lienzo con él.
+    const barra = () => p.marco.locator(".App-toolbar").first().evaluate((e) => e.getBoundingClientRect().y), antes = await barra();
+    await abre(50, 90);
+    assert.equal(await barra(), antes);
+    await p.foto("menu-ventana-baja");
+    for (const t of ["Meter la selección en un marco", "Añadir a la biblioteca", "Copiar el enlace al objeto"]) assert.equal(await opcion(t).isVisible(), false, t);
+    await elige("Bloquear");
+    assert.equal(await azul(), true);
+    await p.pagina.keyboard.press("Escape");
+    await abre(50, 90);
+    await elige("Desbloquear");
+    assert.equal(await azul(), false);
+  }],
   ["copiar y pegar elementos", "", async (p) => {
     await abierto(p);
     await p.dibujar();

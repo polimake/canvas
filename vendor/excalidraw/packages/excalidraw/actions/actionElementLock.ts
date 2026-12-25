@@ -8,6 +8,10 @@ import { CaptureUpdateAction } from "../store";
 import { arrayToMap } from "../utils";
 import { register } from "./register";
 
+/** El papel de una página de `@polimake/canvas`: fijo siempre, no es de nadie. */
+export const isPagePaper = (element: ExcalidrawElement) =>
+  element.customData?.c2 === "pageBackground";
+
 const shouldLock = (elements: readonly ExcalidrawElement[]) =>
   elements.every((el) => !el.locked);
 
@@ -37,7 +41,13 @@ export const actionToggleElementLock = register({
     const selectedElements = app.scene.getSelectedElements(appState);
     return (
       selectedElements.length > 0 &&
-      !selectedElements.some((element) => element.locked && element.frameId)
+      // Lo de una página bloqueada se suelta desbloqueando la página.
+      !selectedElements.some(
+        (element) =>
+          element.locked &&
+          element.frameId &&
+          app.scene.getElement(element.frameId)?.locked,
+      )
     );
   },
   perform: (elements, appState, _, app) => {
@@ -93,15 +103,17 @@ export const actionUnlockAllElements = register({
     const selectedElements = getSelectedElements(elements, appState);
     return (
       selectedElements.length === 0 &&
-      elements.some((element) => element.locked)
+      elements.some((element) => element.locked && !isPagePaper(element))
     );
   },
   perform: (elements, appState) => {
-    const lockedElements = elements.filter((el) => el.locked);
+    const lockedElements = elements.filter(
+      (el) => el.locked && !isPagePaper(el),
+    );
 
     return {
       elements: elements.map((element) => {
-        if (element.locked) {
+        if (element.locked && !isPagePaper(element)) {
           return newElementWith(element, { locked: false });
         }
         return element;
