@@ -128,6 +128,22 @@ describe('espacio Presentación', () => {
     expect((screen.getByRole('textbox', { name: 'Notas del orador' }) as HTMLTextAreaElement).value).toBe('');
   });
 
+  it('las notas se guardan al parar de escribir, sin salir de la caja, y una sola vez', () => {
+    vi.useFakeTimers();
+    mount();
+    const notes = screen.getByRole('textbox', { name: 'Notas del orador' }) as HTMLTextAreaElement;
+    fireEvent.focus(notes);
+    const antes = engine.commits.length;
+    for (const value of ['H', 'Ho', 'Hola ']) fireEvent.change(notes, { target: { value } });
+    expect(engine.commits).toHaveLength(antes);
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(engine.get().find((e) => e.id === 'p1')?.customData?.c2notes).toBe('Hola');
+    expect(notes.value).toBe('Hola ');
+    fireEvent.blur(notes);
+    expect(engine.commits).toHaveLength(antes + 1);
+    vi.useRealTimers();
+  });
+
   it('deshacer las notas (con la caja sin foco) se ve en la caja', () => {
     mount();
     const notes = screen.getByRole('textbox', { name: 'Notas del orador' }) as HTMLTextAreaElement;

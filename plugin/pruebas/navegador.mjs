@@ -403,6 +403,15 @@ const PRUEBAS = [
     assert.match(p.problemas.splice(0).join(), /export failed ErrorDelNucleo: medios.acabar/);
     assert.equal(await p.texto(), comoFichero(d));
   }],
+  ["Presentación: las notas a medio escribir se guardan al cerrar", "", async (p) => {
+    await abierto(p);
+    await p.marco.locator('[data-testid="main-menu-trigger"]').click();
+    await p.marco.getByRole("menuitemradio", { name: "Presentación" }).click();
+    await p.marco.getByRole("textbox", { name: "Notas del orador" }).click();
+    await p.pagina.keyboard.type("Saludar");
+    await p.pagina.evaluate(() => nucleo.cerrar());
+    assert.equal((await p.escena()).elements.find((e) => e.type === "frame").customData.c2notes, "Saludar");
+  }],
   ["Presentación: presenta dentro de la ventana, sin vista del orador", "", async (p) => {
     await abierto(p);
     await p.marco.locator('[data-testid="main-menu-trigger"]').click();

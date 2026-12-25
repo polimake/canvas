@@ -272,7 +272,11 @@ async function arrancar() {
     await trasElSaludo;
     await sesion.abrir(datos);
   });
-  nucleo.atender("alCerrar", () => sesion.cerrar());
+  nucleo.atender("alCerrar", () => {
+    // Lo que se está escribiendo en una caja pasa al diseño al salir de ella.
+    (document.activeElement as HTMLElement | null)?.blur();
+    return sesion.cerrar();
+  });
   nucleo.atender("herramienta", ({ nombre }: { nombre: string }) => {
     throw new ErrorDelNucleo("no_existe", `Diseños no tiene la herramienta «${nombre}»`);
   });

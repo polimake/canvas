@@ -16,17 +16,19 @@ export interface SpeakerNotesProps {
 /**
  * La caja de notas del orador, debajo de la diapositiva.
  *
- * Se escribe en local y se guarda al salir de la caja o al cambiar de
- * diapositiva: una entrada de deshacer por edición, no una por tecla. Mientras
- * no tiene el foco sigue a la escena, para que deshacer o la llegada de otra
- * versión del diseño se vean aquí.
+ * Se escribe en local y se guarda al parar un momento, al salir de la caja o al
+ * cambiar de diapositiva: una entrada de deshacer por pausa, no una por tecla.
+ * Mientras no tiene el foco sigue a la escena, para que deshacer o la llegada de
+ * otra versión del diseño se vean aquí.
  */
 export function SpeakerNotes({ api, pageId, label, placeholder, readOnly, style }: SpeakerNotesProps) {
   const [text, setText] = useState(() => (pageId ? getPageNotes(api, pageId) : ''));
   const focused = useRef(false);
   const dirty = useRef<{ pageId: string; text: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const flush = () => {
+    clearTimeout(timer.current);
     const pending = dirty.current;
     dirty.current = null;
     if (pending) setPageNotes(api, pending.pageId, pending.text);
@@ -69,6 +71,8 @@ export function SpeakerNotes({ api, pageId, label, placeholder, readOnly, style 
         onChange={(e) => {
           setText(e.target.value);
           if (pageId) dirty.current = { pageId, text: e.target.value };
+          clearTimeout(timer.current);
+          timer.current = setTimeout(flush, 500);
         }}
         onKeyDown={(e) => {
           // Esc devuelve el teclado al lienzo, como al terminar un texto.
