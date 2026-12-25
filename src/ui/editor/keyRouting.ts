@@ -121,6 +121,42 @@ export function forwardKey(event: KeyboardEvent, canvas: HTMLElement): void {
 }
 
 /**
+ * Pegar con el ratón fuera del lienzo (la tira, una barra, un panel).
+ *
+ * Excalidraw pega donde está el ratón, y si ahí no hay lienzo no pega nada ni lo
+ * dice. Se le dice entonces que está en la página activa: `getBox` es su caja en
+ * la ventana, o la del lienzo si no hay página a la vista.
+ */
+export function installPasteRouting(
+  win: Window,
+  getCanvas: () => HTMLElement | null,
+  getBox: () => { x: number; y: number; width: number; height: number },
+): () => void {
+  let last = { x: 0, y: 0 };
+  const onMove = (event: PointerEvent) => {
+    last = { x: event.clientX, y: event.clientY };
+  };
+  const onPaste = (event: Event) => {
+    const canvas = getCanvas();
+    if (!canvas?.contains(event.target as Node) || isTypingTarget(event.target)) return;
+    const doc = canvas.ownerDocument;
+    const onCanvas = (x: number, y: number) => doc.elementFromPoint(x, y)?.tagName === 'CANVAS';
+    if (onCanvas(last.x, last.y)) return;
+    const box = getBox();
+    const x = box.x + box.width / 2;
+    // El centro, o lo primero que no tape un panel o una barra.
+    const y = [0.5, 0.35, 0.65, 0.2, 0.8].map((f) => box.y + box.height * f).find((y) => onCanvas(x, y));
+    if (y !== undefined) doc.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y }));
+  };
+  win.addEventListener('pointermove', onMove, { capture: true, passive: true });
+  win.addEventListener('paste', onPaste, true);
+  return () => {
+    win.removeEventListener('pointermove', onMove, true);
+    win.removeEventListener('paste', onPaste, true);
+  };
+}
+
+/**
  * Instala el reenvío en `win`. `getCanvas` y `getScope` se leen en cada tecla:
  * el contenedor de Excalidraw aparece después de montar.
  */

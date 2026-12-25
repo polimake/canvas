@@ -46,10 +46,11 @@ import { fontFamilyId, registerCustomFonts } from '../../core/fontRegistry';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { copyDropEffect } from '../shared/dropEffect';
 import { imageAtScenePoint, type ImageHit } from '../../core/media';
+import { keepPastedTextInPage } from '../../core/text';
 import { palette } from '../shared/theme';
 import { installCanvaGestures } from './canvaGestures';
 import { PageDeleteGuard } from './pageDeleteGuard';
-import { installKeyRouting, isClearCanvas, isRetiredShortcut } from './keyRouting';
+import { installKeyRouting, installPasteRouting, isClearCanvas, isRetiredShortcut } from './keyRouting';
 import { installCanvaPick } from './canvaPick';
 import { installCanvaDrag } from './canvaDrag';
 import { emptySceneGate, sceneChange, type SceneGateState } from './sceneGate';
@@ -1105,14 +1106,29 @@ export function Canvas2Editor({
   }, [api, viewMode]);
 
   // El teclado del lienzo también con el foco en la tira o en un panel (ver
-  // keyRouting.ts): Ctrl+Z tras tocar una página, la T tras «+ página».
+  // keyRouting.ts): Ctrl+Z tras tocar una página, la T tras «+ página». Y pegar,
+  // con el ratón en ellos.
   useEffect(() => {
     if (!api || viewMode) return;
-    return installKeyRouting(
-      window,
-      () => rootRef.current?.querySelector<HTMLElement>('.excalidraw') ?? null,
-      () => rootRef.current?.closest('.canvas2-workspace') ?? rootRef.current,
-    );
+    const canvas = () => rootRef.current?.querySelector<HTMLElement>('.excalidraw') ?? null;
+    const offKeys = installKeyRouting(window, canvas, () => rootRef.current?.closest('.canvas2-workspace') ?? rootRef.current);
+    const offPaste = installPasteRouting(window, canvas, () => {
+      const { scrollX, scrollY, zoom, width, height, offsetLeft, offsetTop } = api.getAppState();
+      const page = api.getSceneElements().find((e) => e.id === activePageIdRef.current);
+      /** Lo que se ve de la página en ese sentido o, si no se ve nada, todo el lienzo. */
+      const side = (start: number, size: number, view: number) => {
+        const from = Math.max(0, start * zoom.value);
+        const to = Math.min(view, (start + size) * zoom.value);
+        return to > from ? { from, size: to - from } : { from: 0, size: view };
+      };
+      const x = side((page?.x ?? 0) + scrollX, page?.width ?? 0, width);
+      const y = side((page?.y ?? 0) + scrollY, page?.height ?? 0, height);
+      return { x: offsetLeft + x.from, y: offsetTop + y.from, width: x.size, height: y.size };
+    });
+    return () => {
+      offKeys();
+      offPaste();
+    };
   }, [api, viewMode]);
 
   /**
@@ -1407,6 +1423,10 @@ export function Canvas2Editor({
         // `core/duplicate.ts`).
         onDuplicate={(next, prev) => indexDuplicates(next, prev)}
         onLinkOpen={onLinkOpen}
+        onPaste={(data) => {
+          if (pages && data.text && apiRef.current) keepPastedTextInPage(apiRef.current, activePageIdRef.current);
+          return true;
+        }}
         excalidrawAPI={(instance) => {
           apiRef.current = instance;
           setApi(instance);

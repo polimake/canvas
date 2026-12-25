@@ -369,6 +369,29 @@ const PRUEBAS = [
     await cambiaron(p, 2);
     assert.deepEqual(nuevos(await p.escena()).map((e) => e.text), ["Un trozo de web", "Enero        Lunes"]);
   }],
+  ["el texto pegado entra en la página, también con el ratón fuera del lienzo", "", async (p) => {
+    await abierto(p);
+    const pegar = (texto) => p.dentro().evaluate((texto) => {
+      const d = new DataTransfer();
+      d.setData("text/plain", texto);
+      document.querySelector(".excalidraw").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    }, texto);
+    // Pegado al borde derecho de la página 1, en la mesa y encima de la barra.
+    for (const [i, [x, y]] of [[930, 500], [250, 600], [36, 320]].entries()) {
+      await p.pagina.mouse.move(x, y);
+      await pegar(`Un párrafo que no cabe a un lado ${i}`);
+      await cambiaron(p, i + 1);
+    }
+    const dentro = async () => nuevos(await p.escena()).map((e) => e.frameId === "p1" && e.x >= 0 && e.y >= 0 && e.x + e.width <= 1080 && e.y + e.height <= 1080);
+    assert.deepEqual(await dentro(), [true, true, true]);
+    await p.foto("texto-pegado");
+    await p.pagina.keyboard.press("Control+z");
+    await cambiaron(p, 4);
+    assert.deepEqual(await dentro(), [true, true]);
+    await p.pagina.keyboard.press("Control+Shift+z");
+    await cambiaron(p, 5);
+    assert.deepEqual(await dentro(), [true, true, true]);
+  }],
   ["fotos: lo copiado de otro diseño trae las suyas", "?sinabrir", async (p) => {
     await p.abrirCon({ "Playa.png": [600, 400, "#0ff"] });
     await p.pagina.mouse.move(640, 500);

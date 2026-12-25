@@ -4,8 +4,10 @@ import {
   type FrameElement,
   type SceneElement,
 } from './excal';
-import { commitElements } from './mutate';
+import { commitElements, patchElement } from './mutate';
 import { getPageBackground } from './background';
+import { elementsBounds } from './bounds';
+import { clamp, resolveInsertPageId } from './media';
 import { fontFamilyId } from './fontRegistry';
 
 /**
@@ -131,4 +133,32 @@ export function insertTextPreset(
     { selectedElementIds: { [id]: true } },
   );
   return id;
+}
+
+/**
+ * El texto que Excalidraw va a pegar, dentro de la página. Lo centra en el ratón
+ * sin mirarla: junto a un borde quedaba cortado, y en la mesa, fuera de todas.
+ * Se llama justo antes de que lo ponga (su `onPaste`), y es el mismo paso de
+ * deshacer.
+ */
+export function keepPastedTextInPage(api: ExcalidrawImperativeAPI, pageId: string | null): void {
+  const before = new Set(api.getSceneElements().map((e) => e.id));
+  setTimeout(() => {
+    const elements = api.getSceneElements();
+    const pasted = elements.filter((e) => e.type === 'text' && !before.has(e.id));
+    if (!pasted.length) return;
+    const [x1, y1, x2, y2] = elementsBounds(pasted);
+    const at = { x: (x1 + x2) / 2, y: y1 + pasted[0].height / 2 };
+    const target = resolveInsertPageId(api, { at, pageId: pageId ?? undefined });
+    const page = elements.find((e) => e.id === target);
+    if (!page) return;
+    const dx = clamp(x1, page.x, page.x + page.width - (x2 - x1)) - x1;
+    const dy = clamp(y1, page.y, page.y + page.height - (y2 - y1)) - y1;
+    const moved = new Set(pasted);
+    commitElements(
+      api,
+      elements.map((e) => (moved.has(e) ? patchElement(e, { x: e.x + dx, y: e.y + dy, frameId: page.id }) : e)),
+      'never',
+    );
+  });
 }
