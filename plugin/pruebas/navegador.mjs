@@ -346,6 +346,29 @@ const PRUEBAS = [
     await p.pagina.waitForTimeout(1500);
     assert.equal(await p.texto(), ORIGINAL);
   }],
+  ["de una web o de Excel: el texto entra, y de la imagen que no viene se dice", "", async (p) => {
+    await abierto(p);
+    const aviso = p.marco.getByText("Esa imagen no se puede traer de la web.");
+    const deFuera = (tipo, datos, foto) => p.dentro().evaluate(([tipo, datos, foto]) => {
+      const d = new DataTransfer();
+      for (const [t, v] of Object.entries(datos)) d.setData(t, v);
+      if (foto) d.items.add(new File(["x"], "image.png", { type: "image/png" }));
+      const e = { bubbles: true, cancelable: true, clientX: 640, clientY: 400 };
+      document.querySelector(".excalidraw").focus(); // como hace Ctrl+V
+      if (tipo === "drop") document.elementFromPoint(640, 400).dispatchEvent(new DragEvent(tipo, { ...e, dataTransfer: d }));
+      else document.body.dispatchEvent(new ClipboardEvent(tipo, { ...e, clipboardData: d }));
+    }, [tipo, datos, foto]);
+    await deFuera("drop", { "text/uri-list": "https://a.invalid/b.png", "text/html": '<img src="https://a.invalid/b.png">' });
+    await aviso.waitFor();
+    await p.marco.getByRole("alert").getByRole("button", { name: "Entendido" }).click();
+    await p.pagina.mouse.move(640, 400);
+    await deFuera("paste", { "text/plain": "Un trozo de web", "text/html": '<p>Un trozo de web<img src="https://a.invalid/b.png"></p>' });
+    await aviso.waitFor();
+    await cambiaron(p, 1);
+    await deFuera("paste", { "text/plain": "Enero\tLunes", "text/html": "<table><td>Enero<td>Lunes</table>" }, true);
+    await cambiaron(p, 2);
+    assert.deepEqual(nuevos(await p.escena()).map((e) => e.text), ["Un trozo de web", "Enero        Lunes"]);
+  }],
   ["fotos: lo copiado de otro diseño trae las suyas", "?sinabrir", async (p) => {
     await p.abrirCon({ "Playa.png": [600, 400, "#0ff"] });
     await p.pagina.mouse.move(640, 500);
