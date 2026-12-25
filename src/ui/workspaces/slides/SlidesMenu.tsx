@@ -174,18 +174,23 @@ function SubMenu({ label, items, onClose, onBack }: {
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [flip, setFlip] = useState(false);
+  const [up, setUp] = useState(0);
   useLayoutEffect(() => {
-    // Sin sitio a la derecha del editor, se abre a la izquierda.
+    // Sin sitio a la derecha del editor, se abre a la izquierda; y sin sitio
+    // abajo, sube lo que sobre.
     const el = ref.current;
     const box = el?.closest('.canvas2-slides')?.getBoundingClientRect();
-    if (el && box && el.getBoundingClientRect().right > box.right - 4) setFlip(true);
+    if (!el || !box) return;
+    const r = el.getBoundingClientRect();
+    setFlip(r.right > box.right - 4);
+    setUp(Math.max(0, r.bottom - box.bottom + 8));
   }, []);
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>('[role^="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
   }, []);
   return (
     <div ref={ref} className="canvas2-slides-menu canvas2-slides-submenu" role="menu" aria-label={label}
-      data-flip={flip ? '' : undefined}
+      data-flip={flip ? '' : undefined} style={up ? { transform: `translateY(-${up}px)` } : undefined}
       onKeyDown={(e) => {
         const list = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>(':scope > [role^="menuitem"]:not([disabled])') ?? []);
         const at = list.indexOf(document.activeElement as HTMLButtonElement);

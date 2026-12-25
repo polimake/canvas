@@ -491,6 +491,34 @@ const PRUEBAS = [
     assert.match(p.problemas.splice(0).join(), /export failed ErrorDelNucleo: medios.acabar/);
     assert.equal(await p.texto(), comoFichero(d));
   }],
+  ["Presentación: lo elegido en una diapositiva no se borra desde otra", "?sinabrir", async (p) => {
+    await p.abrirCon({}, comoFichero({ ...variado(), workspace: "slides" }));
+    await p.pagina.setViewportSize({ width: 1100, height: 720 });
+    await p.pagina.waitForTimeout(600);
+    const barra = p.marco.locator(".canvas2-object-actions");
+    const azul = await p.dentro().evaluate(() => {
+      const c = document.querySelector("canvas.static"), k = c.width / c.clientWidth, q = c.getBoundingClientRect(), { data, width } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+      const i = Array.from({ length: data.length / 4 }, (_, i) => i * 4).find((i) => data[i] === 58 && data[i + 1] === 57 && data[i + 2] === 245) / 4;
+      return [q.x + (i % width) / k + 20, q.y + Math.floor(i / width) / k + 20];
+    });
+    const marco = await p.pagina.locator("iframe").boundingBox();
+    await p.pagina.mouse.click(marco.x + azul[0], marco.y + azul[1]);
+    await barra.waitFor();
+    await p.pagina.keyboard.press("Control+m");
+    await p.pagina.waitForTimeout(500);
+    assert.equal(await barra.count(), 0);
+    await p.pagina.keyboard.press("Delete");
+    await p.pagina.waitForTimeout(400);
+    await p.pagina.keyboard.press("Control+s");
+    await cambiaron(p, 1);
+    assert.ok((await p.escena()).elements.some((e) => e.id === "r1"), "se ha borrado lo de la otra");
+    // El submenú de la última que se ve, entero.
+    await p.marco.locator('.canvas2-slides [role="option"], .canvas2-slides-thumb').last().click({ button: "right" });
+    await p.marco.getByRole("menuitem", { name: /^Mover/ }).hover();
+    const sub = await p.marco.locator(".canvas2-slides-submenu").boundingBox();
+    await p.foto("submenu-mover");
+    assert.ok(sub.y + sub.height <= 720, `llega a ${sub.y + sub.height}`);
+  }],
   ["Presentación: las notas a medio escribir se guardan al cerrar", "", async (p) => {
     await abierto(p);
     await p.marco.locator('[data-testid="main-menu-trigger"]').click();

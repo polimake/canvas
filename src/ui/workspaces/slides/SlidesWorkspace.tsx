@@ -198,6 +198,16 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     const next = selectionWithoutFrames(api.getAppState().selectedElementIds ?? {}, api.getSceneElements());
     if (next) api.updateScene({ appState: { selectedElementIds: next }, captureUpdate: CaptureUpdateAction.NEVER });
   }), [api]);
+  // Y al pasar a otra se suelta lo elegido en la de antes: está tapado, y Supr o
+  // la barra del objeto lo borraban sin verlo.
+  useEffect(() => {
+    const { selectedElementIds: ids } = api.getAppState();
+    if (!api.getSceneElements().some((e) => ids[e.id] && e.frameId !== activePageId)) return;
+    api.updateScene({
+      appState: { selectedElementIds: {}, selectedGroupIds: {}, editingGroupId: null, selectedLinearElement: null },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  }, [api, activePageId]);
   // Una presentación tiene un solo tamaño: la diapositiva nueva sale como la activa.
   const newSize: PageSize = active ? { width: active.width, height: active.height } : pageSize ?? DEFAULT_PAGE_SIZE;
   const root = () => rootRef.current;
