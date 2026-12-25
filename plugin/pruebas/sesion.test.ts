@@ -262,8 +262,47 @@ describe("cambios desde fuera y conflictos", () => {
   it("si lo de fuera ya no es un diseño, se queda lo que se ve", async () => {
     const m = await abierto();
     m.falso.cambiarFuera("a", "roto");
-    await vi.waitFor(() => expect(m.sesion.vista.guardado).toBe("conflicto"));
+    await vi.waitFor(() => expect(m.sesion.vista).toMatchObject({ guardado: "conflicto", otraRota: true }));
+    // Sin haber tocado nada, lo bueno ya solo está en pantalla: no se cierra sin preguntar.
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "conflicto" });
+    expect(new TextDecoder().decode(m.falso.borradores.get("a").bytes)).toContain('"Hola"');
     expect(m.falso.texto("a")).toBe("roto");
+    await m.sesion.quedarseConLoSuyo();
+    expect([m.dice(), m.sesion.vista.guardado]).toEqual(["Hola", "guardado"]);
+  });
+
+  it.each([["otra versión buena", "Fuera"], ["la de antes", "Hola"]])("si lo de fuera se arregla y no se ha tocado nada, entra (%s)", async (_, texto) => {
+    const m = await abierto();
+    m.falso.cambiarFuera("a", ORIGINAL.slice(0, 900));
+    await vi.waitFor(() => expect(m.falso.borradores.size).toBe(1), ESPERA_DEL_BORRADOR + 1000);
+    m.falso.cambiarFuera("a", con(texto));
+    await vi.waitFor(() => expect(m.sesion.vista).toMatchObject({ guardado: "guardado", asentada: true }));
+    await vi.waitFor(() => expect(m.falso.borradores.size).toBe(0));
+    expect(m.lienzo.escena!.elements.find((e) => e.id === "t1")!.text).toBe(texto);
+    expect(m.guardados()).toBe(0);
+  }, 10_000);
+
+  it("si solo se puede ver y lo de fuera ya no es un diseño, tampoco se cierra sin preguntar", async () => {
+    const m = await abierto({}, { pierde: "e1" });
+    expect(m.sesion.vista.soloLectura).toBe("no_se_conserva");
+    m.falso.cambiarFuera("a", "roto");
+    await vi.waitFor(() => expect(m.sesion.vista.otraRota).toBe(true));
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "conflicto" });
+    // La copia lleva también lo que aquí no se ve.
+    expect(await m.sesion.guardarComo()).toBe(true);
+    expect(JSON.parse(m.falso.texto([...m.falso.ficheros.keys()].find((k) => k !== "a") as string)).elements).toEqual(JSON.parse(ORIGINAL).elements);
+  });
+
+  it.each(["recargar", "guardarComo"] as const)("con una copia a medias no se carga la otra versión (primero, %s)", async (primero) => {
+    const m = await abierto();
+    m.falso.cambiarFuera("a", con("Fuera"), { avisar: false });
+    m.escribir("Mío");
+    await m.sesion.guardarYa();
+    m.falso.nombreDeLaCopia = null as never;
+    m.falso.retardo = 20;
+    await Promise.all([m.sesion[primero](), m.sesion[primero === "recargar" ? "guardarComo" : "recargar"]()]);
+    // Se ha cancelado: lo mío solo está en pantalla.
+    expect([m.sesion.vista.guardado, m.sesion.vista.clave, m.lienzo.recargas]).toEqual(["conflicto", 1, 0]);
   });
 });
 
@@ -356,6 +395,19 @@ describe("borradores", () => {
     } else await m.sesion.recargar();
     await vi.waitFor(() => expect(m.falso.borradores.size).toBe(0));
     expect([m.dice(), m.sesion.vista.guardado]).toEqual(["Hola", "guardado"]);
+  });
+
+  it("lo que no se pudo guardar y se deshace no vuelve la próxima vez", async () => {
+    const m = await abierto();
+    const antes = m.lienzo.escena;
+    m.falso.falloAlGuardar = "disco_lleno";
+    m.escribir("Mío");
+    expect(await m.sesion.guardarYa()).toBe(false);
+    expect(m.falso.borradores.size).toBe(1);
+    m.lienzo.escena = antes;
+    m.dar();
+    await m.falso.cerrar();
+    expect(m.falso.borradores.size).toBe(0);
   });
 
   it("si es igual que el fichero, no se ofrece", async () => {

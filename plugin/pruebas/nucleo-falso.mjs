@@ -159,10 +159,13 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       };
     },
     "documento.guardar": ({ ref, bytes, revision }) => {
-      if (falso.falloAlGuardar) throw error(falso.falloAlGuardar);
       vale(ref);
       const nuevos = hayBytes(bytes);
+      if (falso.falloAlGuardar === "conflicto") throw error("conflicto");
       if (ficheros.get(ref)?.revision !== revision) throw Object.assign(error("conflicto"), falso.conflictoSinRevision ? {} : { revision: ficheros.get(ref)?.revision });
+      // Como el de verdad: el borrador, antes de escribir. Si falla, ahí se queda.
+      borradores.set(ref, { bytes: nuevos, revision });
+      if (falso.falloAlGuardar) throw error(falso.falloAlGuardar);
       borradores.delete(ref);
       falso.poner(ref, nuevos, nuevaRevision());
       return { revision: falso.revision(ref) };

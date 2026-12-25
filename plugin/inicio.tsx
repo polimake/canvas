@@ -147,7 +147,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
   const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
   const idioma = idiomaDe(preferencias);
   const t = TEXTOS_DEL_PLUGIN[idioma];
-  const { clave, abierta, asentada, soloLectura, guardado, borrador, sinCopias, copiaFallida, fotosQueFaltan, fotoFallida } = vista;
+  const { clave, abierta, asentada, soloLectura, guardado, borrador, otraRota, sinCopias, copiaFallida, fotosQueFaltan, fotoFallida } = vista;
   /** Lo que faltaba al pulsar «Entendido»: si falta algo más, se vuelve a decir. */
   const [visto, setVisto] = React.useState("");
   React.useEffect(
@@ -193,14 +193,18 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
         </Aviso>
       ) : null}
       {guardado === "conflicto" ? (
-        <Aviso urgente texto={t.avisoDeConflicto}>
+        <Aviso urgente texto={otraRota ? t.otraRota : t.avisoDeConflicto}>
           {copia}
-          <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
-            {t.recargar}
-          </Button>
-          <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
-            {t.quedarse}
-          </Button>
+          {otraRota ? null : (
+            <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
+              {t.recargar}
+            </Button>
+          )}
+          {soloLectura ? null : (
+            <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
+              {t.quedarse}
+            </Button>
+          )}
         </Aviso>
       ) : null}
       {guardado === "error" ? (

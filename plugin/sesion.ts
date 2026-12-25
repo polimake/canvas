@@ -28,6 +28,8 @@ export interface Vista {
   guardado: EstadoDelGuardado;
   /** Por qué no se pudo guardar, si `guardado` es «error». */
   motivo: Codigo | null;
+  /** En un conflicto: lo de fuera ya no es un diseño, y no se puede cargar. */
+  otraRota: boolean;
   /** Quedó algo sin guardar la otra vez: sobre este mismo fichero, o sobre otro anterior. */
   borrador: null | "igual" | "otro";
   errorAlAbrir: null | "leer" | "formato";
@@ -71,6 +73,7 @@ interface Doc {
   ahora: Dibujado | null;
   /** La firma de lo que hay en el fichero. `null`: no es lo que se ve (un borrador recuperado). */
   guardada: string | null;
+  /** Lo que se ve no está en el fichero: es un borrador recuperado, o lo de fuera está roto. */
   recuperado: boolean;
   fondoAlAbrir: unknown;
   sucio: boolean;
@@ -91,7 +94,7 @@ const sinExtension = (nombre: string) => nombre.replace(/\.[^.]*$/, "");
 const firmaDeAhora = (doc: Doc) => `${firmaDe(doc.ahora!)}|${doc.fotos.senaladas}`;
 
 export class Sesion {
-  vista: Vista = { clave: 0, abierta: null, asentada: false, soloLectura: null, guardado: "guardado", motivo: null, borrador: null, errorAlAbrir: null, sinCopias: false, copiaFallida: false, nombre: "", cargandoFotos: false, fotosQueFaltan: [], fotoFallida: null };
+  vista: Vista = { clave: 0, abierta: null, asentada: false, soloLectura: null, guardado: "guardado", motivo: null, otraRota: false, borrador: null, errorAlAbrir: null, sinCopias: false, copiaFallida: false, nombre: "", cargandoFotos: false, fotosQueFaltan: [], fotoFallida: null };
   private doc: Doc | null = null;
   private lienzo: Lienzo | null = null;
   private oyentes = new Set<() => void>();
@@ -153,6 +156,7 @@ export class Sesion {
       asentada: false,
       soloLectura: soloLectura ? (soloLectura === "permiso" ? "permiso" : "fichero") : null,
       guardado: "guardado",
+      otraRota: false,
       borrador: pendiente ? (pendiente.revision === revision ? "igual" : "otro") : null,
       errorAlAbrir: null,
       copiaFallida: false,
@@ -339,7 +343,7 @@ export class Sesion {
   }
 
   private hayCambios(doc: Doc): boolean {
-    return this.puedeGuardar(doc) && firmaDeAhora(doc) !== doc.guardada;
+    return this.puedeGuardar(doc) && (doc.recuperado || firmaDeAhora(doc) !== doc.guardada);
   }
 
   private cambio(doc: Doc) {
@@ -389,6 +393,8 @@ export class Sesion {
         const copia = new Uint8Array(bytes.slice(0));
         this.avisarSucio(doc, true);
         this.pintar({ guardado: "guardando" });
+        // Antes de escribir, el núcleo lo deja en el borrador: si falla, ahí se queda.
+        if (doc.enBorrador !== firma) doc.enBorrador = "al guardar";
         const { revision } = await this.nucleo.pedir<{ revision: unknown }>("documento.guardar", { ref: doc.ref, bytes, revision: doc.revision }, { transferir: [bytes] });
         this.yaEsta(doc, copia, revision, firma);
         aunqueNoCambie = false;
@@ -406,7 +412,7 @@ export class Sesion {
     } catch (e) {
       const conflicto = codigoDe(e) === "conflicto";
       if (conflicto) doc.revisionDeFuera = (e as ErrorDelNucleo).revision;
-      this.pintar({ guardado: conflicto ? "conflicto" : "error", motivo: codigoDe(e) });
+      this.pintar({ guardado: conflicto ? "conflicto" : "error", motivo: codigoDe(e), otraRota: false });
       this.dejarBorradorLuego();
       return false;
     }
@@ -447,7 +453,7 @@ export class Sesion {
         doc.nombre = nueva.nombre;
         doc.revisionDeFuera = undefined;
         this.yaEsta(doc, copia, nueva.revision, firma);
-        this.pintar({ guardado: "guardado", nombre: sinExtension(nueva.nombre), soloLectura: this.vista.soloLectura === "no_se_conserva" ? "no_se_conserva" : null });
+        this.pintar({ guardado: "guardado", otraRota: false, nombre: sinExtension(nueva.nombre), soloLectura: this.vista.soloLectura === "no_se_conserva" ? "no_se_conserva" : null });
         return true;
       } catch (e) {
         if (noLoTiene(e)) this.pintar({ sinCopias: true });
@@ -508,14 +514,17 @@ export class Sesion {
       return;
     }
     while (this.guardando) await this.guardando;
+    if (this.doc !== doc || doc.ref !== ref) return;
+    // Lo de fuera estaba roto y aquí no se ha tocado nada: si ya se puede abrir, se abre.
+    if (this.vista.otraRota && firmaDeAhora(doc) === doc.guardada) return this.cargarLoDeFuera(doc, leido);
     // Vale lo que hay de verdad en el disco: el aviso puede ser de un guardado propio.
-    if (this.doc !== doc || doc.ref !== ref || leido.revision === doc.revision) return;
+    if (leido.revision === doc.revision) return;
     if (iguales(doc.bytes, new Uint8Array(leido.bytes))) return void (doc.revision = leido.revision);
     this.lienzo?.soltar();
     if (this.hayCambios(doc) || doc.recuperado) {
       doc.revisionDeFuera = leido.revision;
       clearTimeout(this.reloj);
-      return this.pintar({ guardado: "conflicto" });
+      return this.pintar({ guardado: "conflicto", otraRota: false });
     }
     this.cargarLoDeFuera(doc, leido);
   }
@@ -523,23 +532,26 @@ export class Sesion {
   private cargarLoDeFuera(doc: Doc, leido: Leido) {
     try {
       this.poner(doc.ref, doc.nombre, { ...leido, borrador: doc.borrador }, { enSuSitio: true });
+      // Lo propio, o no había o se ha dejado a sabiendas.
+      if (doc.enBorrador) this.olvidarBorrador(this.doc!);
     } catch {
-      // Lo de fuera ya no es un diseño: se queda lo que se ve, y no se escribe encima sin preguntar.
+      // Lo de fuera ya no es un diseño: se queda lo que se ve, que ya no está en el fichero, y no se escribe encima sin preguntar.
       doc.revisionDeFuera = leido.revision;
-      this.pintar({ guardado: "conflicto" });
+      doc.recuperado = true;
+      this.pintar({ guardado: "conflicto", otraRota: true });
+      this.cambio(doc);
     }
   }
 
   /** Ante un conflicto: lo de fuera, y se pierde lo propio. */
   async recargar(): Promise<void> {
     const doc = this.doc;
-    if (!doc) return;
+    // Con una copia a medias no: si se cancela o falla, lo propio solo está en pantalla.
+    if (!doc || this.guardando) return;
     try {
       const leido = await this.nucleo.pedir<Leido>("documento.leer", { ref: doc.ref });
-      if (this.doc !== doc) return;
+      if (this.doc !== doc || this.guardando) return;
       this.cargarLoDeFuera(doc, leido);
-      // Lo propio se ha dejado a sabiendas. Si lo de fuera no se ha podido abrir, sigue ahí.
-      if (this.doc !== doc && doc.enBorrador) this.olvidarBorrador(this.doc);
     } catch {
       // No se ha podido leer: sigue el conflicto, con lo propio en pantalla.
     }
@@ -559,7 +571,7 @@ export class Sesion {
       } catch {
         return false;
       }
-      this.pintar({ guardado: "sin_guardar" });
+      this.pintar({ guardado: "sin_guardar", otraRota: false });
       return this.guardar(true);
     })().finally(() => (this.guardando = null));
     await this.guardando;
