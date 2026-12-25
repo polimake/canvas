@@ -108,6 +108,8 @@ function sameBounds(a: SceneElement, b: SceneElement): boolean {
  * marco estirado a mano en el lienzo, que Excalidraw redimensiona sin tocar a
  * sus miembros.
  *
+ * Y fijo: desbloquear una página soltaba también el suyo, y se quedaba suelto.
+ *
  * Solo toca papeles, y solo los que tienen marco: uno suelto, o de un marco que
  * ya no existe, se queda como está, y a una página sin papel no se le inventa
  * aquí (eso es cosa de `ensurePagePapers`).
@@ -130,7 +132,7 @@ export function fitPagePapersInArray(
     const e = elements[i];
     if (!e.frameId || e.isDeleted || !isPageBackground(e)) continue;
     const frame = frames.get(e.frameId);
-    if (!frame || sameBounds(e, frame)) continue;
+    if (!frame || (e.locked && sameBounds(e, frame))) continue;
     // Un marco con medidas rotas no es referencia de nada: copiarlas al papel
     // extendería el daño en vez de arreglarlo.
     if (![frame.x, frame.y, frame.width, frame.height].every(Number.isFinite)) continue;
@@ -140,6 +142,7 @@ export function fitPagePapersInArray(
       y: frame.y,
       width: frame.width,
       height: frame.height,
+      locked: true,
     });
   }
   return next ?? elements;

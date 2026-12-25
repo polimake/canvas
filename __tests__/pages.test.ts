@@ -234,6 +234,32 @@ describe('pages on frames', () => {
     expect(listPages(api as any)[0].locked).toBe(true);
   });
 
+  it('desbloquear una página deja fijo lo que ya lo estaba, y el papel', () => {
+    const fijos = (els: any[]) => els.filter((e) => e.locked).map((e) => e.id);
+    const { api, get, commits } = fakeApi([
+      member('papel', 'p1', 0, 0, 500, 500, { locked: true, customData: { c2: 'pageBackground' } }),
+      member('m1', 'p1', 10, 10, 20, 20),
+      member('logo', 'p1', 10, 10, 20, 20, { locked: true, customData: { mio: 1 } }),
+      frame('p1', 0, 0, 500, 500),
+    ]);
+    for (const vez of [1, 2]) {
+      setPageLocked(api as any, 'p1', true);
+      setPageLocked(api as any, 'p1', true);
+      expect(fijos(get())).toEqual(['papel', 'm1', 'logo', 'p1']);
+      setPageLocked(api as any, 'p1', false);
+      expect(fijos(get())).toEqual(['papel', 'logo']);
+      expect(commits).toHaveLength(vez * 2);
+    }
+    expect(get()[2].customData.mio).toBe(1);
+    setPageLocked(api as any, 'p1', true);
+    expect(fijos(get())).toHaveLength(4);
+    // «Desbloquear todo» no sabe de esto: lo que suelta ya no vuelve a quedarse fijo.
+    api.updateScene({ elements: get().map((e: any) => ({ ...e, locked: false })) });
+    setPageLocked(api as any, 'p1', true);
+    setPageLocked(api as any, 'p1', false);
+    expect(fijos(get())).toEqual([]);
+  });
+
   it('getPageSize rounds live frame dimensions', () => {
     const { api } = fakeApi([frame('p1', 0, 0, 1080.4, 1919.6)]);
     expect(getPageSize(api as any, 'p1')).toEqual({ width: 1080, height: 1920 });

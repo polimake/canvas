@@ -754,21 +754,33 @@ export function isPageLocked(api: ExcalidrawImperativeAPI, pageId: string): bool
   return Boolean(frame?.locked);
 }
 
+/** Lo que ya estaba bloqueado por su cuenta al bloquear su página. */
+const OWN_LOCK = 'c2locked';
+
 /**
  * Lock or unlock a page — the canvas2 analogue of the clone's lockPage: the
  * frame AND every member element get the flag, so nothing on the page can be
  * moved/edited until unlocked.
+ *
+ * Al desbloquear, cada cosa vuelve a como estaba: sigue fijo lo que ya lo era
+ * (`OWN_LOCK`), y el papel lo es siempre.
  */
 export function setPageLocked(
   api: ExcalidrawImperativeAPI,
   pageId: string,
   locked: boolean,
 ): void {
-  const next = api
-    .getSceneElements()
-    .map((e) =>
-      e.id === pageId || e.frameId === pageId ? patchElement(e, { locked }) : e,
-    );
+  if (isPageLocked(api, pageId) === locked) return;
+  const next = api.getSceneElements().map((e) => {
+    if ((e.id !== pageId && e.frameId !== pageId) || isPageBackground(e)) return e;
+    const mark = Boolean(e.customData?.[OWN_LOCK]);
+    const own = locked ? e.locked : mark;
+    const keep = locked && own;
+    return patchElement(e, {
+      locked: locked || own,
+      ...(mark === keep ? {} : { customData: { ...e.customData, [OWN_LOCK]: keep || undefined } }),
+    });
+  });
   commitElements(api, next);
 }
 
