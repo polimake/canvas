@@ -65,13 +65,16 @@ export function Filmstrip({
 
   // Al instante, no en el siguiente fotograma: con la tecla pulsada (o escrita
   // deprisa) la siguiente pulsación tiene que caer ya en la nueva miniatura.
-  const focusSlide = (id: string) =>
-    listRef.current?.querySelector<HTMLElement>(`${slideSelector(id)} button`)?.focus({ preventScroll: true });
+  const focusSlide = (id: string) => {
+    const thumb = listRef.current?.querySelector<HTMLElement>(`${slideSelector(id)} button`);
+    thumb?.focus({ preventScroll: true });
+    return Boolean(thumb);
+  };
 
   useEffect(() => {
     if (!activeId || Date.now() > followUntil.current) return;
-    followUntil.current = 0;
-    focusSlide(activeId);
+    // La recién creada es la activa antes de estar en la tira: se la espera.
+    if (focusSlide(activeId)) followUntil.current = 0;
   }, [activeId, slides]);
 
   const onKeyDown = (e: ReactKeyboardEvent, slide: DeckSlide, index: number) => {

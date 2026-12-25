@@ -57,6 +57,21 @@ describe('tira de diapositivas', () => {
     expect(screen.getByRole('button', { name: 'Diapositiva 3 · Se salta al presentar' })).toBeTruthy();
   });
 
+  it('el foco pasa a la recién creada, aunque sea la activa antes de estar en la tira', () => {
+    const props = {
+      thumbs: {}, labels: DEFAULT_LABELS, onSelect: vi.fn(), onContextMenu: vi.fn(), onMove: vi.fn(), onNewAfter: vi.fn(),
+      onDuplicate: vi.fn(), onDelete: vi.fn(), onMoveBy: vi.fn(), onGrid: vi.fn(), onCollapse: vi.fn(),
+    };
+    const { rerender } = render(<Filmstrip slides={[slide('a'), slide('b')]} activeId="a" {...props} />);
+    const una = screen.getByRole('button', { name: 'Diapositiva 1' });
+    una.focus();
+    fireEvent.keyDown(una, { key: 'm', ctrlKey: true });
+    rerender(<Filmstrip slides={[slide('a'), slide('b')]} activeId="nueva" {...props} />);
+    rerender(<Filmstrip slides={[slide('a'), slide('nueva'), slide('b')]} activeId="nueva" {...props} />);
+    fireEvent.keyDown(document.activeElement!, { key: 'Backspace' });
+    expect(props.onDelete).toHaveBeenCalledWith('nueva');
+  });
+
   it('flechas para moverse; Ctrl+D, Ctrl+M, Supr y Ctrl+Mayús+flecha actúan sobre ESA diapositiva', () => {
     const h = strip();
     const b = screen.getByRole('button', { name: 'Diapositiva 2' });
