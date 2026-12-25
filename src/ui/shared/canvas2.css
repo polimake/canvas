@@ -11,8 +11,10 @@
    y aquí el lienzo va con sus colores, así que las muestras también.
    `:not(.theme--dark)`: una pizarra sin páginas sigue con el oscuro nativo.
    Va antes que el resto para que los retoques de canvas2 (misma especificidad,
-   más abajo) manden sobre estos valores de serie. */
-[data-canvas2-theme="dark"] .excalidraw:not(.theme--dark) {
+   más abajo) manden sobre estos valores de serie.
+   Los diálogos de Excalidraw cuelgan de `body`, fuera del editor: van aparte. */
+[data-canvas2-theme="dark"] .excalidraw:not(.theme--dark),
+body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container:not(.theme--dark) {
   color-scheme: dark;
   --theme-filter: none;
   --button-destructive-bg-color: #5a0000;
@@ -91,7 +93,9 @@
   --button-hover-bg: #363541; --button-bg: var(--color-surface-high);
 }
 [data-canvas2-theme="dark"] .excalidraw:not(.theme--dark) .HintViewer { color: var(--color-gray-60); }
-[data-canvas2-theme="dark"] .excalidraw:not(.theme--dark) :is(.Dialog__action-button--danger, .Dialog__action-button--primary) { color: var(--color-gray-100); }
+body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container:not(.theme--dark) :is(.Dialog__action-button--danger, .Dialog__action-button--primary) { color: var(--color-gray-100); }
+/* Una gráfica se pega en papel blanco, y con sus tintas oscuras sobre oscuro no se veía. */
+body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container:not(.theme--dark) .ChartPreview { background: #ffffff; }
 
 /* ── Opciones de lo seleccionado: UNA fila ──────────────────────────────────
    Son las de Excalidraw (sus controles y su deshacer), en una fila arriba y sin
@@ -185,7 +189,8 @@
    fondo de una fila seleccionada. En claro los tonos «darker/darkest» oscurecen
    (hasta el Azul Marino #1c2d9d) y «light» son tintes sobre blanco; en oscuro va
    al revés, aclarando sobre el azul del tema, igual que hace Excalidraw. */
-[data-canvas2] .excalidraw {
+[data-canvas2] .excalidraw,
+body:has([data-canvas2]) > .excalidraw-modal-container {
   --color-primary: #111111;
   --color-primary-hover: #333333;
   --color-primary-darker: #000000;
@@ -195,7 +200,8 @@
 }
 
 [data-canvas2] .excalidraw.theme--dark,
-[data-canvas2][data-canvas2-theme="dark"] .excalidraw {
+[data-canvas2][data-canvas2-theme="dark"] .excalidraw,
+body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   --color-primary: #f7f4ed;
   --color-primary-hover: #ffffff;
   --color-primary-darker: #ffffff;

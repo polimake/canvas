@@ -82,6 +82,11 @@ export function isRetiredShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' |
   return event.key === '?';
 }
 
+/** Ctrl/Cmd+Supr (o Retroceso): «Vaciar el lienzo», que con páginas se las lleva todas. */
+export function isClearCanvas(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'target'>): boolean {
+  return (event.ctrlKey || event.metaKey) && (event.key === 'Delete' || event.key === 'Backspace') && !isTypingTarget(event.target);
+}
+
 /** Le da el foco al lienzo y le despacha una copia de `event`. */
 export function forwardKey(event: KeyboardEvent, canvas: HTMLElement): void {
   const doc = canvas.ownerDocument;

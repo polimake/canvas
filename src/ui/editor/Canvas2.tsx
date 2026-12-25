@@ -49,7 +49,7 @@ import { imageAtScenePoint, type ImageHit } from '../../core/media';
 import { palette } from '../shared/theme';
 import { installCanvaGestures } from './canvaGestures';
 import { PageDeleteGuard } from './pageDeleteGuard';
-import { installKeyRouting, isRetiredShortcut } from './keyRouting';
+import { installKeyRouting, isClearCanvas, isRetiredShortcut } from './keyRouting';
 import { installCanvaPick } from './canvaPick';
 import { installCanvaDrag } from './canvaDrag';
 import { emptySceneGate, sceneChange, type SceneGateState } from './sceneGate';
@@ -1305,7 +1305,7 @@ export function Canvas2Editor({
       // Buscar y Ayuda no se ofrecen: su atajo no puede abrirlos por detrás. En
       // captura, antes que Excalidraw. Presentación sí tiene su buscador.
       onKeyDownCapture={(e) => {
-        if (!slidesActive && isRetiredShortcut(e.nativeEvent)) e.stopPropagation();
+        if ((!slidesActive && isRetiredShortcut(e.nativeEvent)) || (pages && isClearCanvas(e.nativeEvent))) e.stopPropagation();
       }}
       // Soltar desde la biblioteca. Se escucha en el envoltorio y no dentro de
       // Excalidraw porque su lienzo ya tiene su propio manejador de drop (para

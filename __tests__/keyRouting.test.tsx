@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { excalMock, fakeApi, frame, member } from './helpers';
-import { installKeyRouting, isRetiredShortcut, shouldForwardKey } from '../src/ui/editor/keyRouting';
+import { installKeyRouting, isClearCanvas, isRetiredShortcut, shouldForwardKey } from '../src/ui/editor/keyRouting';
 
 /**
  * Excalidraw solo oye el teclado con el foco dentro de `.excalidraw`. El banco
@@ -161,8 +161,23 @@ describe('atajos retirados de Excalidraw', () => {
     expect(oido).toEqual(['Ctrl+z', 'f']);
   });
 
+  it('Ctrl+Supr no vacía un diseño con páginas; Supr y Ctrl+Supr sin páginas siguen', () => {
+    engine = fakeApi(dosPaginas());
+    oido = [];
+    const { container, rerender } = render(<Canvas2Editor pages />);
+    const canvas = container.querySelector('.excalidraw-container') as HTMLElement;
+    fireEvent.keyDown(canvas, { key: 'Delete', ctrlKey: true });
+    fireEvent.keyDown(canvas, { key: 'Backspace', metaKey: true });
+    expect(oido).toEqual([]);
+    fireEvent.keyDown(canvas, { key: 'Delete' });
+    rerender(<Canvas2Editor />);
+    fireEvent.keyDown(canvas, { key: 'Delete', ctrlKey: true });
+    expect(oido).toEqual(['Delete', 'Ctrl+Delete']);
+  });
+
   it('escribiendo en un campo son teclas normales', () => {
     const campo = document.createElement('textarea');
+    expect(isClearCanvas({ key: 'Delete', ctrlKey: true, metaKey: false, target: campo })).toBe(false);
     expect(isRetiredShortcut({ key: '?', ctrlKey: false, metaKey: false, altKey: false, shiftKey: true, target: campo })).toBe(false);
   });
 });
