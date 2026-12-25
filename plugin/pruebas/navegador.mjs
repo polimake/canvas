@@ -685,6 +685,30 @@ const PRUEBAS = [
     await p.pagina.keyboard.press("Control+Shift+s");
     await p.marco.getByText("aún no puede guardar copias").waitFor();
   }],
+  ["un marco dibujado despacio es una página, y al deshacerlo se va también su papel", "", async (p) => {
+    await abierto(p);
+    const papeles = async () => {
+      await p.pagina.waitForTimeout(900); // lo que tarda en ordenar las páginas
+      await p.pagina.keyboard.press("Control+s");
+      await p.estado("Guardado");
+      const { elements } = await p.escena(), marcos = elements.filter((e) => e.type === "frame").map((e) => e.id);
+      return [marcos.length, elements.filter((e) => e.customData?.c2 === "pageBackground").map((e) => marcos.indexOf(e.frameId)).sort().join()];
+    };
+    await p.pagina.mouse.click(250, 400);
+    await p.pagina.keyboard.press("Control+-");
+    await p.pagina.keyboard.press("f");
+    await p.pagina.mouse.move(100, 560);
+    await p.pagina.mouse.down();
+    await p.pagina.waitForTimeout(900); // despacio
+    await p.pagina.mouse.move(300, 700, { steps: 4 });
+    await p.pagina.mouse.up();
+    assert.deepEqual(await papeles(), [4, "0,1,2,3"]);
+    assert.ok((await p.escena()).elements.filter((e) => e.type === "frame").every((e) => e.width > 100 && e.height > 100));
+    await p.pagina.keyboard.press("Control+z");
+    assert.deepEqual(await papeles(), [3, "0,1,2"]);
+    await p.pagina.keyboard.press("Control+Shift+z");
+    assert.deepEqual(await papeles(), [4, "0,1,2,3"]);
+  }],
   ["un diseño en blanco no se escribe hasta que se dibuja", "?diseno=blanco", async (p) => {
     await abierto(p);
     await p.pagina.waitForTimeout(1500);

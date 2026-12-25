@@ -1150,7 +1150,9 @@ export function Canvas2Editor({
    */
   const normalizePages = useDebouncedCallback(() => {
     const live = apiRef.current;
-    if (!live || !didInitPages.current) return;
+    // A medio gesto no: al soltar vuelve a llamarse. Un marco dibujado despacio
+    // se cambiaba por otro bajo el ratón y se quedaba de página de 0×0.
+    if (!live || !didInitPages.current || live.getAppState()?.cursorButton === 'down') return;
     ensurePagePapers(live, 'never');
     relayoutPages(live, 'never', pageNames.current);
   }, 600);

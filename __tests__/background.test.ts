@@ -314,6 +314,21 @@ describe('el papel, en su marco', () => {
     expect(fitPagePapersInArray(escena as any)).toBe(escena);
   });
 
+  it('ensurePagePapers quita el papel de un marco que ya no existe y el repetido: se queda el de color', () => {
+    const papel = (id: string, de: string, backgroundColor: string) => ({ ...paper(id, de, 0, 0, 1080, 1080), backgroundColor });
+    const { api, get, commits } = fakeApi([
+      papel('blanco', 'p1', '#ffffff'),
+      papel('rojo', 'p1', '#ff0000'),
+      member('m1', 'p1', 40, 40, 100, 100),
+      frame('p1', 0, 0, 1080, 1080),
+      papel('huerfano', 'ya-no-existe', '#ffffff'),
+    ]);
+    ensurePagePapers(api as any);
+    expect(get().map((e: any) => e.id)).toEqual(['rojo', 'm1', 'p1']);
+    ensurePagePapers(api as any);
+    expect(commits.map((c) => c.captureUpdate)).toEqual(['NEVER']);
+  });
+
   it('ensurePagePapers lo aplica en UN commit invisible al historial, y luego se calla', () => {
     const { api, get, commits } = fakeApi([
       // Forma canónica de una página (ver `pageElementsInOrder`): los miembros

@@ -183,6 +183,8 @@ export function lowerPaperInArray(
   return [...rest.slice(0, first), paper, ...rest.slice(first)];
 }
 
+const isWhite = (paper: SceneElement) => paper.backgroundColor.toLowerCase() === '#ffffff';
+
 /**
  * Garantiza el suelo de cada página: que TENGA papel, que el papel esté ABAJO y
  * que ocupe su marco.
@@ -194,9 +196,9 @@ export function lowerPaperInArray(
  * con la lista incompleta) para que la página se quedara tapada por su propio
  * fondo para siempre, porque nadie volvía a bajarlo.
  *
- * Ahora corre en cada pasada del normalizador y hace las tres cosas —crear el
- * que falte, hundir el que se haya levantado y devolver a su marco el que esté
- * descolocado (ver `fitPagePapersInArray`)— en un SOLO commit invisible al
+ * Ahora corre en cada pasada del normalizador y hace las cuatro cosas —crear el
+ * que falte, quitar el que sobre, hundir el que se haya levantado y devolver a su
+ * marco el que esté descolocado (ver `fitPagePapersInArray`)— en un SOLO commit invisible al
  * historial (`capture: 'never'`): es la forma canónica de la escena, no una
  * edición del usuario, y el primer Ctrl+Z tras abrir no debe borrar un papel.
  * Si no hay nada que corregir no commitea nada, que es lo que la hace apta para
@@ -206,14 +208,22 @@ export function ensurePagePapers(
   api: ExcalidrawImperativeAPI,
   capture: CaptureMode = 'never',
 ): void {
-  const elements = api.getSceneElements();
-  const frames = elements.filter((e): e is FrameElement => e.type === 'frame');
+  const all = api.getSceneElements();
+  const frames = all.filter((e): e is FrameElement => e.type === 'frame');
   if (frames.length === 0) return;
 
-  const withPaper = new Set(
-    elements.filter((e) => e.frameId && isPageBackground(e)).map((e) => e.frameId as string),
-  );
-  const missing = frames.filter((f) => !withPaper.has(f.id));
+  // El papel de cada página, y fuera los que sobran: los que nacen aquí no están
+  // en el historial, así que deshacer un marco dibujado dejaba el suyo de hoja en
+  // blanco sin página, y deshacer un «Quitar fondo», dos en la misma. Se queda el
+  // que lleva color.
+  const papers = new Map<string, SceneElement | null>(frames.map((f) => [f.id, null]));
+  for (const e of all) {
+    if (!isPageBackground(e) || !e.frameId || !papers.has(e.frameId)) continue;
+    const other = papers.get(e.frameId);
+    if (!other || (isWhite(other) && !isWhite(e))) papers.set(e.frameId, e);
+  }
+  const elements = all.filter((e) => !isPageBackground(e) || !e.frameId || papers.get(e.frameId) === e);
+  const missing = frames.filter((f) => !papers.get(f.id));
 
   // Páginas cuyo papel ya no es su miembro más bajo: el fallo silencioso que
   // esta función dejaba pasar cuando solo miraba si el papel EXISTÍA.
@@ -247,6 +257,7 @@ export function ensurePagePapers(
     missing.length === 0 &&
     sunk.length === 0 &&
     frameBeforeMembers.length === 0 &&
+    fitted.length === all.length &&
     fitted === elements
   ) {
     return;
