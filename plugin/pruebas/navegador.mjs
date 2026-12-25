@@ -544,7 +544,8 @@ const PRUEBAS = [
     await abierto(p);
     await p.dibujar();
     await p.pagina.mouse.click(482, 565, { button: "right" });
-    await p.marco.locator(".context-menu").waitFor();
+    await p.marco.locator(".context-menu").getByText("Copiar", { exact: true }).waitFor();
+    assert.equal(await p.marco.locator(".context-menu").getByText("Pegar", { exact: true }).isVisible(), false);
     await p.pagina.keyboard.press("Escape");
     await p.pagina.keyboard.press("Control+c");
     await p.pagina.mouse.move(560, 460);
