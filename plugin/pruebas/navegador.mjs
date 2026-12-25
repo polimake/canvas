@@ -32,6 +32,7 @@ async function probar([nombre, consulta, hacer]) {
     const p = {
       pagina,
       marco,
+      problemas,
       dentro: () => pagina.frames()[1],
       estado: (t) => marco.locator("header").getByText(t, { exact: true }).waitFor(),
       texto: () => pagina.evaluate(() => nucleo.texto("ref-opaca")),
@@ -368,7 +369,7 @@ const PRUEBAS = [
     await cambiaron(p, 1);
     assert.deepEqual((await p.escena()).files, d.files);
   }],
-  ["exportar: los seis formatos, con las fotos, y cancelar no es un fallo", "?sinabrir", async (p) => {
+  ["exportar: los seis formatos, con las fotos; dice cómo ha acabado, y cancelar no es un fallo", "?sinabrir", async (p) => {
     const d = variado();
     d.elements = d.elements.filter((e) => e.id !== "raro");
     await p.abrirCon({ [DISCO]: [2000, 1500, "#f00", "#00f"], "https://ejemplo.invalid/foto.jpg": [400, 300, "#0f0"] }, comoFichero(d));
@@ -384,6 +385,7 @@ const PRUEBAS = [
       await p.pagina.waitForFunction((n) => nucleo.exportados.size >= n, i + 1);
       await p.pagina.waitForTimeout(150);
     }
+    await p.marco.getByText("Exportado: Prueba.potx").waitFor();
     const uno = await hechos();
     assert.deepEqual(Object.keys(uno).map((n) => n.split(".").pop()).sort(), ["pdf", "png", "potx", "pptx", "svg"]);
     assert.ok(Object.values(uno).every((x) => x.pesa > 2000), JSON.stringify(Object.entries(uno).map(([n, x]) => [n, x.pesa])));
@@ -393,6 +395,12 @@ const PRUEBAS = [
     await menu("todas");
     await p.pagina.waitForTimeout(1500);
     assert.deepEqual([await p.cuantos("medios.guardar"), await p.pagina.evaluate(() => nucleo.exportados.size)], [6, 5]);
+    assert.equal(await p.marco.getByText("No se pudo exportar").count(), 0);
+    await p.pagina.evaluate(() => { nucleo.cancelaAlExportar = false; nucleo.faltan.add("medios.acabar"); });
+    await menu("PNG");
+    await p.marco.getByText("No se pudo exportar. Prueba con otro nombre").waitFor();
+    await p.foto("sin-exportar");
+    assert.match(p.problemas.splice(0).join(), /export failed ErrorDelNucleo: medios.acabar/);
     assert.equal(await p.texto(), comoFichero(d));
   }],
   ["Presentación: presenta dentro de la ventana, sin vista del orador", "", async (p) => {

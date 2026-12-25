@@ -49,6 +49,9 @@ const es = {
     no_es_foto: "Aquí solo se pueden soltar imágenes.",
     con_el_boton: "Las fotos HEIC o TIFF no se pueden soltar ni pegar. Añádelas con el botón de imagen.",
   },
+  exportado: (nombre: string) => `Exportado: ${nombre}`,
+  sinExportar: "No se pudo exportar. Prueba con otro nombre o en otra carpeta, y cierra ese fichero si lo tienes abierto.",
+  sinExportarNoCabe: "No se pudo exportar: no queda sitio en el disco.",
   entendido: "Entendido",
 };
 
@@ -102,6 +105,9 @@ const en: typeof es = {
     no_es_foto: "Only images can be dropped here.",
     con_el_boton: "HEIC or TIFF photos cannot be dropped or pasted. Add them with the image button.",
   },
+  exportado: (nombre) => `Exported: ${nombre}`,
+  sinExportar: "Could not export. Try another name or another folder, and close that file if it is open.",
+  sinExportarNoCabe: "Could not export: the disk is full.",
   entendido: "Got it",
 };
 

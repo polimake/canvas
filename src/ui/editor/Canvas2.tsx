@@ -210,6 +210,8 @@ export interface Canvas2EditorProps {
   hydrateThumbnails?: () => Promise<FilesMap>;
   /** Lo exportado desde el menú, con sus nombres, para decir que está y dónde. */
   onExported?: (files: string[]) => void;
+  /** No se ha podido exportar. El menú ya está cerrado: decirlo es cosa del host. */
+  onExportError?: (error: unknown) => void;
   /**
    * Quién guarda lo que exporta el menú. Sin ella, el navegador lo descarga.
    * Si devuelve `false`, la persona lo ha cancelado: no es un fallo.
@@ -525,6 +527,7 @@ export function Canvas2Editor({
   hydrateFiles,
   hydrateThumbnails,
   onExported,
+  onExportError,
   saveFile,
   dockedSidebarBreakpoint = 820,
   library,
@@ -1487,6 +1490,7 @@ export function Canvas2Editor({
             lang={langCode}
             title={slidesHost?.title}
             onExported={onExported}
+            onExportError={onExportError}
             saveFile={saveFile}
           />
           {/* Supr con páginas en la selección: las borra enteras (ver pageDeleteGuard). */}
@@ -1606,6 +1610,7 @@ export function Canvas2Editor({
           onSaveComponent={onSaveComponent}
           host={slidesHostMarked}
           onExported={onExported}
+          onExportError={onExportError}
           saveFile={saveFile}
           lang={langCode}
           openPanel={openPanel}

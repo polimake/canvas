@@ -72,6 +72,7 @@ bundle de servidor (`window is not defined`). Pasando datos, eso no pasa.
 | `hydrateFiles` | `(opts?) => Promise<FilesMap>` | Trae los bytes remotos antes de exportar. Sin esto, exportar muere con canvas contaminado. |
 | `nativeImageExport` | `boolean` | Por defecto `true`. **Ponlo a `false` si la escena puede tener imágenes por URL remota.** |
 | `saveFile` | `((blob, name) => void \| boolean \| Promise<void \| boolean>) \| null` | Quién guarda lo exportado. Sin él, se descarga con el navegador. Con `null` no se ofrece exportar. Si devuelve `false`, la persona ha cancelado: no se avisa y, al exportar todas las páginas, no se siguen pidiendo. |
+| `onExportError` | `(error) => void` | No se ha podido exportar. El menú ya está cerrado: decirlo es cosa del host. |
 | `slides.onInsertImage` | `() => void` | Inserta una imagen que elige el host. Sin él, el botón abre el panel `library`, si lo hay. |
 | `slides.presenterView` | `boolean` | Por defecto `true`. `false` esconde la vista del orador, donde no se puedan abrir ventanas. |
 

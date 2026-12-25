@@ -607,11 +607,11 @@ describe("las fotos", () => {
   it("exportar manda los trozos en orden, y cancelar no es un fallo", async () => {
     const m = await conFoto();
     const grande = new Blob([new Uint8Array(9 * 1024 * 1024).fill(7)]);
-    expect(await m.sesion.guardarExportado(grande, "a.pdf")).toBe(true);
+    expect(await m.sesion.guardarExportado(grande, "a.pdf")).toBe("a.pdf");
     expect(m.falso.pidio("medios.trozo").map((p: any) => p.datos.desde / 1024 / 1024)).toEqual([0, 4, 8]);
     expect(m.falso.exportados.get("a.pdf").size).toBe(grande.size);
     m.falso.cancelaAlExportar = true;
-    expect(await m.sesion.guardarExportado(grande, "b.pdf")).toBe(false);
+    expect(await m.sesion.guardarExportado(grande, "b.pdf")).toBe(null);
     m.falso.cancelaAlExportar = false;
     m.falso.faltan.add("medios.acabar");
     await expect(m.sesion.guardarExportado(grande, "c.pdf")).rejects.toMatchObject({ codigo: "no_existe" });

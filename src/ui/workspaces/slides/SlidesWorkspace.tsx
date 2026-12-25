@@ -63,6 +63,7 @@ export interface SlidesImport {
 export interface SlidesWorkspaceProps {
   /** Lo exportado, con sus nombres (ver `CanvasMenu`). */
   onExported?: (files: string[]) => void;
+  onExportError?: (error: unknown) => void;
   /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
   saveFile?: SaveFile | null;
   api: ExcalidrawImperativeAPI;
@@ -308,6 +309,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
       if (files.length) props.onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
+      props.onExportError?.(err);
       say(labels.menu.exportFailed, 4000);
     } finally {
       busy.current = false;

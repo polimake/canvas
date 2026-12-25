@@ -282,13 +282,13 @@ export class Sesion {
 
   paraExportar = async <T extends Record<string, object>>(files: T, dentro: boolean): Promise<T> => (this.doc ? this.doc.fotos.paraExportar(files, dentro) : files);
 
-  /** Guarda lo exportado donde diga la persona. `false`: lo ha cancelado. */
-  guardarExportado = async (fichero: Blob, nombre: string): Promise<boolean> => {
+  /** Guarda lo exportado donde diga la persona, y da el nombre con el que ha quedado. `null`: lo ha cancelado. */
+  guardarExportado = async (fichero: Blob, nombre: string): Promise<string | null> => {
     let destino: unknown;
     try {
       ({ destino } = await this.nucleo.pedir<{ destino: unknown }>("medios.guardar", { nombre, tamano: fichero.size }));
     } catch (e) {
-      if (codigoDe(e) === "cancelado") return false;
+      if (codigoDe(e) === "cancelado") return null;
       throw e;
     }
     try {
@@ -296,8 +296,7 @@ export class Sesion {
         const bytes = await fichero.slice(desde, desde + TROZO).arrayBuffer();
         await this.nucleo.pedir("medios.trozo", { destino, desde, bytes }, { transferir: [bytes] });
       }
-      await this.nucleo.pedir("medios.acabar", { destino });
-      return true;
+      return (await this.nucleo.pedir<{ nombre: string }>("medios.acabar", { destino })).nombre;
     } catch (e) {
       this.nucleo.pedir("medios.descartar", { destino }).catch(() => {});
       throw e;

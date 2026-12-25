@@ -65,6 +65,7 @@ export interface CanvasMenuProps {
   title?: string;
   /** Lo exportado, con sus nombres, para que el host diga que está y dónde. */
   onExported?: (files: string[]) => void;
+  onExportError?: (error: unknown) => void;
   /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
   saveFile?: SaveFile | null;
   /** Textos, inyectados por el host (ver labels.ts). */
@@ -93,6 +94,7 @@ export function CanvasMenu({
   themeChoice,
   title,
   onExported,
+  onExportError,
   saveFile,
   labels: labelsProp,
   lang,
@@ -181,6 +183,7 @@ export function CanvasMenu({
       if (files.length) onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
+      onExportError?.(err);
       setExportError(true);
       setTimeout(() => setExportError(false), 4000);
     } finally {

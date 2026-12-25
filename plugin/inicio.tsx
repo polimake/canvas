@@ -5,7 +5,7 @@
 import "./entorno";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { Button } from "@polimake/ui";
+import { Button, Toaster, toast } from "@polimake/ui";
 import { Canvas2Editor, registerCustomFont, type Canvas2Api, type Canvas2Controls, type Canvas2Scene } from "../src/index";
 import { ensurePagePapers } from "../src/core/background";
 import { CaptureUpdateAction, restore, viewportCoordsToSceneCoords } from "../src/core/excal";
@@ -98,6 +98,7 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
   const lienzo = React.useRef<Canvas2Api | null>(null);
   const pagina = React.useRef<string | null>(null);
   const langCode = idioma === "es" ? "es-ES" : "en";
+  const t = TEXTOS_DEL_PLUGIN[idioma];
   // Sin vista del orador: abre otra ventana, y el marco no deja.
   const slides = React.useMemo(() => ({ presenterView: false, title: nombre, onInsertImage: () => void sesion.elegirFoto() }), [nombre, sesion]);
   const caja = React.useRef<HTMLDivElement>(null);
@@ -133,7 +134,12 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
         nativeImageExport={false}
         onActivePageChange={(id) => (pagina.current = id)}
         hydrateFiles={(opciones) => sesion.paraExportar(lienzo.current?.getFiles() ?? {}, opciones?.output === "dataurl")}
-        saveFile={sesion.guardarExportado}
+        saveFile={async (fichero, propuesto) => {
+          const nombre = await sesion.guardarExportado(fichero, propuesto);
+          if (nombre) toast.success(t.exportado(nombre));
+          return nombre !== null;
+        }}
+        onExportError={(e) => toast.error(e instanceof ErrorDelNucleo && e.codigo === "disco_lleno" ? t.sinExportarNoCabe : t.sinExportar)}
         slides={slides}
         pageThumbnails
         pages
@@ -249,6 +255,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
           quieto={!asentada || borrador !== null}
         />
       </div>
+      <Toaster theme={preferencias.tema === "oscuro" ? "dark" : "light"} />
     </div>
   );
 }
