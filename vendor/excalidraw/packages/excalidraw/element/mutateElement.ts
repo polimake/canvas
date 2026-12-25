@@ -27,6 +27,8 @@ export const mutateElement = <TElement extends Mutable<ExcalidrawElement>>(
     // If true, the elbow arrow tries to bind to the nearest element. If false
     // it tries to keep the same bound element, if any.
     isDragging?: boolean;
+    // Las formas a las que va unida, si `element` aún no está en la escena.
+    elementsMap?: NonDeletedSceneElementsMap;
   },
 ): TElement => {
   let didChange = false;
@@ -44,11 +46,10 @@ export const mutateElement = <TElement extends Mutable<ExcalidrawElement>>(
       typeof startBinding !== "undefined" ||
       typeof endBinding !== "undefined") // manual binding to element
   ) {
-    // Al pasar una flecha a codo, `element` es una copia que aún no está en la
-    // escena: sin buscarla por su id, una unida a otras formas quedaba en diagonal.
-    const scene = Scene.getScene(element) ?? Scene.getScene(element.id);
     const elementsMap = toBrandedType<NonDeletedSceneElementsMap>(
-      scene?.getNonDeletedElementsMap() ?? new Map(),
+      options?.elementsMap ??
+        Scene.getScene(element)?.getNonDeletedElementsMap() ??
+        new Map(),
     );
 
     updates = {

@@ -1690,7 +1690,8 @@ export const actionChangeArrowType = register({
                 },
               }
             : {}),
-        });
+          // `newElement` aún no está en la escena.
+        }, true, { elementsMap });
 
         LinearElementEditor.updateEditorMidPointsCache(
           newElement,

@@ -566,6 +566,39 @@ const PRUEBAS = [
     const vuelta = await flecha();
     assert.deepEqual([vuelta.elbowed, vuelta.points.length], [false, 2]);
   }],
+  ["flechas: una en codo vuelve a su sitio al deshacer que se movió su forma", "", async (p) => {
+    await abierto(p);
+    await p.dibujar(480, 540);
+    await p.dibujar(760, 660);
+    await p.pagina.mouse.move(573, 560);
+    await p.pagina.keyboard.press("a");
+    await p.marco.getByTestId("elbow-arrow").locator("xpath=ancestor-or-self::label").click();
+    await p.pagina.mouse.move(573, 560);
+    await p.pagina.mouse.down();
+    await p.pagina.mouse.move(757, 690, { steps: 8 });
+    await p.pagina.mouse.up();
+    await p.pagina.keyboard.press("Escape");
+    const flecha = async () => {
+      await p.pagina.keyboard.press("Control+s");
+      await p.estado("Guardado");
+      const { x, y, points, startBinding, endBinding } = (await p.escena()).elements.find((e) => e.type === "arrow");
+      assert.ok(startBinding && endBinding);
+      return [[x, y], ...points].map((p) => p.map(Math.round));
+    };
+    const antes = await flecha();
+    await p.pagina.mouse.move(805, 660);
+    await p.pagina.mouse.down();
+    await p.pagina.mouse.move(845, 600, { steps: 8 });
+    await p.pagina.mouse.up();
+    const movida = await flecha();
+    assert.notDeepEqual(movida, antes);
+    await p.foto("flecha-movida");
+    await p.pagina.keyboard.press("Control+z");
+    assert.deepEqual(await flecha(), antes);
+    await p.foto("flecha-deshecha");
+    await p.pagina.keyboard.press("Control+Shift+z");
+    assert.deepEqual(await flecha(), movida);
+  }],
   ["doble clic en una línea elegida edita sus puntos", "", async (p) => {
     await abierto(p);
     await p.pagina.mouse.move(480, 600);
