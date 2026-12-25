@@ -245,7 +245,8 @@ export function PageActions({
 
   return (
     <>
-      <div data-testid="canvas2-page-labels" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 90 }}>
+      {/* `zIndex` 3: encima del lienzo y debajo de las barras y menús de Excalidraw (4). */}
+      <div data-testid="canvas2-page-labels" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 3 }}>
         {visible.map(({ left, top, width, page }) => {
           const isActive = page.id === activePageId;
           const custom = !isDefaultPageName(page.name);
@@ -363,7 +364,7 @@ export function PageActions({
             // Anclada por su borde derecho al del marco, para que crecer o
             // encoger no la despegue de la esquina.
             transform: 'translateX(-100%)',
-            zIndex: 90,
+            zIndex: 3,
             display: 'flex',
             alignItems: 'center',
             gap: 2,

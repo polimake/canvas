@@ -394,13 +394,7 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   font-size: 0.875rem;
 }
 
-/* Los botones de la página (duplicar, bloquear, eliminar) van por encima de
-   toda la capa de Excalidraw, y con ella de sus menús: abierto «Más
-   herramientas», que cae justo sobre la esquina de la página, se pintaban
-   encima de sus entradas. Mientras haya un menú abierto, se apartan. */
-[data-canvas2]:has(.dropdown-menu) :is([data-testid="canvas2-page-actions"], [data-testid="canvas2-page-labels"]) {
-  visibility: hidden;
-}
+/* Los botones de la página. */
 [data-canvas2] .canvas2-page-action { transition: background 120ms, color 120ms; }
 /* Sobre la mesa, que sigue el tema del editor (ver PageActions). */
 [data-canvas2] .canvas2-page-action:not(:disabled):hover { background: rgba(17,17,17,0.06); color: #111111; }

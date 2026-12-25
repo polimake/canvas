@@ -523,6 +523,23 @@ const PRUEBAS = [
     assert.equal(await p.dentro().evaluate(() => window.vivo), true);
     assert.equal(await p.cuantos("documento.guardar"), 0);
   }],
+  ["flechas: las puntas se dejan pulsar", "", async (p) => {
+    await abierto(p);
+    await p.pagina.mouse.move(480, 540);
+    await p.pagina.keyboard.press("a");
+    await p.pagina.mouse.down();
+    await p.pagina.mouse.move(800, 640, { steps: 4 });
+    await p.pagina.mouse.up();
+    const puntas = p.marco.locator(".picker .picker-option");
+    // Las cuatro, que caen encima de los botones de la página.
+    for (const i of [0, 1, 2, 3]) {
+      if (!(await puntas.first().isVisible())) await p.marco.getByLabel("arrowhead_end").click();
+      await puntas.nth(i).click();
+    }
+    await p.pagina.keyboard.press("Control+s");
+    await cambiaron(p, 1);
+    assert.equal(nuevos(await p.escena())[0].endArrowhead, "triangle_outline");
+  }],
   ["copiar y pegar elementos", "", async (p) => {
     await abierto(p);
     await p.dibujar();
