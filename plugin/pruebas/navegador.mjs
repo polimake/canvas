@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { abrirAnfitrion } from "./anfitrion.mjs";
-import { comoFichero, variado } from "./disenos.mjs";
+import { comoFichero, elemento, variado } from "./disenos.mjs";
 
 const { url, cerrar } = await abrirAnfitrion();
 const navegador = await chromium.launch({ channel: "chrome" });
@@ -490,6 +490,30 @@ const PRUEBAS = [
     await p.foto("sin-exportar");
     assert.match(p.problemas.splice(0).join(), /export failed ErrorDelNucleo: medios.acabar/);
     assert.equal(await p.texto(), comoFichero(d));
+  }],
+  ["teclado español: Ctrl y + agranda la vista, y no trae al frente", "?sinabrir", async (p) => {
+    const suelto = [elemento("frame", "p1", 0, 0, 1080, 1080, { name: "Página 1" }), elemento("rectangle", "a", 200, 200, 400, 400, { frameId: "p1", backgroundColor: "#3a39f5", fillStyle: "solid" }), elemento("rectangle", "b", 500, 500, 400, 400, { frameId: "p1" })];
+    await p.abrirCon({}, comoFichero({ ...variado(), elements: suelto }));
+    await p.pagina.waitForTimeout(600);
+    const azul = await p.dentro().evaluate(() => {
+      const c = document.querySelector("canvas.static"), k = c.width / c.clientWidth, q = c.getBoundingClientRect(), { data, width } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+      const i = Array.from({ length: data.length / 4 }, (_, i) => i * 4).find((i) => data[i] === 58 && data[i + 1] === 57 && data[i + 2] === 245) / 4;
+      return [q.x + (i % width) / k + 20, q.y + Math.floor(i / width) / k + 20];
+    });
+    const marco = await p.pagina.locator("iframe").boundingBox();
+    await p.pagina.mouse.click(marco.x + azul[0], marco.y + azul[1]);
+    const zoom = p.marco.locator(".reset-zoom-button"), antes = parseInt(await zoom.innerText());
+    const cdp = await p.pagina.context().newCDPSession(p.pagina);
+    const tecla = async (key, code, keyCode) => { for (const type of ["rawKeyDown", "keyUp"]) await cdp.send("Input.dispatchKeyEvent", { type, key, code, modifiers: 2, windowsVirtualKeyCode: keyCode }); await p.pagina.waitForTimeout(300); };
+    await tecla("+", "BracketRight", 187);
+    const mas = parseInt(await zoom.innerText());
+    assert.ok(mas > antes, `${antes} % y sigue en ${mas} %`);
+    await tecla("-", "Slash", 189);
+    assert.ok(parseInt(await zoom.innerText()) < mas, "Ctrl y - no achica");
+    await p.pagina.waitForTimeout(400);
+    await p.pagina.keyboard.press("Control+s");
+    await p.pagina.waitForTimeout(600);
+    assert.deepEqual((await p.escena()).elements.filter((e) => e.type === "rectangle" && e.id.length === 1).map((e) => e.id), ["a", "b"]);
   }],
   ["Presentación: lo elegido en una diapositiva no se borra desde otra", "?sinabrir", async (p) => {
     await p.abrirCon({}, comoFichero({ ...variado(), workspace: "slides" }));

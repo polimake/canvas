@@ -82,6 +82,17 @@ export function isRetiredShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' |
   return event.key === '?';
 }
 
+/**
+ * Ctrl/Cmd con + o −. Excalidraw mira el sitio de la tecla en un teclado inglés,
+ * y en el español el + está en el del ], «Traer adelante»: en vez de agrandar la
+ * vista cambiaba el orden, o metía un sangrado al escribir. Se le da el que espera.
+ */
+export function placeZoomKey(event: KeyboardEvent): void {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.code.startsWith('Numpad')) return;
+  const code = event.key === '+' ? 'Equal' : event.key === '-' ? 'Minus' : null;
+  if (code) Object.defineProperty(event, 'code', { value: code });
+}
+
 /** Ctrl/Cmd+Supr (o Retroceso): «Vaciar el lienzo», que con páginas se las lleva todas. */
 export function isClearCanvas(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'target'>): boolean {
   return (event.ctrlKey || event.metaKey) && (event.key === 'Delete' || event.key === 'Backspace') && !isTypingTarget(event.target);

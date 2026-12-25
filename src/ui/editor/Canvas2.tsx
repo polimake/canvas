@@ -50,7 +50,7 @@ import { keepPastedTextInPage } from '../../core/text';
 import { palette } from '../shared/theme';
 import { installCanvaGestures } from './canvaGestures';
 import { PageDeleteGuard } from './pageDeleteGuard';
-import { installKeyRouting, installPasteRouting, isClearCanvas, isRetiredShortcut } from './keyRouting';
+import { installKeyRouting, installPasteRouting, isClearCanvas, isRetiredShortcut, placeZoomKey } from './keyRouting';
 import { installCanvaPick } from './canvaPick';
 import { installCanvaDrag } from './canvaDrag';
 import { emptySceneGate, sceneChange, type SceneGateState } from './sceneGate';
@@ -1329,6 +1329,7 @@ export function Canvas2Editor({
       // Buscar y Ayuda no se ofrecen: su atajo no puede abrirlos por detrás. En
       // captura, antes que Excalidraw. Presentación sí tiene su buscador.
       onKeyDownCapture={(e) => {
+        placeZoomKey(e.nativeEvent);
         if ((!slidesActive && isRetiredShortcut(e.nativeEvent)) || (pages && isClearCanvas(e.nativeEvent))) e.stopPropagation();
       }}
       // Soltar desde la biblioteca. Se escucha en el envoltorio y no dentro de
