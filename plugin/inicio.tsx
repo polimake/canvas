@@ -28,8 +28,8 @@ const Mensaje = ({ children }: { children: React.ReactNode }) => (
 
 const Aviso = ({ urgente = false, texto, children }: { urgente?: boolean; texto: string; children?: React.ReactNode }) => (
   <div role={urgente ? "alert" : "status"} className="flex shrink-0 flex-wrap items-center gap-2 bg-muted px-4 py-2 text-sm">
-    <span className="mr-auto">{texto}</span>
-    {children}
+    <span className="grow basis-64">{texto}</span>
+    <div className="ml-auto flex flex-wrap justify-end gap-2">{children}</div>
   </div>
 );
 

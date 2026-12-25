@@ -428,7 +428,7 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions { justify-content: flex-start; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .Island { padding: 0 4px; border-radius: 0; background: transparent; box-shadow: none; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]):has(.selected-shape-actions) .canvas2-adv-idle { visibility: hidden; }
-.canvas2-workspace[data-workspace="advanced"] .canvas2-workspace-surface { container-type: size; }
+.canvas2-workspace:is([data-workspace="advanced"], [data-workspace="excalidraw"]) .canvas2-workspace-surface { container-type: size; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2-narrow] .dropdown-menu--mobile { max-height: calc(100cqh - 88px); overflow-y: auto; }
 
 [data-canvas2] .canvas2-adv { position: absolute; inset: 0; z-index: 3; pointer-events: none; color: var(--c2-fg); font-size: 12px; }
@@ -586,8 +586,9 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar > .Stack {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
+/* Con poco alto encogen: el riel no llega a la píldora de deshacer (164 px son lo que no son los 12 botones). */
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar :is(.ToolIcon__icon, .App-toolbar__extra-tools-trigger) {
-  width: 36px; height: 36px;
+  width: 36px; height: clamp(24px, (100cqh - 164px) / 12, 36px);
 }
 .canvas2-workspace[data-workspace="excalidraw"] [data-canvas2]:not([data-canvas2-narrow]) .App-toolbar__divider {
   width: 22px; height: 0; margin: 4px auto; background: transparent;
