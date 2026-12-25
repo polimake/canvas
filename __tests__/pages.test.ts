@@ -166,6 +166,18 @@ describe('pages on frames', () => {
     expect(t1.fontSize).toBe(20);
   });
 
+  it('al escalar, los trazos escalan sus puntos y una flecha sigue entre sus formas', () => {
+    const { api, get } = fakeApi([
+      frame('p1', 0, 0, 1000, 1000),
+      member('trazo', 'p1', 500, 500, 100, 100, { type: 'freedraw', points: [[0, 0], [-100, 100]] }),
+      member('flecha', 'p1', 200, 100, 600, 50, { type: 'arrow', points: [[0, 0], [600, 50]] }),
+    ]);
+    resizePage(api as any, 'p1', { width: 2000, height: 500 });
+    const de = (id: string) => get().find((e) => e.id === id)!;
+    expect(de('trazo')).toMatchObject({ x: 925, y: 250, width: 50, points: [[0, 0], [-50, 50]] });
+    expect(de('flecha')).toMatchObject({ x: 400, y: 50, width: 1200, height: 25, points: [[0, 0], [1200, 25]] });
+  });
+
   it('resizePage always stretches the paper sheet to the exact new bounds', () => {
     const { api } = fakeApi([
       frame('p1', 0, 0, 1000, 1000),

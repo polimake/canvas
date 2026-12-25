@@ -25,3 +25,22 @@ export function elementsBounds(elements: readonly SceneElement[]): [number, numb
   }
   return [x1, y1, x2, y2];
 }
+
+/**
+ * Lo que cambia en un elemento al escalarlo, menos su sitio. Una línea, una
+ * flecha o un trazo son sus puntos: escalando solo la caja se quedaban como estaban.
+ */
+export function scaled(e: SceneElement, kx: number, ky = kx): Partial<SceneElement> {
+  type Point = readonly [number, number];
+  const { points, fixedSegments, fontSize } = e as {
+    points?: readonly Point[]; fixedSegments?: readonly { start: Point; end: Point }[] | null; fontSize?: number;
+  };
+  const by = (p: Point): Point => [p[0] * kx, p[1] * ky];
+  return {
+    width: e.width * kx,
+    height: e.height * ky,
+    ...(points ? { points: points.map(by) } : {}),
+    ...(fixedSegments ? { fixedSegments: fixedSegments.map((s) => ({ ...s, start: by(s.start), end: by(s.end) })) } : {}),
+    ...(typeof fontSize === 'number' ? { fontSize: Math.max(4, fontSize * ky) } : {}),
+  } as Partial<SceneElement>;
+}

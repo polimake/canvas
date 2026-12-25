@@ -6,6 +6,7 @@ import {
 } from './excal';
 import { asSceneElements, commitElements, patchElement, type CaptureMode } from './mutate';
 import { buildPageBackground, isPageBackground } from './background';
+import { elementsBounds, scaled } from './bounds';
 import { cloneSceneElements } from './components';
 import { PAGE_GAP } from './layout';
 import { isExcalidrawMobile, MOBILE_TOOLBAR_HEIGHT } from './mobile';
@@ -913,23 +914,15 @@ export function resizePageInArray(
     }
     if (!scaleContent) return e;
 
-    const cx = frame.x + (e.x + e.width / 2 - frame.x) * sx;
-    const cy = frame.y + (e.y + e.height / 2 - frame.y) * sy;
-    const width = Math.max(1, e.width * k);
-    const height = Math.max(1, e.height * k);
-    const updates: Record<string, unknown> = {
-      x: cx - width / 2,
-      y: cy - height / 2,
-      width,
-      height,
-    };
-    if (e.type === 'text') {
-      const text = e as SceneElement & { fontSize?: number };
-      if (typeof text.fontSize === 'number') {
-        updates.fontSize = Math.max(4, text.fontSize * k);
-      }
-    }
-    return patchElement(e, updates as Partial<SceneElement>);
+    // Una flecha se estira con el hueco entre las formas que une; lo demás no se deforma.
+    const [kx, ky] = e.type === 'arrow' ? [sx, sy] : [k, k];
+    const [x1, y1, x2, y2] = elementsBounds([e]);
+    const [cx, cy] = [(x1 + x2) / 2, (y1 + y2) / 2];
+    return patchElement(e, {
+      ...scaled(e, kx, ky),
+      x: frame.x + (cx - frame.x) * sx + (e.x - cx) * kx,
+      y: frame.y + (cy - frame.y) * sy + (e.y - cy) * ky,
+    });
   });
 }
 
