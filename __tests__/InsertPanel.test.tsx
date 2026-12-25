@@ -39,6 +39,8 @@ describe('inserting from the resource panel', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'rombo' } });
     expect(screen.getByRole('button', { name: 'Rombo' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Rectángulo' })).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'CIRC' } });
+    expect(screen.getByRole('button', { name: 'Círculo' })).toBeTruthy();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missing' } });
     expect(screen.getByText('No se encontraron elementos.')).toBeTruthy();
     expect(state.commits).toHaveLength(0);

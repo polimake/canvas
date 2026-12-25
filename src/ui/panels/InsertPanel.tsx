@@ -43,7 +43,9 @@ export function InsertPanel({ api, pageId, text = false, tools = false, onInsert
       {textPresetLabel(L, preset.key)}
     </button>)}
   </div>;
-  const matches = (label: string) => label.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+  // Sin mirar tildes ni mayúsculas: «circ» encuentra Círculo.
+  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+  const matches = (label: string) => plain(label).includes(plain(query.trim()));
   const visible = shapes.filter(shape => matches(shape.label));
   const drawing = !tools ? [] : [
     { title: L.workspace.lines, items: [
