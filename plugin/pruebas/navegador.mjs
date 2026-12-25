@@ -585,6 +585,19 @@ const PRUEBAS = [
     await cambiaron(p, 1);
     assert.deepEqual(nuevos(await p.escena()).map((e) => [e.type, e.points?.length]), [["line", 3]]);
   }],
+  ["alinear un texto con una forma: sus botones se ven", "", async (p) => {
+    await abierto(p);
+    await p.marco.getByText("50%").waitFor();
+    await p.pagina.mouse.click(520, 380);
+    await p.pagina.keyboard.down("Shift");
+    await p.pagina.mouse.click(470, 240);
+    await p.pagina.mouse.click(700, 270);
+    await p.pagina.keyboard.up("Shift");
+    const boton = p.marco.getByTitle(/^Alinear a la izquierda —/);
+    await boton.waitFor();
+    await p.foto("alinear-con-texto");
+    assert.ok(await boton.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), "no se ve");
+  }],
   ["copiar y pegar elementos", "", async (p) => {
     await abierto(p);
     await p.dibujar();

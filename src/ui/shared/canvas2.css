@@ -121,6 +121,10 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container:not(.theme--
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .panelColumn > * { flex-shrink: 0; margin: 0; }
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .buttonList { --button-bg: transparent; gap: 2px; }
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .buttonList .ToolIcon_type_button { --button-gray-1: transparent; background: transparent; }
+/* Lo que no cabe pasa a otra fila: con un texto y una forma elegidos, los de
+   alinear quedaban fuera y con un ratón no se llegaba a ellos. */
+.canvas2-workspace:is([data-workspace="excalidraw"], [data-workspace="design"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .Island { height: auto; max-height: none !important; padding-block: 2px; border-radius: 20px; }
+.canvas2-workspace:is([data-workspace="excalidraw"], [data-workspace="design"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .panelColumn { flex-wrap: wrap; row-gap: 4px; width: auto; height: auto; min-height: 32px; }
 /* Los de alinear traen dentro un salto de fila y otra lista, con sus huecos a mano. */
 [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .buttonList > div:empty { display: none; }
 [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .buttonList > div { flex-wrap: nowrap !important; gap: 2px !important; margin: 0 !important; }
@@ -130,8 +134,8 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container:not(.theme--
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .layer-ui__wrapper__footer-left section { height: 40px; }
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions fieldset { margin: 0; padding: 0; border: 0; display: flex; align-items: center; }
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions :is(legend, h3, .color-picker__top-picks) { display: none; }
-.canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .control-label:has(.range-wrapper) { display: flex; align-items: center; height: 40px; margin: 0; font-size: 0; }
-.canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .range-wrapper { display: flex; align-items: center; gap: 8px; width: 104px; height: 40px; padding: 0; }
+.canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .control-label:has(.range-wrapper) { display: flex; align-items: center; height: 28px; margin: 0; font-size: 0; }
+.canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .range-wrapper { display: flex; align-items: center; gap: 8px; width: 104px; height: 28px; padding: 0; }
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .range-wrapper .range-input {
   flex: 1; min-width: 0; margin: 0; --button-bg: color-mix(in srgb, currentColor 18%, transparent);
 }
