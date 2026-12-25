@@ -265,6 +265,10 @@ describe('pages on frames', () => {
     expect(get()[2].customData.mio).toBe(1);
     setPageLocked(api as any, 'p1', true);
     expect(fijos(get())).toHaveLength(4);
+    api.updateScene({ elements: get().map((e: any) => (e.id === 'logo' ? { ...e, locked: false } : e)) });
+    setPageLocked(api as any, 'p1', false);
+    expect(fijos(get())).toEqual(['papel']);
+    setPageLocked(api as any, 'p1', true);
     // «Desbloquear todo» no sabe de esto: lo que suelta ya no vuelve a quedarse fijo.
     api.updateScene({ elements: get().map((e: any) => ({ ...e, locked: false })) });
     setPageLocked(api as any, 'p1', true);

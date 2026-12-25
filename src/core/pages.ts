@@ -775,7 +775,8 @@ export function setPageLocked(
   const next = api.getSceneElements().map((e) => {
     if ((e.id !== pageId && e.frameId !== pageId) || isPageBackground(e)) return e;
     const mark = Boolean(e.customData?.[OWN_LOCK]);
-    const own = locked ? e.locked : mark;
+    // Lo que se ha soltado en Capas mientras tanto se queda suelto.
+    const own = e.locked && (locked || mark);
     const keep = locked && own;
     return patchElement(e, {
       locked: locked || own,
