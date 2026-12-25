@@ -7,7 +7,7 @@ import {
   type SceneElement,
 } from './excal';
 import { restoreScene, type StoredScene } from './serialize';
-import { mesaGuardada } from './background';
+import { isPageBackground, mesaGuardada } from './background';
 import {
   appendFontFacesToSvg,
   buildFontFaceCss,
@@ -76,6 +76,10 @@ function findFrame(api: ExcalidrawImperativeAPI, pageId?: string): FrameElement 
   return frames(api).find((f) => f.id === pageId) ?? null;
 }
 
+/** El papel sin su filo: es para verlo en la mesa, y en la imagen salía una raya gris por los bordes. */
+const sinFilo = (elements: readonly SceneElement[]): readonly SceneElement[] =>
+  elements.map((e) => (isPageBackground(e) ? { ...e, strokeColor: 'transparent' } : e));
+
 function exportAppState(api: ExcalidrawImperativeAPI, opts?: ExportOptions) {
   return {
     exportBackground: opts?.background ?? true,
@@ -111,7 +115,7 @@ export function exportScenePng(
     return Promise.reject(new Error(`exportScenePng: la página ${opts.pageId} no está en la escena`));
   }
   return exportToBlob({
-    elements,
+    elements: sinFilo(elements),
     appState: exportAppState(api, opts),
     files: opts?.files ?? api.getFiles(),
     exportingFrame: frame,
@@ -141,7 +145,7 @@ export async function exportSceneSvg(
 ): Promise<SVGSVGElement> {
   const svg = await sinRuidoDeFuentes<SVGSVGElement>(() =>
     exportToSvg({
-      elements: opts?.elements ?? api.getSceneElements(),
+      elements: sinFilo(opts?.elements ?? api.getSceneElements()),
       appState: exportAppState(api, opts),
       files: opts?.files ?? api.getFiles(),
       exportingFrame: findFrame(api, opts?.pageId),
@@ -358,7 +362,7 @@ export async function exportScenePdf(
   opts?: { background?: boolean; scale?: number; files?: ExportOptions['files']; elements?: readonly SceneElement[] },
 ): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
-  const elements = opts?.elements ?? api.getSceneElements();
+  const elements = sinFilo(opts?.elements ?? api.getSceneElements());
   // Igual que los otros exportadores: el mapa hidratado del host manda sobre el
   // de la escena, que con imágenes remotas contamina el canvas.
   const files = opts?.files ?? api.getFiles();
