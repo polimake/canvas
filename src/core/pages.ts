@@ -405,10 +405,9 @@ export function addPage(
   );
   const paper = buildPageBackground(id, { x, y, width: size.width, height: size.height }, PAPER_COLOR);
 
-  let combined: readonly SceneElement[] = [
-    ...elements,
-    ...pageElementsInOrder(created as readonly SceneElement[], paper),
-  ];
+  const page = pageElementsInOrder(created as readonly SceneElement[], paper);
+  // La primera de un dibujo sin páginas (uno de excalidraw.com) va debajo: encima, su papel lo taparía.
+  let combined: readonly SceneElement[] = frames.length ? [...elements, ...page] : [...page, ...elements];
   combined = packPagesInArray(combined, order);
   combined = renumberPagesInArray(combined, order);
   commitElements(api, combined, opts.capture ?? 'undoable');

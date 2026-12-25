@@ -259,6 +259,13 @@ describe('single-undo + ordering guarantees', () => {
     expect(mb.x - b.x).toBe(100); // member offset preserved
   });
 
+  it('la primera página de un dibujo sin páginas no lo tapa', () => {
+    const { api, get } = fakeApi([member('dibujo', null, 0, 0, 300, 200)]);
+    addPage(api as any, { width: 1080, height: 1080 });
+    expect(get().map((e) => e.type)).toEqual(['rectangle', 'frame', 'rectangle']);
+    expect(get().at(-1)!.id).toBe('dibujo');
+  });
+
   it("addPage capture 'never' is invisible to history (init-created first page)", () => {
     const { api, commits } = fakeApi([]);
     addPage(api as any, { width: 100, height: 100 }, { capture: 'never' });
