@@ -25,7 +25,7 @@ function montar(opciones: Record<string, unknown> = {}, { seAsienta = true, pier
   nucleo.atender("alAbrir", (d: { ref: unknown; nombre: string }) => sesion.abrir(d));
   nucleo.atender("alCerrar", () => sesion.cerrar());
   nucleo.escuchar("alCambiarFuera", (d: { ref: unknown; revision: unknown }) => void sesion.cambioFuera(d));
-  const lienzo = { escena: null as Dibujado | null, recargas: 0, montajes: 0, pintadas: [] as Pintada[] };
+  const lienzo = { escena: null as Dibujado | null, recargas: 0, montajes: 0, pintadas: [] as Pintada[], pendiente: null as null | (() => void) };
   const dar = () => sesion.llegaEscena(sesion.vista.clave, lienzo.escena!);
   const cargar = () => {
     const e = sesion.vista.abierta!.escena ?? { elements: [{ id: "nueva", type: "frame", version: 1, versionNonce: 1 }], appState: {}, files: {} };
@@ -39,7 +39,7 @@ function montar(opciones: Record<string, unknown> = {}, { seAsienta = true, pier
     lienzo.montajes++;
     lienzo.pintadas = [];
     sesion.ponerLienzo(clave, {
-      soltar() {},
+      soltar: () => (lienzo.pendiente?.(), (lienzo.pendiente = null)),
       recargar: () => (lienzo.recargas++, cargar()),
       pintar: (fotos) => void lienzo.pintadas.push(...fotos),
       insertar: async (fotos) => {
@@ -285,6 +285,18 @@ describe("cambios desde fuera y conflictos", () => {
     expect(m.lienzo.escena!.elements.find((e) => e.id === "t1")!.text).toBe(texto);
     expect(m.guardados()).toBe(0);
   }, 10_000);
+
+  it.each([["otra versión buena", "Fuera"], ["la de antes", "Hola"]])("si se arregla con un trazo aún sin entregar, no se pierde (%s)", async (_, texto) => {
+    const m = await abierto();
+    m.falso.cambiarFuera("a", "roto");
+    await vi.waitFor(() => expect(m.sesion.vista.otraRota).toBe(true));
+    m.lienzo.pendiente = () => m.escribir("Mío");
+    m.falso.cambiarFuera("a", con(texto));
+    await vi.waitFor(() => expect(m.sesion.vista).toMatchObject({ guardado: "conflicto", otraRota: false }));
+    expect(m.lienzo.recargas).toBe(0);
+    await m.sesion.quedarseConLoSuyo();
+    expect([m.dice(), m.sesion.vista.guardado]).toEqual(["Mío", "guardado"]);
+  });
 
   it("si solo se puede ver y lo de fuera ya no es un diseño, tampoco se cierra sin preguntar", async () => {
     const m = await abierto({}, { pierde: "e1" });

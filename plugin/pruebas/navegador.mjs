@@ -201,6 +201,33 @@ const PRUEBAS = [
     await p.estado("Guardado");
     assert.equal(nuevos(await p.escena()).length, 1);
   }],
+  ["dañado por fuera: si se arregla con un trazo o un texto a medias, siguen ahí", "", async (p) => {
+    await abierto(p);
+    const pregunta = p.marco.getByRole("button", { name: "Cargar la otra versión" });
+    const buena = ORIGINAL.replaceAll('"Hola"', '"Desde fuera"');
+    const fuera = async (texto = buena) => (await p.pagina.evaluate((t) => nucleo.cambiarFuera("ref-opaca", t), texto), p.pagina.waitForTimeout(400));
+    await fuera("roto");
+    await p.marco.locator('[data-testid="toolbar-rectangle"]').first().locator("xpath=ancestor-or-self::label").click();
+    await p.pagina.mouse.move(480, 540);
+    await p.pagina.mouse.down();
+    await p.pagina.mouse.move(570, 590, { steps: 4 });
+    await fuera();
+    await p.pagina.mouse.move(600, 620);
+    await p.pagina.mouse.up();
+    await pregunta.waitFor();
+    await fuera("roto");
+    await p.pagina.keyboard.press("t");
+    await p.pagina.mouse.click(700, 600);
+    await p.pagina.keyboard.type("A medias");
+    await fuera();
+    await p.pagina.keyboard.type(" y entero");
+    await p.pagina.keyboard.press("Escape");
+    await pregunta.waitFor();
+    await p.foto("danado-a-medias");
+    await p.marco.getByRole("button", { name: "Quedarme con la mía" }).click();
+    await p.estado("Guardado");
+    assert.deepEqual(nuevos(await p.escena()).map((e) => e.text ?? e.type), ["rectangle", "A medias y entero"]);
+  }],
   ["conflicto: se elige la del disco", "", async (p) => {
     await abierto(p);
     await p.pagina.evaluate(() => nucleo.cambiarFuera("ref-opaca", conCambio("Desde fuera"), { avisar: false }));
