@@ -46,6 +46,8 @@ async function probar([nombre, consulta, hacer]) {
         }, [fotos, texto]);
         await marco.locator("header").getByText("Guardado", { exact: true }).waitFor();
         await marco.getByText("Cargando fotos…").waitFor({ state: "detached" });
+        // «Guardado» sale antes de que el lienzo dé su primera escena: lo que se haga antes no cuenta como cambio.
+        await pagina.waitForTimeout(600);
       },
       /** Los colores que se ven en esos puntos de la ventana. */
       colores: async (...puntos) => {
@@ -176,6 +178,7 @@ const PRUEBAS = [
   ...[["", {}], [", en Presentación", { workspace: "slides" }]].map(([donde, marca]) => [`una página que llega de fuera sin papel no se guarda sola${donde}`, "?sinabrir", async (p) => {
     await p.abrirCon({}, comoFichero({ ...variado(), ...marca }));
     // Un fichero como los deja el lienzo, y encima lo que añadiría otro programa.
+    await p.dentro().evaluate(() => window.focus());
     await p.pagina.keyboard.press("Control+a");
     await p.pagina.keyboard.press("ArrowRight");
     await cambiaron(p, 1);
