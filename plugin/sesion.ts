@@ -35,8 +35,8 @@ export interface Vista {
   errorAlAbrir: null | "leer" | "formato";
   /** Este núcleo no sabe guardar copias. */
   sinCopias: boolean;
-  /** No se pudo guardar la copia: lo abierto sigue como estaba. */
-  copiaFallida: boolean;
+  /** No se pudo guardar la copia (el texto, si el núcleo dice por qué): lo abierto sigue como estaba. */
+  copiaFallida: boolean | string;
   /** El del fichero, sin la extensión. */
   nombre: string;
   /** Hay fotos en camino. */
@@ -102,6 +102,8 @@ export class Sesion {
   private relojDelBorrador: ReturnType<typeof setTimeout> | undefined;
   private sinBorradores = false;
   private guardando: Promise<boolean> | null = null;
+  /** La persona está eligiendo dónde va la copia: puede tardar, y lo dibujado mientras solo está en pantalla. */
+  private eligiendoSitio = false;
   private apertura = 0;
   /** Hay un diálogo de elegir foto abierto. */
   private eligiendo = false;
@@ -348,7 +350,7 @@ export class Sesion {
   private cambio(doc: Doc) {
     const hay = this.hayCambios(doc);
     if (hay) this.dejarBorradorLuego();
-    if (this.guardando) return;
+    if (this.guardando && !this.eligiendoSitio) return;
     this.avisarSucio(doc, hay);
     if (this.vista.guardado === "conflicto") return;
     // Se ha deshecho hasta lo guardado: el borrador sobra. En uno de solo lectura, no: sigue sin guardar.
@@ -445,7 +447,10 @@ export class Sesion {
         // Sin cambios, el fichero tal cual (también uno que solo se puede leer), con lo que hace falta para encontrar sus fotos desde otra carpeta.
         const bytes = firma === doc.guardada ? conSusFotos(doc.bytes, doc.abierta.bom, doc.fotos.guardadas) : this.bytesDeAhora(doc);
         const copia = new Uint8Array(bytes.slice(0));
-        const nueva = await this.nucleo.pedir<{ ref: unknown; revision: unknown; nombre: string }>("documento.guardarComo", { bytes, nombre: doc.nombre }, { transferir: [bytes] });
+        this.eligiendoSitio = true;
+        const nueva = await this.nucleo
+          .pedir<{ ref: unknown; revision: unknown; nombre: string }>("documento.guardarComo", { bytes, nombre: doc.nombre }, { transferir: [bytes] })
+          .finally(() => (this.eligiendoSitio = false));
         // La de antes ya no vale: de lo que siga sucio se avisa con la nueva.
         doc.sucio = false;
         doc.ref = nueva.ref;
@@ -456,7 +461,7 @@ export class Sesion {
         return true;
       } catch (e) {
         if (noLoTiene(e)) this.pintar({ sinCopias: true });
-        else if (codigoDe(e) !== "cancelado") this.pintar({ copiaFallida: true });
+        else if (codigoDe(e) !== "cancelado") this.pintar({ copiaFallida: codigoDe(e) === "entrada" ? (e as Error).message : true });
         return false;
       }
     })().finally(() => (this.guardando = null));
@@ -478,14 +483,17 @@ export class Sesion {
     const doc = this.doc;
     if (!doc || this.sinBorradores || !this.hayCambios(doc)) return;
     // Mientras se guarda, no: llegaría detrás y dejaría un borrador de algo ya guardado.
-    if (this.guardando) return this.dejarBorradorLuego();
+    if (this.guardando && !this.eligiendoSitio) return this.dejarBorradorLuego();
     const firma = firmaDeAhora(doc);
     if (firma === doc.enBorrador) return;
+    const { ref } = doc;
     try {
       const bytes = this.bytesDeAhora(doc);
       doc.enBorrador = firma;
-      await this.nucleo.pedir("documento.borrador", { ref: doc.ref, bytes, revision: doc.revision }, { transferir: [bytes] });
+      await this.nucleo.pedir("documento.borrador", { ref, bytes, revision: doc.revision }, { transferir: [bytes] });
     } catch (e) {
+      // Ya es la copia, y la de antes no vale: lo que quede por guardar va con la nueva.
+      if (doc.ref !== ref) return;
       if (doc.enBorrador === firma) doc.enBorrador = null;
       if (noLoTiene(e)) this.sinBorradores = true;
       else this.dejarBorradorLuego();

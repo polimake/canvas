@@ -223,7 +223,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
         </Aviso>
       ) : null}
       {sinCopias ? <Aviso texto={t.sinCopias} /> : null}
-      {copiaFallida ? <Aviso urgente texto={t.copiaFallida} /> : null}
+      {copiaFallida ? <Aviso urgente texto={copiaFallida === true ? t.copiaFallida : copiaFallida} /> : null}
       {faltan.length && visto !== loQueFalta ? (
         <Aviso texto={[...faltan, t.siguenEnElFichero(fotosQueFaltan.length + abierta.letrasQueFaltan.length)].join(" ")}>
           <Button size="sm" variant="outline" onClick={() => setVisto(loQueFalta)}>

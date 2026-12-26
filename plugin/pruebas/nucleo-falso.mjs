@@ -36,6 +36,10 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     nombreDeLaCopia: "Copia.excalidraw",
     /** El sitio elegido está abierto en otro marco. */
     enOtroMarco: false,
+    /** El nombre elegido no se admite: por qué, como lo dice el núcleo. */
+    noVale: "",
+    /** Si es una promesa, el diálogo de la copia sigue abierto hasta que se cumple. */
+    dialogo: null,
     /** Las fotos del equipo, por su dirección: `{ bytes, tipo, contenido, media, cambiado, enOtraCarpeta }`. Una `enOtraCarpeta` no aparece hasta que se elige una. */
     fotos: new Map(),
     /** `medios.elegir`: la dirección de la que elige la persona, o `null` si cancela. */
@@ -182,6 +186,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       if (typeof nombre !== "string") throw error("entrada");
       if (falso.nombreDeLaCopia === null) throw error("cancelado");
       if (falso.enOtroMarco) throw error("fallo");
+      if (falso.noVale) throw error("entrada", falso.noVale);
       borradores.delete(abierta);
       caducadas.add(abierta);
       const ref = `copia-${++revisiones}`;
@@ -202,11 +207,12 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     }
     if (!data.metodo) return;
     pedidos.push(data);
-    // Lo de `documento.*`, de uno en uno y en el orden en que llega.
+    // Lo de `documento.*`, de uno en uno y en el orden en que llega. La copia no hace esperar: puede tardar lo que tarde la persona en elegir.
     const turno = cola;
     let acabar = () => {};
-    if (data.metodo.startsWith("documento.")) cola = new Promise((r) => (acabar = r));
+    if (data.metodo.startsWith("documento.") && data.metodo !== "documento.guardarComo") cola = new Promise((r) => (acabar = r));
     await turno;
+    if (data.metodo === "documento.guardarComo") await falso.dialogo;
     if (falso.retardo) await new Promise((r) => setTimeout(r, falso.retardo));
     try {
       const grupo = data.metodo.split(".")[0];

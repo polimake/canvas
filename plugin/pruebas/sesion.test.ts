@@ -660,6 +660,29 @@ describe("guardar una copia", () => {
     expect(m.dice()).toBe("Mío");
   });
 
+  it("si el nombre no se admite, dice por qué", async () => {
+    const m = await abierto();
+    m.falso.noVale = "Ese nombre no vale.";
+    expect(await m.sesion.guardarComo()).toBe(false);
+    expect(m.sesion.vista).toMatchObject({ copiaFallida: "Ese nombre no vale.", guardado: "guardado" });
+  });
+
+  it("lo dibujado con el diálogo abierto queda en un borrador, y luego en la copia", async () => {
+    const m = await abierto();
+    let elegir = () => {};
+    m.falso.dialogo = new Promise<void>((r) => (elegir = r));
+    const copia = m.sesion.guardarComo();
+    await vi.waitFor(() => expect(m.falso.pidio("documento.guardarComo")).toHaveLength(1));
+    m.escribir("Mientras");
+    expect(m.sesion.vista.guardado).toBe("sin_guardar");
+    await vi.waitFor(() => expect(m.falso.borradores.has("a")).toBe(true), ESPERA_DEL_BORRADOR + 1000);
+    elegir();
+    expect(await copia).toBe(true);
+    await m.falso.cerrar();
+    const ref = [...m.falso.ficheros.keys()].find((k) => k !== "a") as string;
+    expect([m.dice("a"), m.dice(ref)]).toEqual(["Hola", "Mientras"]);
+  });
+
   it("cancelar no cambia nada", async () => {
     const m = await abierto();
     m.falso.nombreDeLaCopia = null;
