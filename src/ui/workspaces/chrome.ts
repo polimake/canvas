@@ -53,7 +53,7 @@ export function workspaceChrome(s: ChromeState): Chrome {
   if (s.narrow) {
     // Tumbado no hay alto para apilar filas: vale el encuadre de `core/pages.ts`.
     if (s.height < 500) return { panel: 0, left: 0, right: 0, insets: null };
-    const bottom = s.panelOpen ? Math.round(s.height * SHEET) + GAP : 156;
+    const bottom = s.panelOpen ? Math.round(s.height * SHEET) + GAP : s.viewMode ? 84 : 156;
     const top = s.viewMode ? 60 : s.panelOpen ? 62 + PAGE_LABEL : 112 + PAGE_LABEL;
     return { panel: 0, left: 0, right: 0, insets: { top, right: GAP, bottom, left: GAP } };
   }

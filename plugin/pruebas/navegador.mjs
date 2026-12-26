@@ -545,6 +545,20 @@ const PRUEBAS = [
     await p.marco.getByTestId("font-family-show-fonts").click();
     await p.marco.locator(".dropdown-menu.fonts button.dropdown-menu-item--selected").filter({ hasText: "Mi Letra" }).waitFor();
   }],
+  ["solo para ver, en estrecho: el menú no lleva una franja vacía detrás", "?diseno=variado&lectura", async (p) => {
+    await p.estado("Solo para ver");
+    await p.pagina.setViewportSize({ width: 650, height: 720 });
+    await p.pagina.waitForTimeout(700);
+    await p.foto("ver-estrecho");
+    const barra = await p.marco.locator(".App-bottom-bar > .Island").boundingBox();
+    assert.ok(barra.width < 80, `${barra.width} de ancho`);
+    const tira = await p.marco.locator("[data-canvas2-pages]").boundingBox();
+    assert.ok(tira.x >= barra.x + barra.width && Math.abs(tira.y + tira.height - barra.y - barra.height) < 12, JSON.stringify({ tira, barra }));
+    await p.marco.locator('[data-testid="main-menu-trigger"]').click();
+    await p.pagina.waitForTimeout(300);
+    await p.foto("ver-estrecho-menu");
+    assert.ok((await p.marco.getByRole("menuitemradio", { name: "Canva" }).boundingBox()).width > 300);
+  }],
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();

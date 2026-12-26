@@ -714,6 +714,9 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   margin-bottom: calc(var(--canvas2-host-inset-bottom, 0px) + clamp(0px, var(--c2-tight), 50px));
 }
 [data-canvas2-narrow] [data-canvas2-pages] { bottom: 92px; left: 8px; right: 8px; }
+/* Al mirar, la barra solo lleva el menú: del ancho del botón, y las páginas a su lado. */
+[data-canvas2-narrow][data-canvas2-readonly] .App-bottom-bar > .Island:not(:has(.dropdown-menu)) { width: auto; min-width: 0; }
+[data-canvas2-narrow][data-canvas2-readonly] [data-canvas2-pages] { bottom: 16px; left: 84px; right: 16px; }
 [data-canvas2] .canvas2-strip-button {
   flex: none; width: 32px; height: 40px; display: grid; place-items: center; padding: 0;
   border: 0; border-radius: 11px; background: transparent; color: inherit; cursor: pointer; transition: background 120ms;
