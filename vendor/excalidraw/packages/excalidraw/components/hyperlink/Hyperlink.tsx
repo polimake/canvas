@@ -31,6 +31,7 @@ import { getSelectedElements } from "../../scene";
 import { hitElementBoundingBox } from "../../element/collision";
 import { isLocalLink, normalizeLink } from "../../data/url";
 import { trackEvent } from "../../analytics";
+import type { Store } from "../../store";
 import { useAppProps, useDevice, useExcalidrawAppState } from "../App";
 import { isEmbeddableElement } from "../../element/typeChecks";
 import { getLinkHandleFromCoords } from "./helpers";
@@ -59,6 +60,7 @@ export const Hyperlink = ({
   onLinkOpen,
   setToast,
   updateEmbedValidationStatus,
+  store,
 }: {
   element: NonDeletedExcalidrawElement;
   elementsMap: ElementsMap;
@@ -71,6 +73,7 @@ export const Hyperlink = ({
     element: ExcalidrawEmbeddableElement,
     status: boolean,
   ) => void;
+  store: Store;
 }) => {
   const appState = useExcalidrawAppState();
   const appProps = useAppProps();
@@ -91,6 +94,9 @@ export const Hyperlink = ({
 
     if (!element.link && link) {
       trackEvent("hyperlink", "create");
+    }
+    if ((element.link || null) !== link) {
+      store.shouldCaptureIncrement();
     }
 
     if (isEmbeddableElement(element)) {
@@ -162,6 +168,7 @@ export const Hyperlink = ({
     appState.activeEmbeddable,
     setAppState,
     updateEmbedValidationStatus,
+    store,
   ]);
 
   useLayoutEffect(() => {
@@ -213,9 +220,10 @@ export const Hyperlink = ({
 
   const handleRemove = useCallback(() => {
     trackEvent("hyperlink", "delete");
+    store.shouldCaptureIncrement();
     mutateElement(element, { link: null });
     setAppState({ showHyperlinkPopup: false });
-  }, [setAppState, element]);
+  }, [setAppState, element, store]);
 
   const onEdit = () => {
     trackEvent("hyperlink", "edit", "popup-ui");

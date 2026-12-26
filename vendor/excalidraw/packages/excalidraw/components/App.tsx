@@ -1633,6 +1633,7 @@ class App extends React.Component<AppProps, AppState> {
                               updateEmbedValidationStatus={
                                 this.updateEmbedValidationStatus
                               }
+                              store={this.store}
                             />
                           )}
                         {this.props.aiEnabled !== false &&

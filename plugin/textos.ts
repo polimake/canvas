@@ -53,6 +53,7 @@ const es = {
   exportado: (nombre: string) => `Exportado: ${nombre}`,
   sinExportar: "No se pudo exportar. Prueba con otro nombre o en otra carpeta, y cierra ese fichero si lo tienes abierto.",
   sinExportarNoCabe: "No se pudo exportar: no queda sitio en el disco.",
+  enlaceSinAbrir: "No se pudo abrir ese enlace. Solo se abren webs y correos.",
   entendido: "Entendido",
 };
 
@@ -110,6 +111,7 @@ const en: typeof es = {
   exportado: (nombre) => `Exported: ${nombre}`,
   sinExportar: "Could not export. Try another name or another folder, and close that file if it is open.",
   sinExportarNoCabe: "Could not export: the disk is full.",
+  enlaceSinAbrir: "That link could not be opened. Only websites and email links open.",
   entendido: "Got it",
 };
 

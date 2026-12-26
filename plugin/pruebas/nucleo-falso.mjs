@@ -149,6 +149,10 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       return { nombre: d.nombre };
     },
     "medios.descartar": ({ destino }) => (destinoDe(destino), destinos.delete(destino), {}),
+    "enlaces.abrir": ({ url }) => {
+      if (!/^(https?|mailto):/i.test(url)) throw error("entrada");
+      return {};
+    },
     "nucleo.saludar": ({ contrato }) => {
       if (contrato !== 1) throw error("contrato");
       return { capacidades, tema, idioma };

@@ -92,7 +92,9 @@ const lasFotosDe = (api: Canvas2Api, pagina: () => string | null): Pick<LienzoMo
   },
 });
 
-function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; clave: number; nombre: string; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
+type AbrirEnlace = (url: string) => Promise<unknown>;
+
+function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; abrirEnlace: AbrirEnlace; clave: number; nombre: string; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
   const [inicial] = React.useState(() => (darDeAlta(abierta), abierta.escena as Canvas2Scene | null));
   const mandos = React.useRef<Canvas2Controls | null>(null);
   const lienzo = React.useRef<Canvas2Api | null>(null);
@@ -121,11 +123,12 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
         // Elegir o dejar Presentación cambia el diseño, y el lienzo no lo da hasta el siguiente cambio.
         onWorkspaceChange={() => mandos.current && sesion.cambiaLaMarca(clave, mandos.current.withWorkspace)}
         changeDebounceMs={150}
-        // Los que Excalidraw abriría en esta misma página (`isLocalLink`) se llevarían el editor.
+        // El marco no puede abrir ventanas: los de fuera los abre Polimake. Los que Excalidraw abriría en esta misma página (`isLocalLink`) se llevarían el editor.
         onLinkOpen={({ link }, evento) => {
-          if (!link?.startsWith("/") && !link?.includes(location.origin)) return;
           evento.preventDefault();
-          if (lienzo.current) irAlObjeto(lienzo.current, link);
+          if (!link) return;
+          if (!link.startsWith("/") && !link.includes(location.origin)) abrirEnlace(link).catch(() => toast.error(t.enlaceSinAbrir));
+          else if (lienzo.current) irAlObjeto(lienzo.current, link);
         }}
         fontOverrides={abierta.letras}
         theme={tema}
@@ -150,7 +153,7 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
   );
 }
 
-function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Preferencias }) {
+function Diseno({ sesion, abrirEnlace, preferencias }: { sesion: Sesion; abrirEnlace: AbrirEnlace; preferencias: Preferencias }) {
   const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
   const idioma = idiomaDe(preferencias);
   const t = TEXTOS_DEL_PLUGIN[idioma];
@@ -247,6 +250,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
         <Lienzo
           key={clave}
           sesion={sesion}
+          abrirEnlace={abrirEnlace}
           clave={clave}
           nombre={vista.nombre}
           abierta={abierta}
@@ -265,6 +269,7 @@ async function arrancar() {
   const raiz = createRoot(document.getElementById("raiz")!);
   const nucleo = await conectar();
   const sesion = new Sesion(nucleo);
+  const abrirEnlace: AbrirEnlace = (url) => nucleo.pedir("enlaces.abrir", { url });
 
   // Todo puesto antes de saludar: con la primera petición empieza a llegar lo del núcleo.
   let saludado = () => {};
@@ -318,7 +323,7 @@ async function arrancar() {
   alCambiarlas = (nuevas) => {
     ahora = { ...ahora, ...nuevas };
     vestir(ahora);
-    raiz.render(<Diseno sesion={sesion} preferencias={ahora} />);
+    raiz.render(<Diseno sesion={sesion} abrirEnlace={abrirEnlace} preferencias={ahora} />);
   };
   alCambiarlas({ tema: saludo.tema, idioma: saludo.idioma, ...cambiadas });
   saludado();

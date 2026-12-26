@@ -7,5 +7,5 @@
   "entrada": "index.html",
   "formatos": { "propios": ["excalidraw"], "importa": [] },
   "necesita": ["documento", "medios"],
-  "aprovecha": []
+  "aprovecha": ["enlaces"]
 }

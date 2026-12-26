@@ -40,7 +40,7 @@ addEventListener("message", (e) => {
   if (e.source !== marco.contentWindow || e.origin !== "${origen}" || e.data?.polimake !== "listo") return;
   const { port1, port2 } = new MessageChannel();
   const nucleo = (window.nucleo = crearNucleoFalso(port1, {
-    manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento,medios").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es",
+    manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento,medios,enlaces").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es",
     faltan: q.has("hoy") ? ["documento.borrador", "documento.guardarComo"] : [],
   }));
   nucleo.conflictoSinRevision = q.has("hoy");

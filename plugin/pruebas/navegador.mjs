@@ -254,6 +254,32 @@ const PRUEBAS = [
     await p.estado("Guardado");
     assert.equal(nuevos(await p.escena()).length, 1);
   }],
+  ["el enlace de un elemento lo abre Polimake, y Ctrl+Z lo quita sin llevarse nada más", "", async (p) => {
+    await abierto(p);
+    await p.dibujar();
+    const enlaceDe = async () => { await p.pagina.evaluate(() => nucleo.cerrar()); const n = nuevos(await p.escena()); assert.equal(n.length, 1); return n[0].link; };
+    const poner = async (url) => {
+      await p.pagina.keyboard.press("Control+k");
+      await p.pagina.keyboard.press("Control+a");
+      await p.pagina.keyboard.type(url);
+      await p.pagina.keyboard.press("Enter");
+      await p.marco.locator("a.excalidraw-hyperlinkContainer-link").click();
+    };
+    await poner("https://example.com/hola");
+    await p.pagina.waitForFunction(() => nucleo.pidio("enlaces.abrir").length === 1);
+    assert.equal(await p.pagina.evaluate(() => nucleo.pidio("enlaces.abrir")[0].datos.url), "https://example.com/hola");
+    assert.equal(await enlaceDe(), "https://example.com/hola");
+    await poner("ftp://example.com/hola");
+    await p.marco.getByText("No se pudo abrir ese enlace").waitFor();
+    assert.equal(p.pagina.context().pages().length, 1);
+    const lienzo = () => p.dentro().evaluate(() => document.querySelector(".excalidraw").focus());
+    await lienzo();
+    await p.pagina.keyboard.press("Control+z");
+    assert.equal(await enlaceDe(), "https://example.com/hola");
+    await lienzo();
+    await p.pagina.keyboard.press("Control+z");
+    assert.equal(await enlaceDe(), null);
+  }],
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();
