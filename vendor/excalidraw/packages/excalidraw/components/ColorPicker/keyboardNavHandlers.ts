@@ -84,8 +84,9 @@ const hotkeyHandler = ({
     if (c) {
       onChange(customColors[Number(e.key) - 1]);
       setActiveColorPickerSection("custom");
-      return true;
     }
+    // without that many custom colors, it isn't the tool with that number either
+    return true;
   }
 
   if (colorPickerHotkeyBindings.includes(e.key)) {

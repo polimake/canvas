@@ -119,7 +119,7 @@ export const ColorInput = ({
             }
             title={`${t(
               "labels.eyeDropper",
-            )} — ${KEYS.I.toLocaleUpperCase()} or ${getShortcutKey("Alt")} `}
+            )} — ${KEYS.I.toLocaleUpperCase()}, ${getShortcutKey("Alt")}`}
           >
             {eyeDropperIcon}
           </div>

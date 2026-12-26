@@ -71,7 +71,10 @@ export const FontPickerList = React.memo(
             const fontDescriptor = {
               value: familyId,
               icon: metadata.icon ?? FontFamilyNormalIcon,
-              text: fontFaces[0]?.fontFace?.family ?? "Unknown",
+              // browsers quote families with spaces
+              text:
+                fontFaces[0]?.fontFace?.family.replace(/^"|"$/g, "") ??
+                "Unknown",
             };
 
             if (metadata.deprecated) {

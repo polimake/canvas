@@ -433,7 +433,6 @@ import {
   isPointHittingLink,
   isPointHittingLinkIcon,
 } from "./hyperlink/helpers";
-import { getShortcutFromShortcutName } from "../actions/shortcuts";
 import { actionTextAutoResize } from "../actions/actionTextAutoResize";
 import { getVisibleSceneBounds } from "../element/bounds";
 import { isMaybeMermaidDefinition } from "../mermaid";
@@ -4233,11 +4232,7 @@ class App extends React.Component<AppProps, AppState> {
         !event.shiftKey &&
         !event.altKey
       ) {
-        this.setToast({
-          message: t("commandPalette.shortcutHint", {
-            shortcut: getShortcutFromShortcutName("commandPalette"),
-          }),
-        });
+        // no command palette here to announce; just don't print the page
         event.preventDefault();
         return;
       }

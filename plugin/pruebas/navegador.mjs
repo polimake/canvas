@@ -345,6 +345,53 @@ const PRUEBAS = [
     await p.pagina.waitForTimeout(300);
     await p.foto("renombrar-en-la-tira");
   }],
+  ["los textos de Excalidraw se leen: ni en inglés, ni con comillas, ni de otra cosa", "", async (p) => {
+    await abierto(p);
+    const lienzo = () => p.dentro().evaluate(() => document.querySelector(".excalidraw").focus());
+    const titulos = () => p.dentro().evaluate(() => [...document.querySelectorAll(".excalidraw [title], .excalidraw [aria-label]")].flatMap((e) => [e.title, e.getAttribute("aria-label")]).join(" | "));
+    // Ctrl+P no anuncia una paleta de comandos que aquí no está.
+    await lienzo();
+    await p.pagina.keyboard.press("Control+p");
+    await p.pagina.waitForTimeout(300);
+    assert.equal(await p.marco.getByText("paleta de comandos").count(), 0);
+    // Un texto: sus tres letras rápidas y la lista.
+    await p.pagina.keyboard.press("t");
+    await p.pagina.mouse.click(560, 600);
+    await p.pagina.keyboard.type("Prueba");
+    await p.pagina.keyboard.press("Escape");
+    let t = await titulos();
+    assert.ok(/Dibujado a mano|Dibujo a mano|A mano/i.test(t) && !/Hand-drawn|Code\b/.test(t), t);
+    await p.marco.getByTestId("font-family-show-fonts").click();
+    const letras = await p.marco.locator(".FontPicker__container ~ *, .dropdown-menu.fonts, .properties-content").allInnerTexts();
+    await p.foto("letras");
+    assert.ok(/Lilita One/.test(letras.join()) && !/["]/.test(letras.join()) && !/antigua/i.test(letras.join()), letras.join());
+    await p.pagina.keyboard.press("Escape");
+    // Una flecha: qué es cada botón de punta.
+    await lienzo();
+    await p.pagina.keyboard.press("a");
+    t = await titulos();
+    assert.ok(t.includes("Punta del principio") && t.includes("Punta del final") && !t.includes("arrowhead_"), t);
+    // Un rectángulo: con la paleta abierta, un número sin color no cambia de herramienta.
+    await p.pagina.keyboard.press("v");
+    await p.pagina.mouse.click(520, 380);
+    assert.match(await titulos(), /Rayado.*Muy grueso/);
+    await p.marco.locator(".color-picker__button.active-color").filter({ visible: true }).first().click();
+    await p.pagina.keyboard.press("4");
+    assert.ok(await p.marco.getByTestId("toolbar-selection").first().isChecked());
+    await p.pagina.keyboard.press("Escape");
+    // El panel de medidas, con dos distintos y la cuadrícula puesta.
+    await p.pagina.keyboard.down("Shift");
+    await p.pagina.mouse.click(590, 610);
+    await p.pagina.keyboard.up("Shift");
+    await p.pagina.keyboard.press("Alt+/");
+    await p.pagina.keyboard.press("Control+'");
+    await p.pagina.waitForTimeout(400);
+    const panel = p.marco.locator(".exc-stats");
+    assert.match(await panel.innerText(), /^Propiedades/);
+    assert.ok((await panel.locator("input").evaluateAll((l) => l.map((e) => e.value))).includes("Varios"));
+    await p.foto("propiedades");
+    assert.match(await panel.innerText(), /Lienzo\s+Paso de la cuadrícula/);
+  }],
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();

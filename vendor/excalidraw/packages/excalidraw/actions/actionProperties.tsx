@@ -1521,7 +1521,7 @@ export const actionChangeArrowhead = register({
         <legend>{t("labels.arrowheads")}</legend>
         <div className="iconSelectList buttonList">
           <IconPicker
-            label="arrowhead_start"
+            label={t("labels.arrowhead_start")}
             options={getArrowheadOptions(!isRTL)}
             value={getFormValue<Arrowhead | null>(
               elements,
@@ -1537,7 +1537,7 @@ export const actionChangeArrowhead = register({
             numberOfOptionsToAlwaysShow={4}
           />
           <IconPicker
-            label="arrowhead_end"
+            label={t("labels.arrowhead_end")}
             group="arrowheads"
             options={getArrowheadOptions(!!isRTL)}
             value={getFormValue<Arrowhead | null>(

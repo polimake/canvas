@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback } from "react";
 import * as Popover from "@radix-ui/react-popover";
 
 import { FontPickerList } from "./FontPickerList";
@@ -20,24 +20,24 @@ export const DEFAULT_FONTS = [
   {
     value: FONT_FAMILY.Excalifont,
     icon: FreedrawIcon,
-    text: t("labels.handDrawn"),
+    label: "labels.handDrawn",
     testId: "font-family-hand-drawn",
   },
   {
     value: FONT_FAMILY.Nunito,
     icon: FontFamilyNormalIcon,
-    text: t("labels.normal"),
+    label: "labels.normal",
     testId: "font-family-normal",
   },
   {
     value: FONT_FAMILY["Comic Shanns"],
     icon: FontFamilyCodeIcon,
-    text: t("labels.code"),
+    label: "labels.code",
     testId: "font-family-code",
   },
-];
+] as const;
 
-const defaultFontFamilies = new Set(DEFAULT_FONTS.map((x) => x.value));
+const defaultFontFamilies = new Set<number>(DEFAULT_FONTS.map((x) => x.value));
 
 export const isDefaultFont = (fontFamily: number | null) => {
   if (!fontFamily) {
@@ -67,7 +67,11 @@ export const FontPicker = React.memo(
     onLeave,
     onPopupChange,
   }: FontPickerProps) => {
-    const defaultFonts = useMemo(() => DEFAULT_FONTS, []);
+    // translated here, not when the module loads: the language isn't set yet then
+    const defaultFonts = DEFAULT_FONTS.map(({ label, ...font }) => ({
+      ...font,
+      text: t(label),
+    }));
     const onSelectCallback = useCallback(
       (value: number | false) => {
         if (value) {

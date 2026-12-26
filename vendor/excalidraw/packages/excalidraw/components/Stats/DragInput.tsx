@@ -6,6 +6,7 @@ import { deepCopyElement } from "../../element/newElement";
 import clsx from "clsx";
 import { useApp } from "../App";
 import { InlineIcon } from "../InlineIcon";
+import { t } from "../../i18n";
 import type { StatsInputProperty } from "./utils";
 import { SMALLEST_DELTA } from "./utils";
 import { CaptureUpdateAction } from "../../store";
@@ -70,7 +71,8 @@ const StatsDragInput = <
   const inputRef = useRef<HTMLInputElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
 
-  const [inputValue, setInputValue] = useState(value.toString());
+  const shownValue = value === "Mixed" ? t("stats.mixed") : value.toString();
+  const [inputValue, setInputValue] = useState(shownValue);
 
   const stateRef = useRef<{
     originalAppState: AppState;
@@ -88,10 +90,9 @@ const StatsDragInput = <
   }
 
   useEffect(() => {
-    const inputValue = value.toString();
-    setInputValue(inputValue);
-    stateRef.current.lastUpdatedValue = inputValue;
-  }, [value]);
+    setInputValue(shownValue);
+    stateRef.current.lastUpdatedValue = shownValue;
+  }, [shownValue]);
 
   const handleInputValue = (
     updatedValue: string,
@@ -105,7 +106,7 @@ const StatsDragInput = <
 
     const parsed = Number(updatedValue);
     if (isNaN(parsed)) {
-      setInputValue(value.toString());
+      setInputValue(shownValue);
       return;
     }
 
@@ -337,7 +338,7 @@ const StatsDragInput = <
         }}
         onBlur={(event) => {
           if (!inputValue) {
-            setInputValue(value.toString());
+            setInputValue(shownValue);
           } else if (editable) {
             handleInputValue(
               event.target.value,
