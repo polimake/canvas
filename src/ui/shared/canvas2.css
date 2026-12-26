@@ -172,6 +172,13 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container:not(.theme--
 .canvas2-workspace[data-workspace="design"] [data-canvas2]:not([data-canvas2-narrow]) .App-menu_top__left > div:first-child { transform: translateX(var(--c2-left)); }
 .canvas2-workspace[data-workspace="design"] [data-canvas2]:not([data-canvas2-narrow]) .layer-ui__wrapper__footer-left { margin-left: var(--c2-left); }
 
+/* «Importando…», cuántas han entrado o por qué no. */
+[data-canvas2] .canvas2-import-notice {
+  position: absolute; z-index: 6; top: 100px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100% - 32px)); box-sizing: border-box;
+  margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--c2-card); color: var(--c2-fg); box-shadow: var(--c2-card-shadow); font-size: 13px; line-height: 1.4;
+}
+[data-canvas2] .canvas2-import-notice[role="alert"] { border-left: 3px solid #e03131; }
+
 /* ── Junto a la selección ─────────────────────────────────────────────────── */
 [data-canvas2] .canvas2-object-actions {
   position: absolute; z-index: 4; height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 1px; padding: 4px;

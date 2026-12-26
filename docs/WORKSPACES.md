@@ -135,10 +135,12 @@ Importar y exportar en Presentación:
 - **Archivo › Exportar › PowerPoint (.pptx) / Plantilla (.potx)**: toda la
   presentación, editable en PowerPoint, Keynote o Google Slides, con notas,
   ocultas y fundido. Mismo camino que el menú ☰ (`exportActions.ts`).
-- **Archivo › Importar diapositivas…**, solo si el host pasa
+- **Archivo › Importar diapositivas…** (y en el menú ☰ de los otros espacios,
+  también cuando Presentación no cabe), solo si el host pasa
   `slides.importSlides`: el host lee el fichero, sube sus imágenes y lo
   convierte (`documentToScene`); el espacio añade las diapositivas detrás de la
-  activa en una entrada de deshacer (`core/insertPages.ts`). Studio usa el
+  activa en una entrada de deshacer (`core/insertPages.ts`). Si `load` falla con
+  un `code` conocido (`slides.importReasons`), el aviso dice el motivo. Studio usa el
   mismo lector que Carpetas (`importSlidesIntoDesign`).
 - Una diapositiva que aparece (importar, insertar un componente, rehacer) pasa a
   ser la activa y se encaja en el hueco.

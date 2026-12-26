@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { CaptureUpdateAction, type ExcalidrawImperativeAPI } from '../../../core/excal';
-import { insertPagesIntoScene } from '../../../core/insertPages';
 import { DEFAULT_PAGE_SIZE, movePageTo, PAGE_SIZE_PRESETS, type PageSize } from '../../../core/pages';
 import { alignToPage, PAGE_ALIGNMENTS } from '../../../core/align';
 import { boxOnScreen, currentViewport, fitBoxInRect, fitPageInRect, pageBox, type ScreenRect } from '../../../core/slideView';
@@ -84,6 +83,8 @@ export interface SlidesWorkspaceProps {
   onWorkspaceChange?: (workspace: CanvasWorkspace) => void;
   workspaces: readonly CanvasWorkspace[];
   onSaveComponent?: () => void;
+  /** Archivo › Importar diapositivas (`useImportSlides`). */
+  onImportSlides?: () => void;
   host?: SlidesHostOptions;
   /** Idioma de los textos al exportar a PowerPoint (`es-ES`). */
   lang?: string;
@@ -160,7 +161,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
   const [showNotes, setShowNotes] = useState(true);
   const [presenting, setPresenting] = useState<{ startId: string | null; presenter: boolean } | null>(null);
   const [ctx, setCtx] = useState<{ id: string; left: number; top: number } | null>(null);
-  /** Lo que dice la fila de menús a la derecha (exportar, importar), sin avisos flotantes. */
+  /** Lo que dice la fila de menús a la derecha al exportar, sin avisos flotantes. */
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busy = useRef(false);
@@ -170,7 +171,6 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     if (text && ms) noticeTimer.current = setTimeout(() => setNotice(null), ms);
   }, []);
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
-  const fileInput = useRef<HTMLInputElement | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [fixedWidth, setFixedWidth] = useState(0);
 
@@ -347,24 +347,6 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
       busy.current = false;
     }
   };
-  const doImport = async (file: File) => {
-    const importer = host?.importSlides;
-    if (!importer || busy.current) return;
-    busy.current = true;
-    say(L.importing);
-    try {
-      const pages = await importer.load(file);
-      if (!pages) { say(null); return; }
-      const ids = insertPagesIntoScene(api, pages, { afterPageId: activePageId });
-      if (ids[0]) onActiveChange(ids[0]);
-      say(L.imported(ids.length), 4000);
-    } catch (err) {
-      console.error('[canvas2] import failed', err);
-      say(L.importFailed, 6000);
-    } finally {
-      busy.current = false;
-    }
-  };
   const present = (fromStart: boolean, presenter = false) =>
     setPresenting({ startId: fromStart ? deck.slides[0]?.id ?? null : activePageId, presenter });
   const keyWords = L.keys;
@@ -425,7 +407,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     {
       id: 'file', label: L.file, items: [
         { label: L.newSlide, icon: <SlidesIcon.plus />, shortcut: shortcutLabel('newSlide', keyWords), onSelect: () => newSlide(api, activePageId, newSize, labels.pages, activate) },
-        ...(host?.importSlides ? [{ label: L.importSlides, icon: <SlidesIcon.upload />, onSelect: () => fileInput.current?.click() }] : []),
+        ...(props.onImportSlides ? [{ label: L.importSlides, icon: <SlidesIcon.upload />, onSelect: props.onImportSlides }] : []),
         ...(exportEntries.length ? [{ kind: 'separator' } as MenuEntry, ...exportEntries] : []),
         ...(onSaveComponent ? [{ kind: 'separator' } as MenuEntry, { label: labels.components.save, onSelect: onSaveComponent }] : []),
         { kind: 'separator' },
@@ -609,15 +591,6 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
       {view === 'slide' && (
         <SlideMask api={api} rootRef={rootRef} activePageId={activePageId} stage={stage}
           limits={{ top: topH, bottom: size.h }} />
-      )}
-
-      {host?.importSlides && !viewMode && (
-        <input ref={fileInput} type="file" hidden accept={host.importSlides.accept}
-          onChange={(e) => {
-            const file = e.currentTarget.files?.[0];
-            e.currentTarget.value = '';
-            if (file) void doImport(file);
-          }} />
       )}
 
       {!menusHidden && (

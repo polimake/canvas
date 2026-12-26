@@ -119,4 +119,52 @@ describe('Canvas2 y el diseño que se abre en Presentación', () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(controls().opensInSlides()).toBe(true);
   });
+
+  const conAncho = (width: number) => vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
+    { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 700, width, height: 700, toJSON: () => ({}) } as DOMRect,
+  );
+  const importa = (container: HTMLElement) => act(async () => {
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'deck.pptx')] } });
+  });
+
+  it('sin sitio para Presentación, el menú lo dice y también importa', async () => {
+    conAncho(650);
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, 'slides');
+    engine.setSelected(['p1']);
+    const load = vi.fn(async () => ({ elements: [frame('n1', 0, 0, 1920, 1080)] }));
+    const { container } = mount({ initialScene: { elements: [] }, slides: { importSlides: { accept: '.pptx', load } } });
+    expect(shown(container)).toBe('design');
+    expect(screen.getByRole('menuitemradio', { name: 'Presentación' }).textContent).toContain('Necesita más ancho');
+    const abre = vi.spyOn(HTMLInputElement.prototype, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Importar diapositivas…' }));
+    expect(abre).toHaveBeenCalledTimes(1);
+    await importa(container);
+    expect(engine.get().some((e) => e.id === 'n1')).toBe(true);
+    // Lo elegido antes no se queda elegido en una página que ya no se mira.
+    expect(engine.api.getAppState().selectedElementIds).toEqual({});
+    expect(screen.getByText('1 diapositiva importada')).toBeTruthy();
+  });
+
+  it('importar en otro espacio no lo convierte en presentación, y al mirar no se ofrece', async () => {
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, 'design');
+    const slides = { importSlides: { accept: '.pptx', load: async () => ({ elements: [frame('n1', 0, 0, 1920, 1080)] }) } };
+    const { container, controls, unmount } = mount({ initialScene: { elements: [] }, slides });
+    await importa(container);
+    expect(controls().opensInSlides()).toBe(false);
+    unmount();
+    mount({ initialScene: { elements: [] }, slides, viewMode: true });
+    expect(screen.queryByRole('button', { name: 'Importar diapositivas…' })).toBeNull();
+  });
+
+  it.each([
+    ['empty', 'está vacío'], ['too-large', 'pesa demasiado'], ['protected', 'contraseña'],
+    ['read-failed', 'dañado'], ['unsupported', 'PDF o PowerPoint'], [undefined, 'No se pudo importar el archivo'],
+  ])('un fallo al importar (%s) dice por qué', async (code, motivo) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, 'slides');
+    const load = async () => { throw Object.assign(new Error('x'), { code }); };
+    const { container } = mount({ initialScene: { elements: [] }, slides: { importSlides: { accept: '.pptx', load } } });
+    await importa(container);
+    expect(screen.getByRole('alert').textContent).toContain(motivo);
+  });
 });

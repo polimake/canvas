@@ -34,6 +34,7 @@ import { sceneOpensInSlides, withSceneWorkspace } from '../../core/workspace';
 import { useIsNarrow } from '../hooks/narrow';
 import { EXCALIDRAW_MOBILE, lacksRoomForSlides } from '../../core/mobile';
 import { ToolbarSlot } from './ToolbarSlot';
+import { useImportSlides } from './useImportSlides';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import type { SaveFile } from '../shared/exportActions';
 import { addPage, createBlankScene, goToPage, isPageFitted, listPages, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
@@ -621,23 +622,6 @@ export function Canvas2Editor({
     if (workspaceProp === undefined) setLocalWorkspace(next);
     onWorkspaceChange?.(next);
   };
-  // Importar diapositivas hace del diseño una presentación: la marca se pone en
-  // cuanto llegan las páginas, aunque se estuviera en Presentación solo por gusto.
-  const slidesHostMarked = useMemo<SlidesHostOptions | undefined>(() => {
-    const importSlides = slidesHost?.importSlides;
-    if (!importSlides) return slidesHost;
-    return {
-      ...slidesHost,
-      importSlides: {
-        ...importSlides,
-        load: async (file) => {
-          const result = await importSlides.load(file);
-          if (result) opensInSlidesRef.current = true;
-          return result;
-        },
-      },
-    };
-  }, [slidesHost]);
   const brand = useMemo(() => resolveBrandKit(brandKit), [brandKit]);
   // Los textos propios, en el idioma de Excalidraw: los de serie de `langCode`
   // con los del host encima. A los paneles va ESTE juego completo y no el
@@ -779,6 +763,18 @@ export function Canvas2Editor({
     activePageIdRef.current = id;
     setActivePageId(id);
   }, []);
+
+  const importSlides = useImportSlides({
+    api, importer: pages && !viewMode ? slidesHost?.importSlides : undefined, labels: L, afterPageId: activePageId,
+    onImported: (first) => {
+      // En Presentación, importar hace del diseño una presentación, aunque se
+      // estuviera en ella solo por gusto.
+      if (workspace === 'slides') opensInSlidesRef.current = true;
+      if (!first || !api) return;
+      elegirPagina(first);
+      if (!slidesActiveRef.current) goToPage(api, first);
+    },
+  });
 
   /**
    * Imagen que un soltar con Mayúsculas SUSTITUIRÍA, mientras arrastras.
@@ -1583,6 +1579,8 @@ export function Canvas2Editor({
             // pantalla, embebidas también en el SVG exportado.
             fontFaces={fuentes.faces}
             onSaveComponent={onSaveComponent}
+            onImportSlides={importSlides.open}
+            slidesTight={tightForSlides}
             themeChoice={themeChoice}
             labels={L}
             lang={langCode}
@@ -1707,7 +1705,8 @@ export function Canvas2Editor({
           workspaces={CANVAS_WORKSPACES}
           mesa={mesaDelTema(theme)}
           onSaveComponent={onSaveComponent}
-          host={slidesHostMarked}
+          onImportSlides={importSlides.open}
+          host={slidesHost}
           onExported={onExported}
           onExportError={onExportError}
           saveFile={saveFile}
@@ -1717,6 +1716,7 @@ export function Canvas2Editor({
           modeSwitch={modeSwitch}
         />
       ) : null}
+      {importSlides.node}
       {stageOverlay ? <div className="canvas2-stage-overlay">{stageOverlay}</div> : null}
       {slidesActive ? null : modeSwitch}
       {pages && api && !viewMode && !slidesActive && (

@@ -56,6 +56,10 @@ export interface CanvasMenuProps {
   fontFaces?: readonly SvgFontFace[];
   /** "Guardar página como componente" — la subida la hace el host. */
   onSaveComponent?: () => void;
+  /** «Importar diapositivas…»: solo si el host sabe hacerlo. */
+  onImportSlides?: () => void;
+  /** Presentación no cabe: su entrada lo dice en vez de no hacer nada. */
+  slidesTight?: boolean;
   /**
    * El tema del lienzo, elegido aquí y guardado por el host. Sin él, no hay
    * grupo: el tema lo manda el host por `theme` y Excalidraw no lo cambia.
@@ -93,6 +97,8 @@ export function CanvasMenu({
   hydrateFiles,
   fontFaces,
   onSaveComponent,
+  onImportSlides,
+  slidesTight = false,
   themeChoice,
   title,
   onExporting,
@@ -123,7 +129,7 @@ export function CanvasMenu({
     excalidraw: L.workspace.excalidrawHint,
     design: L.workspace.designHint,
     advanced: L.workspace.advancedHint,
-    slides: L.workspace.slidesHint,
+    slides: slidesTight ? L.workspace.slidesTight : L.workspace.slidesHint,
   };
   const workspaceItems = onWorkspaceChange ? (
     <MainMenu.Group title={L.workspace.label} className="canvas2-menu-group">
@@ -287,6 +293,9 @@ export function CanvasMenu({
           Solo si el host lo cablea: sin API donde guardar, sin entrada. */}
       {!viewMode && onSaveComponent && (
         <MainMenu.Item onSelect={onSaveComponent}>{L.components.save}</MainMenu.Item>
+      )}
+      {!viewMode && onImportSlides && (
+        <MainMenu.Item onSelect={onImportSlides}>{L.slides.importSlides}</MainMenu.Item>
       )}
 
       {/* Items de fábrica que se reponen: sustituir el menú los tira todos.
