@@ -32,7 +32,8 @@ export interface Vista {
   otraRota: boolean;
   /** Quedó algo sin guardar la otra vez: sobre este mismo fichero, o sobre otro anterior. */
   borrador: null | "igual" | "otro";
-  errorAlAbrir: null | "leer" | "formato";
+  /** «pintar»: el lienzo no ha podido con lo que trae el diseño. */
+  errorAlAbrir: null | "leer" | "formato" | "pintar";
   /** Este núcleo no sabe guardar copias. */
   sinCopias: boolean;
   /** No se pudo guardar la copia (el texto, si el núcleo dice por qué): lo abierto sigue como estaba. */
@@ -44,7 +45,7 @@ export interface Vista {
   /** Las fotos que no se pueden ver aquí, por su id. */
   fotosQueFaltan: string[];
   /** Por qué no se pudo añadir la última foto. */
-  fotoFallida: null | Codigo | "de_fuera" | "no_es_foto" | "con_el_boton";
+  fotoFallida: null | Codigo | "de_fuera" | "no_es_foto";
 }
 
 /** Lo que la sesión necesita del lienzo montado. */
@@ -166,7 +167,21 @@ export class Sesion {
       fotoFallida: null,
       ...this.estadoDeLasFotos(),
     });
-    if (vale) this.lienzo!.recargar(abierta);
+    if (!vale) return;
+    try {
+      this.lienzo!.recargar(abierta);
+    } catch {
+      // Trae algo que el lienzo no admite: al montarlo de nuevo se dice.
+      this.pintar({ clave: this.vista.clave + 1 });
+    }
+  }
+
+  /** El lienzo de `clave` se ha caído. */
+  noSePinta(clave: number) {
+    if (clave !== this.vista.clave) return;
+    // Sin lienzo, lo siguiente que se abra monta uno nuevo.
+    this.lienzo = null;
+    this.pintar({ errorAlAbrir: "pintar" });
   }
 
   /** El lienzo de `clave` está montado (`null`: se ha quitado). */
@@ -245,7 +260,7 @@ export class Sesion {
     const doc = this.seToca();
     if (!doc) return;
     const conNombre = ficheros.map((f) => [f, nombreParaAnadir(f)] as const);
-    this.pintar({ fotoFallida: conNombre.some(([, nombre]) => !nombre) ? "con_el_boton" : null });
+    this.pintar({ fotoFallida: conNombre.some(([, nombre]) => !nombre) ? "entrada" : null });
     // Cada una por su lado: que falle una no quita las demás.
     const hechas = await Promise.allSettled(conNombre.flatMap(([f, nombre]) => (nombre ? [doc.fotos.anadir(f, nombre)] : [])));
     if (this.doc !== doc) return;
@@ -285,10 +300,10 @@ export class Sesion {
   paraExportar = async <T extends Record<string, object>>(files: T, dentro: boolean): Promise<T> => (this.doc ? this.doc.fotos.paraExportar(files, dentro) : files);
 
   /** Guarda lo exportado donde diga la persona, y da el nombre con el que ha quedado. `null`: lo ha cancelado. */
-  guardarExportado = async (fichero: Blob, nombre: string): Promise<string | null> => {
+  guardarExportado = async (fichero: Blob, nombre: string, donde: { carpeta?: unknown } = {}): Promise<string | null> => {
     let destino: unknown;
     try {
-      ({ destino } = await this.nucleo.pedir<{ destino: unknown }>("medios.guardar", { nombre, tamano: fichero.size }));
+      ({ destino } = await this.nucleo.pedir<{ destino: unknown }>("medios.guardar", { nombre, tamano: fichero.size, ...donde }));
     } catch (e) {
       if (codigoDe(e) === "cancelado") return null;
       throw e;
@@ -301,6 +316,18 @@ export class Sesion {
       return (await this.nucleo.pedir<{ nombre: string }>("medios.acabar", { destino })).nombre;
     } catch (e) {
       this.nucleo.pedir("medios.descartar", { destino }).catch(() => {});
+      throw e;
+    }
+  }
+
+  /** Pregunta una vez dónde va una carpeta nueva, para varios ficheros. `null`: cancelado. `undefined`, con un núcleo de antes: un diálogo por fichero. */
+  elegirCarpeta = async (nombre: string): Promise<{ nombre: string; guardar: (fichero: Blob, nombre: string) => Promise<string | null> } | null | undefined> => {
+    try {
+      const elegida = await this.nucleo.pedir<{ carpeta: unknown; nombre: string }>("medios.carpeta", { nombre });
+      return { nombre: elegida.nombre, guardar: (fichero, suyo) => this.guardarExportado(fichero, suyo, { carpeta: elegida.carpeta }) };
+    } catch (e) {
+      if (noLoTiene(e)) return undefined;
+      if (codigoDe(e) === "cancelado") return null;
       throw e;
     }
   };

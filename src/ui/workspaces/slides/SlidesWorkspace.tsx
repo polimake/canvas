@@ -6,7 +6,7 @@ import { DEFAULT_PAGE_SIZE, movePageTo, PAGE_SIZE_PRESETS, type PageSize } from 
 import { alignToPage, PAGE_ALIGNMENTS } from '../../../core/align';
 import { boxOnScreen, currentViewport, fitBoxInRect, fitPageInRect, pageBox, type ScreenRect } from '../../../core/slideView';
 import { usePageThumbnails, type FilesMap } from '../../hooks/pageThumbnails';
-import { runCanvasExport, type ExportContext, type ExportKind, type SaveFile } from '../../shared/exportActions';
+import { runCanvasExport, type ExportContext, type ExportKind, type SaveFile, type SaveFolder } from '../../shared/exportActions';
 import type { Canvas2Labels } from '../../shared/labels';
 import type { CanvasWorkspace, WorkspacePanel } from '../types';
 import { useDeck } from './useDeck';
@@ -65,11 +65,15 @@ export interface SlidesWorkspaceProps {
   onExportError?: (error: unknown) => void;
   /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
   saveFile?: SaveFile | null;
+  /** Ver `Canvas2EditorProps.saveFolder`. */
+  saveFolder?: SaveFolder;
   api: ExcalidrawImperativeAPI;
   /** El envoltorio `[data-canvas2]`: dentro está Excalidraw. */
   rootRef: RefObject<HTMLDivElement | null>;
   activePageId: string | null;
   onActiveChange: (id: string) => void;
+  /** Las que ha traído el host: no se salta a ellas. Cada una se quita al llegar. */
+  hostPages?: { current: Set<string> };
   /** Los paneles de siempre (Canvas2.tsx): aquí se abren a la derecha. */
   panels: WorkspacePanel[];
   labels: Canvas2Labels;
@@ -132,7 +136,7 @@ const PILL_INSET = 16 + 8;
  */
 export function SlidesWorkspace(props: SlidesWorkspaceProps) {
   const {
-    api, rootRef, activePageId, onActiveChange, panels, labels, pageSize,
+    api, rootRef, activePageId, onActiveChange, hostPages, panels, labels, pageSize,
     thumbnailFiles, hydrateFiles, fontFaces, viewMode, workspace, onWorkspaceChange, workspaces,
     onSaveComponent, host, lang, mesa,
   } = props;
@@ -256,7 +260,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     const before = seenIds.current;
     seenIds.current = new Set(ids);
     if (!before?.size) return;
-    const added = ids.filter((id) => !before.has(id));
+    const added = ids.filter((id) => !before.has(id) && !hostPages?.current.delete(id));
     if (!added.length) return;
     if (!activePageId || !added.includes(activePageId)) onActiveChange(added[0]);
     const later = setTimeout(() => fitRef.current(), 360);
@@ -335,7 +339,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     try {
       const files = await runCanvasExport(api, kind, {
         activePageId, hydrateFiles, fontFaces, fallbackName: labels.menu.exportName, pageNames: labels.pages,
-        title: host?.title, lang, saveFile: props.saveFile ?? undefined,
+        title: host?.title, lang, saveFile: props.saveFile ?? undefined, saveFolder: props.saveFolder,
       });
       say(null);
       if (files.length) props.onExported?.(files);

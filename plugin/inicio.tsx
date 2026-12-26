@@ -10,6 +10,7 @@ import { Canvas2Editor, registerCustomFont, type Canvas2Api, type Canvas2Control
 import { ensurePagePapers } from "../src/core/background";
 import { CaptureUpdateAction, restore, viewportCoordsToSceneCoords } from "../src/core/excal";
 import { cascadePoints, insertHostImage } from "../src/core/media";
+import { dropInvalidOrderKeys } from "../src/core/orderKeys";
 import { relayoutPages } from "../src/core/pages";
 import "../src/ui/shared/canvas2.css";
 import { labelsFor } from "../src/ui/shared/labels";
@@ -60,10 +61,13 @@ function vestir(preferencias: Preferencias) {
  */
 const darDeAlta = (abierta: Abierta) => abierta.letrasQueFaltan.forEach(registerCustomFont);
 
+/** Como la carga Excalidraw. Falla si trae algo que no admite. */
+const restaurar = ({ escena }: Abierta) => restore({ ...escena, elements: dropInvalidOrderKeys(escena?.elements ?? []) } as never, null, null, { repairBindings: true });
+
 /** Cambia la escena sin tocar la vista ni dejar pasos que deshacer hacia la de antes. */
 function recargarEscena(api: Canvas2Api, abierta: Abierta, langCode: string) {
   darDeAlta(abierta);
-  const { elements, files } = restore(abierta.escena as never, null, null, { repairBindings: true });
+  const { elements, files } = restaurar(abierta);
   api.addFiles(Object.values(files));
   api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
   // Las páginas que no ha hecho el lienzo se ordenan ya, como al abrir: si lo hace él luego, parece un cambio y se guarda.
@@ -105,15 +109,21 @@ const lasFotosDe = (api: Canvas2Api, pagina: () => string | null): Pick<LienzoMo
 
 function porQueNoSeExporto(e: unknown, t: (typeof TEXTOS_DEL_PLUGIN)[Idioma]): string {
   if (!(e instanceof ErrorDelNucleo)) return t.sinExportar;
-  if (e.codigo === "disco_lleno") return t.sinExportarNoCabe;
+  const motivo = t.porqueNoSeExporta[e.codigo as keyof typeof t.porqueNoSeExporta];
+  if (motivo) return `${t.exportarFallido} ${motivo}`;
   // Ese nombre ya está o se está usando: el núcleo dice cuál es, y viene como un fallo más.
-  return e.message.endsWith("elige otro nombre") ? `${e.message}.` : t.sinExportar;
+  return e.message.endsWith("elige otro nombre") ? `${t.exportarFallido} ${e.message}.` : t.sinExportar;
 }
 
 type AbrirEnlace = (url: string) => Promise<unknown>;
 
 function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; abrirEnlace: AbrirEnlace; clave: number; nombre: string; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
-  const [inicial] = React.useState(() => (darDeAlta(abierta), abierta.escena as Canvas2Scene | null));
+  const [inicial] = React.useState(() => {
+    darDeAlta(abierta);
+    // Excalidraw la carga más tarde, y si entonces falla se queda en «Abriendo…» para siempre: que falle aquí.
+    restaurar(abierta);
+    return abierta.escena as Canvas2Scene | null;
+  });
   const mandos = React.useRef<Canvas2Controls | null>(null);
   const lienzo = React.useRef<Canvas2Api | null>(null);
   const pagina = React.useRef<string | null>(null);
@@ -122,6 +132,13 @@ function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, vie
   // Sin vista del orador: abre otra ventana, y el marco no deja.
   const slides = React.useMemo(() => ({ presenterView: false, title: nombre, onInsertImage: () => void sesion.elegirFoto() }), [nombre, sesion]);
   const caja = React.useRef<HTMLDivElement>(null);
+  /** La carpeta a la que se están exportando todas las páginas. */
+  const carpeta = React.useRef<string | null>(null);
+  const avisarDeLoExportado = (nombre: string) => {
+    const faltan = sesion.vista.fotosQueFaltan.length;
+    if (faltan) toast.warning(t.exportado(nombre), { description: t.exportadoSinFotos(faltan) });
+    else toast.success(t.exportado(nombre));
+  };
   React.useEffect(() => () => sesion.ponerLienzo(clave, null), [sesion, clave]);
   // Mientras la escena entra no se puede tocar: lo dibujado entonces se tomaría por
   // parte del fichero. Al acabar, el teclado vuelve al lienzo, si nadie más lo tiene.
@@ -135,7 +152,7 @@ function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, vie
         onReady={(api, controles) => {
           mandos.current = controles;
           lienzo.current = api;
-          sesion.ponerLienzo(clave, { soltar: controles.flushSceneChange, recargar: (otra) => recargarEscena(api, otra, langCode), ...lasFotosDe(api, () => pagina.current) });
+          sesion.ponerLienzo(clave, { soltar: controles.flushSceneChange, recargar: (otra) => controles.changeFromHost(() => recargarEscena(api, otra, langCode)), ...lasFotosDe(api, () => pagina.current) });
         }}
         onSceneChange={(escena) => sesion.llegaEscena(clave, escena as unknown as Dibujado)}
         // Elegir o dejar Presentación cambia el diseño, y el lienzo no lo da hasta el siguiente cambio.
@@ -157,14 +174,21 @@ function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, vie
         onActivePageChange={(id) => (pagina.current = id)}
         hydrateFiles={(opciones) => sesion.paraExportar(lienzo.current?.getFiles() ?? {}, opciones?.output === "dataurl")}
         saveFile={async (fichero, propuesto) => {
+          carpeta.current = null;
           const nombre = await sesion.guardarExportado(fichero, propuesto);
-          const faltan = sesion.vista.fotosQueFaltan.length;
-          if (nombre && faltan) toast.warning(t.exportado(nombre), { description: t.exportadoSinFotos(faltan) });
-          else if (nombre) toast.success(t.exportado(nombre));
+          if (nombre) avisarDeLoExportado(nombre);
           return nombre !== null;
         }}
+        saveFolder={async (propuesto) => {
+          const elegida = await sesion.elegirCarpeta(propuesto);
+          if (!elegida) return elegida;
+          carpeta.current = elegida.nombre;
+          return async (fichero, nombre) => (await elegida.guardar(fichero, nombre)) !== null;
+        }}
+        // Lo que va a una carpeta se dice una vez, al acabar.
+        onExported={() => carpeta.current && avisarDeLoExportado(carpeta.current)}
         onExporting={(empieza) => void (empieza ? toast.loading(t.exportando, { id: "exportar" }) : toast.dismiss("exportar"))}
-        onExportError={(e) => toast.error(porQueNoSeExporto(e, t))}
+        onExportError={(e) => toast.error(porQueNoSeExporto(e, t), { duration: 10000 })}
         slides={slides}
         pageThumbnails
         pages
@@ -172,6 +196,16 @@ function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, vie
       />
     </div>
   );
+}
+
+/** Si el lienzo se cae, lo dice en vez de dejar la ventana en blanco. */
+class SiSeCae extends React.Component<{ mensaje: string; alCaer: () => void; children: React.ReactNode }> {
+  state = { caido: false };
+  static getDerivedStateFromError = () => ({ caido: true });
+  componentDidCatch() {
+    this.props.alCaer();
+  }
+  render = () => (this.state.caido ? <Mensaje>{this.props.mensaje}</Mensaje> : this.props.children);
 }
 
 function Diseno({ sesion, abrirEnlace, preferencias }: { sesion: Sesion; abrirEnlace: AbrirEnlace; preferencias: Preferencias }) {
@@ -210,7 +244,7 @@ function Diseno({ sesion, abrirEnlace, preferencias }: { sesion: Sesion; abrirEn
       <header className="flex shrink-0 items-center justify-end gap-4 px-4 py-2 text-xs text-muted-foreground">
         {vista.cargandoFotos ? <span role="status">{t.cargandoFotos}</span> : null}
         <span role="status" className={guardado === "error" ? "shrink-0 text-destructive" : "shrink-0"}>
-          {!asentada ? t.abriendo : soloLectura ? t.soloLectura : t[guardado]}
+          {!asentada ? (vista.errorAlAbrir ? "" : t.abriendo) : soloLectura ? t.soloLectura : t[guardado]}
         </span>
       </header>
       {soloLectura ? <Aviso texto={t[soloLectura]}>{soloLectura === "tamano" ? null : copia}</Aviso> : null}
@@ -250,7 +284,7 @@ function Diseno({ sesion, abrirEnlace, preferencias }: { sesion: Sesion; abrirEn
       {tarda ? <Aviso texto={t.tarda} /> : null}
       {sinCopias ? <Aviso texto={t.sinCopias} /> : null}
       {copiaFallida ? <Aviso urgente texto={copiaFallida === true ? t.copiaFallida : copiaFallida} /> : null}
-      {faltan.length && visto !== loQueFalta ? (
+      {faltan.length && visto !== loQueFalta && !vista.errorAlAbrir ? (
         <Aviso texto={[...faltan, t.siguenEnElFichero(fotosQueFaltan.length + abierta.letrasQueFaltan.length)].join(" ")}>
           <Button size="sm" variant="outline" onClick={() => setVisto(loQueFalta)}>
             {t.entendido}
@@ -270,18 +304,19 @@ function Diseno({ sesion, abrirEnlace, preferencias }: { sesion: Sesion; abrirEn
         </Aviso>
       ) : null}
       <div className="relative min-h-0 flex-1">
-        <Lienzo
-          key={clave}
-          sesion={sesion}
-          abrirEnlace={abrirEnlace}
-          clave={clave}
-          nombre={vista.nombre}
-          abierta={abierta}
-          tema={preferencias.tema === "oscuro" ? "dark" : "light"}
-          idioma={idioma}
-          viendo={soloLectura !== null}
-          quieto={!asentada || borrador !== null}
-        />
+        <SiSeCae key={clave} mensaje={t.pintar} alCaer={() => sesion.noSePinta(clave)}>
+          <Lienzo
+            sesion={sesion}
+            abrirEnlace={abrirEnlace}
+            clave={clave}
+            nombre={vista.nombre}
+            abierta={abierta}
+            tema={preferencias.tema === "oscuro" ? "dark" : "light"}
+            idioma={idioma}
+            viendo={soloLectura !== null}
+            quieto={!asentada || borrador !== null}
+          />
+        </SiSeCae>
       </div>
       <Toaster theme={preferencias.tema === "oscuro" ? "dark" : "light"} />
     </div>

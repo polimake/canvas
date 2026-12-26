@@ -36,9 +36,10 @@ import { EXCALIDRAW_MOBILE, lacksRoomForSlides } from '../../core/mobile';
 import { ToolbarSlot } from './ToolbarSlot';
 import { useImportSlides } from './useImportSlides';
 import type { FilesMap } from '../hooks/pageThumbnails';
-import type { SaveFile } from '../shared/exportActions';
+import type { SaveFile, SaveFolder } from '../shared/exportActions';
 import { addPage, createBlankScene, goToPage, isPageFitted, listPages, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
 import { commitElements } from '../../core/mutate';
+import { dropInvalidOrderKeys } from '../../core/orderKeys';
 import { indexDuplicates } from '../../core/duplicate';
 import { ensurePagePapers, hasRaisedPaper, mesaDelTema, mesaGuardada } from '../../core/background';
 import { resolveBrandKit, type BrandKitInput, type Canvas2Brand } from '../../core/brand';
@@ -78,6 +79,11 @@ export interface Canvas2Controls {
   opensInSlides: () => boolean;
   /** La escena dada con esa marca puesta o quitada: para el host que guarda la suya. */
   withWorkspace: <T extends object>(scene: T) => T;
+  /**
+   * Un cambio de la escena que no hace la persona (el fichero ha cambiado por
+   * fuera). Si trae páginas nuevas, Presentación no salta a ellas.
+   */
+  changeFromHost: (change: () => void) => void;
 }
 
 export interface Canvas2EditorProps {
@@ -225,6 +231,12 @@ export interface Canvas2EditorProps {
    * `null`: aquí no se puede guardar, y Exportar no se ofrece.
    */
   saveFile?: SaveFile | null;
+  /**
+   * Para «PNG · todas las páginas»: pregunta una vez dónde van y devuelve cómo
+   * guardar ahí cada una. `null`: cancelado. `undefined`: aquí no se puede, y
+   * cada página pasa por `saveFile`.
+   */
+  saveFolder?: SaveFolder;
   /**
    * Ancho mínimo del editor, en px, a partir del cual la barra lateral se puede
    * anclar (el "pin" de Biblioteca).
@@ -538,6 +550,7 @@ export function Canvas2Editor({
   onExported,
   onExportError,
   saveFile,
+  saveFolder,
   dockedSidebarBreakpoint = 820,
   library,
   componentsPanel,
@@ -708,6 +721,8 @@ export function Canvas2Editor({
   // La misma, a mano para los manejadores de teclado, que la leen fuera del render.
   const activePageIdRef = useRef(activePageId);
   activePageIdRef.current = activePageId;
+  /** Las páginas que ha traído el host y no la persona (`changeFromHost`). */
+  const hostPagesRef = useRef(new Set<string>());
 
   // ── Lo que tapan los paneles y dónde cabe la página (workspaces/chrome.ts) ──
   const compact = useIsNarrow(rootRef, isCompactWidth);
@@ -862,6 +877,7 @@ export function Canvas2Editor({
       initialScene ?? (pages ? (createBlankScene(pageSize, L.pages) as Canvas2Scene) : null);
     return {
       ...(base ?? {}),
+      ...(base?.elements ? { elements: dropInvalidOrderKeys(base.elements) } : {}),
       appState: {
         // Object snapping on by default — the analogue of the Canva clone's
         // alignment guidelines. A stored scene's own appState still wins.
@@ -1513,6 +1529,12 @@ export function Canvas2Editor({
             flushSceneChange: emitScene.flush,
             opensInSlides: () => opensInSlidesRef.current,
             withWorkspace: (scene) => withSceneWorkspace(scene, opensInSlidesRef.current),
+            changeFromHost: (change) => {
+              const pageIds = () => instance.getSceneElements().filter((e) => e.type === 'frame').map((e) => e.id);
+              const before = new Set(pageIds());
+              change();
+              for (const id of pageIds()) if (!before.has(id)) hostPagesRef.current.add(id);
+            },
           });
         }}
         onChange={(elements, appState, files) => {
@@ -1595,6 +1617,7 @@ export function Canvas2Editor({
             onExported={onExported}
             onExportError={onExportError}
             saveFile={saveFile}
+            saveFolder={saveFolder}
           />
           {/* Supr con páginas en la selección: las borra enteras (ver pageDeleteGuard). */}
           <PageDeleteGuard api={api} enabled={Boolean(pages) && !viewMode} />
@@ -1699,6 +1722,7 @@ export function Canvas2Editor({
           rootRef={rootRef}
           activePageId={activePageId}
           onActiveChange={elegirPagina}
+          hostPages={hostPagesRef}
           panels={slidesPanels}
           labels={L}
           pageSize={pageSize}
@@ -1716,6 +1740,7 @@ export function Canvas2Editor({
           onExported={onExported}
           onExportError={onExportError}
           saveFile={saveFile}
+          saveFolder={saveFolder}
           lang={langCode}
           openPanel={openPanel}
           onOpenPanelChange={setOpenPanel}

@@ -1,4 +1,5 @@
 import { restore, serializeAsJSON, type ExcalidrawImperativeAPI } from './excal';
+import { dropInvalidOrderKeys } from './orderKeys';
 import type { Canvas2Scene } from './scene';
 
 /**
@@ -69,7 +70,7 @@ export interface StoredScene {
 export function restoreScene(scene: StoredScene): Canvas2Scene {
   const restored = restore(
     {
-      elements: (Array.isArray(scene.elements) ? scene.elements : []) as never,
+      elements: dropInvalidOrderKeys(Array.isArray(scene.elements) ? scene.elements : []) as never,
       appState: (scene.appState ?? {}) as never,
       files: (scene.files ?? {}) as never,
     },

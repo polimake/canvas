@@ -25,7 +25,7 @@ function montar(opciones: Record<string, unknown> = {}, { seAsienta = true, pier
   nucleo.atender("alAbrir", (d: { ref: unknown; nombre: string }) => sesion.abrir(d));
   nucleo.atender("alCerrar", () => sesion.cerrar());
   nucleo.escuchar("alCambiarFuera", (d: { ref: unknown; revision: unknown }) => void sesion.cambioFuera(d));
-  const lienzo = { escena: null as Dibujado | null, recargas: 0, montajes: 0, pintadas: [] as Pintada[], pendiente: null as null | (() => void) };
+  const lienzo = { escena: null as Dibujado | null, recargas: 0, montajes: 0, falla: false, pintadas: [] as Pintada[], pendiente: null as null | (() => void) };
   const dar = () => sesion.llegaEscena(sesion.vista.clave, lienzo.escena!);
   const cargar = () => {
     const e = sesion.vista.abierta!.escena ?? { elements: [{ id: "nueva", type: "frame", version: 1, versionNonce: 1 }], appState: {}, files: {} };
@@ -40,7 +40,11 @@ function montar(opciones: Record<string, unknown> = {}, { seAsienta = true, pier
     lienzo.pintadas = [];
     sesion.ponerLienzo(clave, {
       soltar: () => (lienzo.pendiente?.(), (lienzo.pendiente = null)),
-      recargar: () => (lienzo.recargas++, cargar()),
+      recargar: () => {
+        if (lienzo.falla) throw new Error("No se puede pintar");
+        lienzo.recargas++;
+        cargar();
+      },
       pintar: (fotos) => void lienzo.pintadas.push(...fotos),
       insertar: async (fotos) => {
         lienzo.escena = {
@@ -206,6 +210,29 @@ describe("cambios desde fuera y conflictos", () => {
     m.escribir("Encima");
     expect(await m.sesion.guardarYa()).toBe(true);
     expect(m.dice()).toBe("Encima");
+  });
+
+  it("si el lienzo no puede recargar lo de fuera, se monta otro", async () => {
+    const m = await abierto();
+    m.lienzo.falla = true;
+    m.falso.cambiarFuera("a", con("Fuera"));
+    await vi.waitFor(() => expect(m.lienzo.montajes).toBe(2));
+    await vi.waitFor(() => expect(m.sesion.vista.asentada).toBe(true));
+    expect([m.dice(), m.guardados()]).toEqual(["Fuera", 0]);
+  });
+
+  it("si el lienzo se cae lo dice, no escribe, y al arreglarse el fichero se abre", async () => {
+    const m = await abierto();
+    m.sesion.noSePinta(m.sesion.vista.clave - 1);
+    expect(m.sesion.vista.errorAlAbrir).toBe(null);
+    m.sesion.noSePinta(m.sesion.vista.clave);
+    expect(m.sesion.vista.errorAlAbrir).toBe("pintar");
+    m.falso.cambiarFuera("a", con("Arreglado"));
+    await vi.waitFor(() => expect(m.lienzo.montajes).toBe(2));
+    await vi.waitFor(() => expect(m.sesion.vista.asentada).toBe(true));
+    expect(m.sesion.vista.errorAlAbrir).toBe(null);
+    await m.falso.cerrar();
+    expect([m.dice(), m.guardados(), m.lienzo.recargas]).toEqual(["Arreglado", 0, 0]);
   });
 
   it("no hace caso del aviso de lo que acaba de guardar", async () => {
@@ -536,11 +563,15 @@ describe("las fotos", () => {
     ]);
   });
 
-  it("una HEIC soltada dice cómo añadirla, y las demás entran", async () => {
+  it("HEIC y TIFF entran con su fichero; lo que no se puede usar lo dice, y las demás entran", async () => {
     const m = await conFoto();
-    await m.sesion.anadirFotos([new File(["x"], "IMG_1.HEIC"), new File(["x"], "sin extensión", { type: "image/jpeg" })]);
-    expect(m.falso.pidio("medios.anadir").map((p: any) => p.datos.nombre)).toEqual(["sin extensión.jpg"]);
-    expect([m.sesion.vista.fotoFallida, m.lienzo.escena!.elements.at(-1)!.type]).toEqual(["con_el_boton", "image"]);
+    await m.sesion.anadirFotos([new File(["x"], "IMG_1.HEIC"), new File(["x"], "a.tif"), new File(["x"], "Pegada", { type: "image/tiff" })]);
+    expect(m.sesion.vista.fotoFallida).toBe(null);
+    await m.sesion.anadirFotos([new File(["x"], "a.psd", { type: "image/vnd.adobe.photoshop" }), new File(["x"], "sin extensión", { type: "image/jpeg" })]);
+    expect(m.falso.pidio("medios.anadir").map((p: any) => p.datos.nombre)).toEqual(["IMG_1.HEIC", "a.tif", "Pegada.tiff", "sin extensión.jpg"]);
+    expect([m.sesion.vista.fotoFallida, m.lienzo.escena!.elements.at(-1)!.type]).toEqual(["entrada", "image"]);
+    await m.sesion.guardarYa();
+    expect(Object.values<any>(m.files()).map((f) => f.dataURL)).toContain("Fotos/IMG_1.HEIC");
   });
 
   it("una editada en otro equipo se adapta a su sitio, y se apunta la de ahora", async () => {
@@ -632,6 +663,27 @@ describe("las fotos", () => {
     m.falso.faltan.add("medios.acabar");
     await expect(m.sesion.guardarExportado(grande, "c.pdf")).rejects.toMatchObject({ codigo: "no_existe" });
     await vi.waitFor(() => expect(m.falso.pidio("medios.descartar")).toHaveLength(1));
+  });
+
+  it("varios van a una carpeta con una sola pregunta, sin pisarse", async () => {
+    const m = await conFoto();
+    const { nombre, guardar } = (await m.sesion.elegirCarpeta("Cartel"))!;
+    expect(nombre).toBe("Cartel");
+    const uno = new Blob(["uno"]);
+    expect([await guardar(uno, "Portada.png"), await guardar(uno, "Portada.png")]).not.toContain(null);
+    expect([...m.falso.exportados.keys()]).toEqual(["Cartel/Portada.png", "Cartel/Portada (2).png"]);
+    expect(m.falso.pidio("medios.carpeta")).toHaveLength(1);
+  });
+
+  it("la carpeta: cancelar no es un fallo, lo demás sí, y un núcleo de antes no la tiene", async () => {
+    const m = await conFoto();
+    m.falso.cancelaAlExportar = true;
+    expect(await m.sesion.elegirCarpeta("Cartel")).toBe(null);
+    m.falso.cancelaAlExportar = false;
+    m.falso.falloDeCarpeta = "Ya hay un «Cartel»: elige otro nombre";
+    await expect(m.sesion.elegirCarpeta("Cartel")).rejects.toMatchObject({ codigo: "fallo", message: "Ya hay un «Cartel»: elige otro nombre" });
+    m.falso.faltan.add("medios.carpeta");
+    expect(await m.sesion.elegirCarpeta("Cartel")).toBe(undefined);
   });
 });
 

@@ -19,9 +19,18 @@ export type ExportKind = 'png' | 'png-all' | 'svg' | 'pdf' | 'pptx' | 'potx';
 /** Guarda un fichero exportado donde decida el host. `false`: la persona lo ha cancelado. */
 export type SaveFile = (blob: Blob, name: string) => void | boolean | Promise<void | boolean>;
 
+/**
+ * Para exportar varios ficheros con una sola pregunta: pide dónde y devuelve
+ * cómo guardar ahí cada uno. `null`: no se sigue (cancelado, o el host ya ha
+ * dicho por qué no). `undefined`: aquí no se puede, y se pregunta por cada uno.
+ */
+export type SaveFolder = (name: string) => Promise<SaveFile | null | undefined>;
+
 export interface ExportContext {
   /** Quién guarda lo exportado. Sin él, se descarga con el navegador. */
   saveFile?: SaveFile;
+  /** Dónde van todas las páginas, si el host puede preguntarlo una vez. */
+  saveFolder?: SaveFolder;
   activePageId?: string | null;
   /**
    * Trae el mapa de ficheros hidratado justo antes de exportar (ver
@@ -121,14 +130,21 @@ export async function runCanvasExport(
   ctx: ExportContext,
 ): Promise<string[]> {
   const saved: string[] = [];
+  let saveFile: SaveFile = ctx.saveFile ?? downloadBlob;
   const save = async (blob: Blob, name: string) => {
-    const done = (await (ctx.saveFile ?? downloadBlob)(blob, name)) !== false;
+    const done = (await saveFile(blob, name)) !== false;
     if (done) saved.push(name);
     return done;
   };
   const pages: PageInfo[] = listPages(api, ctx.pageNames);
   const activePage = pages.find((p) => p.id === ctx.activePageId) ?? null;
   const base = exportBaseName(activePage, pages.length, ctx);
+  if (kind === 'png-all' && pages.length > 1 && ctx.saveFolder) {
+    // Antes de dibujar nada: si se cancela, no se ha esperado para nada.
+    const inFolder = await ctx.saveFolder(safeFilename(ctx.title?.trim(), ctx.fallbackName));
+    if (inFolder === null) return saved;
+    if (inFolder) saveFile = inFolder;
+  }
   // Los bytes de las imágenes remotas, traídos por el host. Sin esto el canvas
   // está contaminado y cualquier rasterizado muere. El SVG necesita los bytes en
   // base64: van DENTRO del fichero, y un `blob:` moriría con la pestaña. El

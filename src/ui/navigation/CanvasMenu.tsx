@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MainMenu, type ExcalidrawImperativeAPI } from '../../core/excal';
 import { listPages, goToPage, type PageInfo } from '../../core/pages';
 import { convertToPages, looseElements } from '../../core/paginate';
-import { runCanvasExport, type ExportKind, type SaveFile } from '../shared/exportActions';
+import { runCanvasExport, type ExportKind, type SaveFile, type SaveFolder } from '../shared/exportActions';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import type { SvgFontFace } from '../../core/svgFonts';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
@@ -74,6 +74,8 @@ export interface CanvasMenuProps {
   onExportError?: (error: unknown) => void;
   /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
   saveFile?: SaveFile | null;
+  /** Ver `Canvas2EditorProps.saveFolder`. */
+  saveFolder?: SaveFolder;
   /** Textos, inyectados por el host (ver labels.ts). */
   labels?: PartialLabels;
   /** Idioma de los textos al exportar a PowerPoint (`es-ES`). */
@@ -105,6 +107,7 @@ export function CanvasMenu({
   onExported,
   onExportError,
   saveFile,
+  saveFolder,
   labels: labelsProp,
   lang,
 }: CanvasMenuProps) {
@@ -189,6 +192,7 @@ export function CanvasMenu({
         title,
         lang,
         saveFile: saveFile ?? undefined,
+        saveFolder,
       });
       if (files.length) onExported?.(files);
     } catch (err) {

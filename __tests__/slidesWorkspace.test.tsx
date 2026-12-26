@@ -3,6 +3,7 @@ import { useEffect, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { excalMock, fakeApi, frame, member } from './helpers';
+import type { Canvas2Controls } from '../src/ui/editor/Canvas2';
 
 let engine = fakeApi([]);
 const mounted = vi.fn();
@@ -104,6 +105,19 @@ describe('espacio Presentación', () => {
     act(() => { engine.api.updateScene({ elements: engine.get().filter((e) => e.id !== 'p3') }); });
     expect(thumbs()).toHaveLength(2);
     expect(current()).toBe(2);
+  });
+
+  it('una página que trae el host no cambia de diapositiva; la que llega de otra forma, sí', () => {
+    let host!: Canvas2Controls;
+    mount({ onReady: (_api, controls) => { host = controls; } });
+    fireEvent.click(thumbs()[1]);
+    const page = (id: string, index: number) => frame(id, index * 1968, 0, 1920, 1080, { customData: { c2page: { index } } });
+    act(() => host.changeFromHost(() => engine.api.updateScene({ elements: [...engine.get(), page('p4', 3)] })));
+    expect(thumbs()).toHaveLength(4);
+    expect(current()).toBe(2);
+    act(() => { engine.api.updateScene({ elements: [...engine.get(), page('p5', 4)] }); });
+    expect(thumbs()).toHaveLength(5);
+    expect(current()).toBe(5);
   });
 
   it('Ctrl+M crea una diapositiva detrás de la activa, pero no mientras se escriben las notas', () => {

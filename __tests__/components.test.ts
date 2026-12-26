@@ -12,6 +12,8 @@ const {
   instantiateComponent,
   listSlots,
   measureWrappedText,
+  pageTemplateOrigin,
+  replacePageWithComponent,
 } = await import('../src/core/components.js');
 const { insertComponentIntoScene, extractPageForComponent } = await import('../src/core/insertComponent.js');
 
@@ -231,6 +233,232 @@ describe('instantiateComponent', () => {
     expect(lineas(0.4)).toBe(2);
   });
 
+  // studio#500: un título en relieve son copias apiladas; solo una es el hueco.
+  it('las copias de un título en relieve cambian con su hueco y su solape no cuenta como fallo', () => {
+    const cfg = {
+      elements: [
+        frame('pg', 0, 0, 1080, 1080),
+        member('sombra', 'pg', 196, 80, 600, 120, { type: 'text', text: 'Bubble', fontSize: 90, groupIds: ['g'] }),
+        member('tit', 'pg', 188, 77, 600, 120, { type: 'text', text: 'Bubble', fontSize: 90, groupIds: ['g'], customData: { c2: 'slot', name: 'titular' } }),
+        member('otro', 'pg', 188, 600, 600, 60, { type: 'text', text: 'Bubble', fontSize: 40 }),
+      ],
+      files: {},
+      appState: {},
+    };
+    const instance = instantiateComponent(extractComponentFragment(cfg)!, { slots: { titular: 'Comer' } });
+    const [, sombra, tit, otro] = instance.elements as any[];
+    expect(tit.originalText).toBe('Comer');
+    expect(sombra.originalText).toBe('Comer');
+    expect(sombra.x - tit.x).toBe(196 - 188);
+    // Fuera del grupo, el mismo texto no es una copia.
+    expect(otro.text).toBe('Bubble');
+    expect(tit.customData.pisaAdrede).toEqual([sombra.id]);
+    expect(sombra.customData.pisaAdrede).toEqual([tit.id]);
+    expect(otro.customData?.pisaAdrede).toBeUndefined();
+  });
+
+  // studio#500: el número de una agenda va en su cuadrado, dentro de una loseta del mismo grupo.
+  it('un texto en una caja dentro de otra usa la más pequeña', () => {
+    const g = { groupIds: ['g'] };
+    const cfg = {
+      elements: [
+        frame('pg', 0, 0, 1080, 1920),
+        member('loseta', 'pg', 0, 420, 540, 500, { type: 'rectangle', ...g }),
+        member('cuadro', 'pg', 60, 480, 190, 190, { type: 'rectangle', ...g }),
+        member('dia', 'pg', 93.5, 512, 123, 104, { type: 'text', text: '12', fontSize: 104, textAlign: 'center', autoResize: false, ...g, customData: { c2: 'slot', name: 'dia' } }),
+      ],
+      files: {},
+      appState: {},
+    };
+    const instance = instantiateComponent(extractComponentFragment(cfg)!, { slots: { dia: '10' } });
+    const dia = (instance.elements as any[]).find((e) => e.originalText === '10');
+    expect(dia.x).toBe(93.5);
+    expect(dia.width).toBe(123);
+  });
+
+  it('un texto girado no ensancha la caja que lo envuelve', () => {
+    const g = { groupIds: ['g'] };
+    const cfg = {
+      elements: [
+        frame('pg', 0, 0, 1080, 1920),
+        member('loseta', 'pg', 0, 420, 540, 500, { type: 'rectangle', ...g }),
+        member('dia', 'pg', 257, 499, 67, 29, { type: 'text', text: 'lunes', fontSize: 24, angle: Math.PI / 2, autoResize: false, ...g, customData: { c2: 'slot', name: 'dia' } }),
+      ],
+      files: {},
+      appState: {},
+    };
+    const instance = instantiateComponent(extractComponentFragment(cfg)!, { slots: { dia: 'Artículo 1 de la Declaración' } });
+    const loseta = (instance.elements as any[]).find((e) => e.type === 'rectangle');
+    expect(loseta.width).toBe(540);
+  });
+
+  // studio#500: una historia rellenada con textos reales no puede quedar pisada.
+  describe('un hueco que crece', () => {
+    /** Una story con huecos escritos a mano (`{{…}}`): cajas ajustadas a su marcador. */
+    const historia = (extra: Record<string, Record<string, unknown>> = {}) => ({
+      elements: [
+        frame('pg', 0, 0, 1080, 1920),
+        member('tit', 'pg', 90, 520, 400, 125, { type: 'text', text: '{{titular}}', fontSize: 104, lineHeight: 1.2, ...extra.tit }),
+        member('dato', 'pg', 90, 820, 300, 60, { type: 'text', text: '{{dato}}', fontSize: 46, lineHeight: 1.3, ...extra.dato }),
+        member('boton', 'pg', 90, 1480, 300, 90, { ...extra.boton }),
+        member('lado', 'pg', 900, 900, 100, 100, { ...extra.lado }),
+        member('arriba', 'pg', 90, 300, 900, 48, { type: 'text', text: 'POLIMAKE · HOY', fontSize: 40 }),
+      ],
+      files: {},
+      appState: {},
+    });
+    const rellenar = (cfg: ReturnType<typeof historia>, slots: Record<string, string>) => {
+      const instance = instantiateComponent(extractComponentFragment(cfg)!, { slots });
+      const por = (id: string) => instance.elements[cfg.elements.findIndex((e: any) => e.id === id)] as any;
+      return { por };
+    };
+
+    it('una caja ajustada a su marcador se ensancha hasta la página con el mismo margen', () => {
+      const { por } = rellenar(historia(), { titular: 'Hoy se celebra' });
+      expect(por('tit').x).toBe(90);
+      expect(por('tit').width).toBe(1080 - 2 * 90);
+      expect(por('tit').text).toBe('Hoy se celebra');
+    });
+
+    it('un ancho fijado por el autor se respeta', () => {
+      const { por } = rellenar(historia({ tit: { autoResize: false } }), { titular: 'Hoy se celebra' });
+      expect(por('tit').width).toBe(400);
+      expect(por('tit').text.split('\n').length).toBe(2);
+    });
+
+    it('centrado crece por los dos lados; a la derecha conserva su borde', () => {
+      // Centro en 400: 200 a la izquierda y 480 a la derecha; manda el menor.
+      const centrado = rellenar(historia({ tit: { textAlign: 'center', x: 200 } }), { titular: 'Hoy' }).por('tit');
+      expect(centrado.x + centrado.width / 2).toBe(400);
+      expect(centrado.width).toBe(1080 - 2 * 200);
+      const derecha = rellenar(historia({ tit: { textAlign: 'right', x: 590 } }), { titular: 'Hoy' }).por('tit');
+      expect(derecha.x + derecha.width).toBe(990);
+      expect(derecha.x).toBe(90);
+    });
+
+    it('dos pegados bajan juntos: la segunda línea baja lo que creció la primera', () => {
+      const cfg = historia({ dato: { y: 645 } }); // pegado bajo el titular (520 + 125)
+      const { por } = rellenar(cfg, { titular: 'el Día de los Derechos Humanos' });
+      const crecio = por('tit').height - 125;
+      expect(crecio).toBeGreaterThan(0);
+      expect(por('dato').y).toBe(645 + crecio);
+    });
+
+    it('lo que crece usa antes el aire de debajo: con aire de sobra no se mueve nada', () => {
+      // Titular 520..645, dato en 820: 175 de aire. Crece 109 (una línea): quedan 66, menos de la mitad (87,5).
+      const { por } = rellenar(historia(), { titular: 'el Día de los Derechos Humanos' });
+      const crecio = por('tit').height - 125;
+      expect(por('dato').y).toBe(520 + 125 + crecio + 175 / 2);
+      // El dato no creció: el botón, con 600 de aire, no se mueve.
+      expect(por('boton').y).toBe(1480);
+      // Un crecimiento que cabe en la mitad del aire no mueve nada.
+      const poco = rellenar(historia({ tit: { height: 109 } }), { titular: 'Hoy se celebra' }).por;
+      expect(poco('dato').y).toBe(820);
+    });
+
+    it('en cascada: lo que bajó empuja a lo suyo; lo de al lado y lo de encima no se mueve', () => {
+      const largo = 'La Declaración Universal cumple 78 años y está traducida a más de 500 idiomas distintos en todo el mundo, y es el documento más traducido.';
+      const cfg = historia({ dato: { y: 645 }, boton: { y: 705 } }); // tres pegados
+      const { por } = rellenar(cfg, { titular: 'el Día de los Derechos Humanos', dato: largo });
+      expect(por('boton').y).toBe(por('dato').y + por('dato').height);
+      expect(por('arriba').y).toBe(300);
+      const lejos = rellenar(historia({ lado: { x: 1000, width: 60 } }), { titular: 'el Día de los Derechos Humanos', dato: largo }).por;
+      expect(lejos('lado').y).toBe(900);
+    });
+
+    // Batería del 10/12: con las dos líneas del titular agrupadas, si la primera crecía,
+    // la regla del grupo bajaba también la primera y se volvían a pisar.
+    // Batería del 10/12: el motor guarda las líneas de una frase con textAlign left aunque vaya
+    // centrada o a la derecha; se ve en dónde pone cada línea.
+    it('una frase centrada (líneas con el mismo centro) crece hasta el margen de la página', () => {
+      const cfg = historia({
+        tit: { x: 326, width: 428, groupIds: ['f'], customData: { c2: 'frase' }, textAlign: 'left' },
+        dato: { x: 132.5, width: 815, y: 645, text: '{{dato}}', groupIds: ['f'], customData: { c2: 'frase' }, textAlign: 'left' },
+      });
+      const { por } = rellenar(cfg, { titular: 'Hoy se celebra', dato: 'el Día de los Derechos' });
+      expect(por('tit').width).toBe(900);
+      expect(por('tit').x).toBe(90);
+      expect(por('tit').text).toBe('Hoy se celebra');
+      // Con todo el ancho, se alinea como se veía: centrada.
+      expect(por('tit').textAlign).toBe('center');
+    });
+
+    it('una frase a la derecha (mismo borde derecho) crece hacia la izquierda', () => {
+      const cfg = historia({
+        tit: { x: 562, width: 428, groupIds: ['f'], customData: { c2: 'frase' }, textAlign: 'left' },
+        dato: { x: 175, width: 815, y: 645, text: '{{dato}}', groupIds: ['f'], customData: { c2: 'frase' }, textAlign: 'left' },
+      });
+      const { por } = rellenar(cfg, { titular: 'Hoy se celebra' });
+      expect(por('tit').x + por('tit').width).toBe(990);
+      expect(por('tit').width).toBe(900);
+    });
+
+    it('dos líneas agrupadas: la primera crece y empuja a la segunda, sin bajar ella', () => {
+      const cfg = historia({ tit: { groupIds: ['frase'] }, dato: { y: 645, groupIds: ['frase'] } });
+      const { por } = rellenar(cfg, { titular: 'Lo que pasó esta semana en el diseño', dato: 'en el mundo del diseño gráfico y las redes' });
+      expect(por('tit').y).toBe(520);
+      expect(por('dato').y).toBe(520 + por('tit').height);
+    });
+
+    it('un grupo empujado desde fuera baja entero, aunque alguno no esté en la columna', () => {
+      const cfg = historia({ dato: { groupIds: ['g'], y: 700 }, lado: { groupIds: ['g'], x: 1000, width: 60, y: 700 } });
+      const { por } = rellenar(cfg, { titular: 'el Día de los Derechos Humanos' });
+      expect(por('dato').y).toBeGreaterThan(700);
+      expect(por('lado').y).toBe(por('dato').y);
+    });
+
+    it('el texto de un botón usa el ancho de su caja y, si crece, la caja crece con él', () => {
+      const cfg = historia({ boton: { id: 'boton', width: 310, height: 94 } });
+      cfg.elements.push(member('boton-texto', 'pg', 130, 1502, 230, 50, { type: 'text', text: '{{ver_mas}}', fontSize: 42, lineHeight: 1.2, containerId: 'boton' }) as any);
+      const corto = rellenar(cfg, { ver_mas: 'Ver' }).por;
+      expect(corto('boton-texto').width).toBe(310 - 2 * 40);
+      expect(corto('boton').width).toBe(310);
+      const largo = rellenar(historia({ boton: { id: 'boton', width: 310, height: 94 } }), {}).por;
+      expect(largo('boton').height).toBe(94);
+      const cfg2 = historia({ boton: { id: 'boton', width: 310, height: 94 } });
+      cfg2.elements.push(member('boton-texto', 'pg', 130, 1502, 230, 50, { type: 'text', text: '{{ver_mas}}', fontSize: 42, lineHeight: 1.2, containerId: 'boton' }) as any);
+      const r = rellenar(cfg2, { ver_mas: 'Leer el resumen completo de la semana entera en el blog de Polimake' }).por;
+      expect(r('boton').width).toBe(1080 - 90 - 90);
+      const crecio = r('boton-texto').height - 50;
+      expect(crecio).toBeGreaterThan(0);
+      expect(r('boton').height).toBe(94 + crecio);
+    });
+
+    it('un botón del motor (rectángulo y texto en el mismo grupo, sin containerId) se trata igual', () => {
+      const cfg = historia({ boton: { width: 310, height: 94, groupIds: ['b'] } });
+      cfg.elements.push(member('boton-texto', 'pg', 130, 1502, 230, 50, { type: 'text', text: '{{ver_mas}}', fontSize: 42, lineHeight: 1.2, autoResize: false, groupIds: ['b'] }) as any);
+      const { por } = rellenar(cfg, { ver_mas: 'Leer el resumen' });
+      // La caja se ensancha para que quepa en una línea; el texto, dentro con su margen.
+      expect(por('boton-texto').text).toBe('Leer el resumen');
+      expect(por('boton').width).toBeGreaterThan(310);
+      expect(por('boton-texto').x).toBe(por('boton').x + 40);
+      expect(por('boton-texto').width).toBe(por('boton').width - 80);
+    });
+
+    // Plantillas de producción (10/12): una caja fijada a mano, con su texto de ejemplo, donde la
+    // medida aproximada da más líneas de las que caben de verdad. Con el mismo texto, nada se mueve.
+    it('con el mismo texto que la plantilla no crece nada, aunque la medida aproximada no cuadre', () => {
+      const ejemplo = 'Elegimos la flor de temporada que está en su mejor momento';
+      const cfg = historia({ tit: { text: ejemplo, originalText: ejemplo, autoResize: false, width: 300, height: 125, customData: { c2: 'slot', name: 'titular' } } });
+      const { por } = rellenar(cfg, { titular: ejemplo });
+      expect(por('tit').height).toBe(125);
+      expect(por('dato').y).toBe(820);
+      // Más largo sí crece, lo que crece de más respecto al ejemplo medido igual.
+      const largo = rellenar(cfg, { titular: `${ejemplo} y la atamos con cinta de seda para la boda` }).por;
+      expect(largo('tit').height).toBeGreaterThan(125);
+    });
+
+    it('un texto dentro de su caja baja con ella; lo que encoge no sube nada', () => {
+      const cfg = historia({ dato: { y: 645 }, boton: { y: 720, id: 'boton' } });
+      cfg.elements.push(member('boton-texto', 'pg', 130, 742, 220, 46, { type: 'text', text: 'Ver más', containerId: 'boton' }) as any);
+      const { por } = rellenar(cfg, { titular: 'el Día de los Derechos Humanos' });
+      expect(por('boton-texto').y - por('boton').y).toBe(742 - 720);
+      expect(por('boton').y).toBeGreaterThan(720);
+      const corto = rellenar(historia({ tit: { autoResize: false, width: 900, height: 300 } }), { titular: 'Hoy' }).por;
+      expect(corto('dato').y).toBe(820);
+    });
+  });
+
   it('reporta los slots desconocidos en vez de inventarlos', () => {
     const fragment = extractComponentFragment(componentConfig())!;
     const instance = instantiateComponent(fragment, { slots: { inexistente: 'x' } });
@@ -285,6 +513,68 @@ describe('appendComponentToEditorConfig', () => {
 });
 
 // ─── Integración con la escena viva (navegador) ──────────────────────────────
+
+// studio#500: la historia del día se rehace desde su plantilla, sin deslizarse con los días.
+describe('replacePageWithComponent', () => {
+  /** Un diseño con dos páginas: la primera, de la plantilla; la segunda, suya. */
+  const disenoConPlantilla = (slots: Record<string, string>) => {
+    const fragment = extractComponentFragment(componentConfig())!;
+    const vacio = { elements: [frame('otra', 3000, 0, 1080, 1350), member('suyo', 'otra', 3100, 100, 200, 200, { type: 'image', fileId: 'file-suyo' })], files: { 'file-suyo': { id: 'file-suyo', dataURL: 'https://cdn.example/suyo.jpg' } }, appState: {} };
+    const hecho = appendComponentToEditorConfig(vacio, fragment, { slots, origen: 'plantilla-1' })!;
+    return { fragment, cfg: hecho.editorConfig, pageId: hecho.pageId };
+  };
+  const posiciones = (cfg: any, pageId: string) => {
+    const page = cfg.elements.find((e: any) => e.id === pageId);
+    return cfg.elements.filter((e: any) => e.frameId === pageId).map((e: any) => [e.type, Math.round(e.x - page.x), Math.round(e.y - page.y), Math.round(e.width), Math.round(e.height)]);
+  };
+
+  it('la página guarda de qué plantilla viene y con qué huecos', () => {
+    const { cfg, pageId } = disenoConPlantilla({ titular: 'Lunes' });
+    expect(pageTemplateOrigin(cfg, pageId)).toEqual({ id: 'plantilla-1', huecos: { titular: 'Lunes' } });
+    expect(pageTemplateOrigin(cfg, 'otra')).toBeNull();
+  });
+
+  it('rehace la página en su sitio y en su orden, sin tocar las demás', () => {
+    const { fragment, cfg, pageId } = disenoConPlantilla({ titular: 'Lunes' });
+    const viejo = cfg.elements.find((e: any) => e.id === pageId) as any;
+    const r = replacePageWithComponent(cfg, pageId, fragment, { slots: { titular: 'Martes' }, origen: 'plantilla-1' })!;
+    const nuevo = r.editorConfig.elements.find((e: any) => e.id === r.pageId) as any;
+    expect([nuevo.x, nuevo.y]).toEqual([viejo.x, viejo.y]);
+    expect(r.editorConfig.elements.some((e: any) => e.id === pageId || e.frameId === pageId)).toBe(false);
+    expect(r.editorConfig.elements.filter((e: any) => e.frameId === r.pageId).some((e: any) => e.originalText === 'Martes')).toBe(true);
+    expect(r.editorConfig.elements.find((e: any) => e.id === 'suyo')).toBeTruthy();
+    expect(r.pages).toBe(2);
+    expect(pageTemplateOrigin(r.editorConfig, r.pageId)?.huecos).toEqual({ titular: 'Martes' });
+  });
+
+  it('los ficheros que solo usaba la página vieja se van; los de las demás se quedan', () => {
+    const { fragment, cfg, pageId } = disenoConPlantilla({ titular: 'Lunes' });
+    const viejos = cfg.elements.filter((e: any) => e.frameId === pageId && e.fileId).map((e: any) => e.fileId);
+    const r = replacePageWithComponent(cfg, pageId, fragment, { slots: { titular: 'Martes' } })!;
+    for (const id of viejos) expect(r.editorConfig.files[id]).toBeUndefined();
+    expect(r.editorConfig.files['file-suyo']).toBeTruthy();
+  });
+
+  it('rehecha tres días seguidos sale igual que rellenada desde cero: no se desliza', () => {
+    const dias = ['Un titular muy largo que ocupa varias líneas en la story de hoy', 'Corto', 'Otro titular de largo medio para hoy'];
+    const inicio = disenoConPlantilla({ titular: dias[0] });
+    const { fragment } = inicio;
+    let { cfg, pageId } = inicio;
+    for (const titular of dias.slice(1)) {
+      const r = replacePageWithComponent(cfg, pageId, fragment, { slots: { titular }, origen: 'plantilla-1' })!;
+      cfg = r.editorConfig;
+      pageId = r.pageId;
+    }
+    const desdeCero = disenoConPlantilla({ titular: dias[2] });
+    expect(posiciones(cfg, pageId)).toEqual(posiciones(desdeCero.cfg, desdeCero.pageId));
+  });
+
+  it('una página que no existe o un config legacy: null', () => {
+    const { fragment, cfg } = disenoConPlantilla({ titular: 'x' });
+    expect(replacePageWithComponent(cfg, 'no-esta', fragment)).toBeNull();
+    expect(replacePageWithComponent([], 'x', fragment)).toBeNull();
+  });
+});
 
 describe('insertComponentIntoScene', () => {
   it('un solo commit, ficheros por addFiles y navegación a la página nueva', () => {
