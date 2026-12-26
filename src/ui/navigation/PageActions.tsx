@@ -46,9 +46,11 @@ import {
 /** Alto reservado sobre el marco para que el rótulo no tape su contenido. */
 const OFFSET_Y = 30;
 /** Lo que ocupan las acciones a la derecha del rótulo de la página activa. */
-const ACTIONS_W = 160;
+const ACTIONS_W = 172;
 /** Lo que añade el botón de tamaño cuando dice las medidas en vez de un icono. */
 const SIZE_TEXT_W = 84;
+/** Con menos sitio que esto para el nombre, las acciones suben a su propia fila. */
+const NAME_W = 64;
 /** Con la página más estrecha que esto (px en pantalla), el tamaño va en icono. */
 const ROOM_FOR_SIZE_TEXT = 340;
 /** Ancho del desplegable de tamaño y aire hasta el borde del lienzo. */
@@ -200,6 +202,8 @@ export function PageActions({
   if (placed.length === 0) return null;
   const pageCount = placed.length;
   const sizeText = Boolean(active && active.width >= ROOM_FOR_SIZE_TEXT);
+  // En una página estrecha (Ver todas) pisaban su nombre, y hasta el de la de al lado.
+  const raised = Boolean(active && active.width < ACTIONS_W + NAME_W && (!narrow || active.top - 28 >= MOBILE_TOOLBAR_HEIGHT));
 
   const select = (id: string) => {
     onActiveChange?.(id);
@@ -253,7 +257,7 @@ export function PageActions({
           const editing = renaming?.id === page.id;
           // Con poco zoom la hoja es estrecha: el rótulo no pasa de su ancho
           // (menos lo de las acciones, en la activa) y se corta con «…».
-          const maxWidth = Math.max(28, width - (isActive ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
+          const maxWidth = Math.max(28, width - (isActive && !raised ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
           return (
             <div
               key={page.id}
@@ -360,7 +364,7 @@ export function PageActions({
           style={{
             position: 'absolute',
             left: active.left + active.width,
-            top: active.top - 1,
+            top: active.top - (raised ? 28 : 1),
             // Anclada por su borde derecho al del marco, para que crecer o
             // encoger no la despegue de la esquina.
             transform: 'translateX(-100%)',

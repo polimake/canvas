@@ -1225,6 +1225,34 @@ export function Canvas2Editor({
     });
   }, [pages, api, viewMode]);
 
+  // Si la página activa deja de existir (deshacer la que se acaba de añadir), se
+  // elige la que se ve y se lleva la vista a ella: se quedaba sin ninguna, en un
+  // hueco vacío. Presentación lo hace por su cuenta (`useDeck`).
+  useEffect(() => {
+    if (!pages || !api) return;
+    let seen: unknown = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const gone = () => {
+      const id = activePageIdRef.current;
+      return Boolean(id) && didInitPages.current && !slidesActiveRef.current && !api.getSceneElements().some((e) => e.id === id);
+    };
+    const unsub = api.onChange((elements) => {
+      if (elements === seen) return;
+      seen = elements;
+      if (!gone()) return;
+      // En la siguiente vuelta: quien borra una página ya elige la que sigue.
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const list = gone() ? listPages(api) : [];
+        if (!list.length) return;
+        const next = pageInView(api.getSceneElements(), getVisibleSceneBounds(api.getAppState()), null) ?? list[list.length - 1].id;
+        elegirPagina(next);
+        goToPage(api, next);
+      });
+    });
+    return () => { unsub(); clearTimeout(timer); };
+  }, [pages, api, elegirPagina]);
+
   // Viewport-following: after a pan/zoom settles, the page occupying the most
   // visible area becomes the active page — so Exportar/Texto/Fondo/Tamaño act
   // on what the user is LOOKING at, not on the last-clicked chip.

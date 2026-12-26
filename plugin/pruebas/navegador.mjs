@@ -783,6 +783,40 @@ const PRUEBAS = [
     await p.pagina.keyboard.press("Control+a");
     await opcionesConRueda(p, "opciones-experta");
   }],
+  ...["Experta", "Libre"].map((espacio) => [`deshacer una página nueva deja otra elegida y a la vista, en ${espacio}`, "", async (p) => {
+    await abierto(p);
+    await p.marco.locator('[data-testid="main-menu-trigger"]').click();
+    await p.marco.getByRole("menuitemradio", { name: espacio }).click();
+    await p.pagina.waitForTimeout(500);
+    const fichas = p.marco.locator(espacio === "Experta" ? ".canvas2-adv-tabs button[aria-pressed]" : ".canvas2-page-chip");
+    const rotulos = p.marco.locator('[data-testid="canvas2-page-label"]');
+    const antes = await fichas.count();
+    await p.marco.getByRole("button", { name: "Añadir página", exact: true }).click();
+    await p.pagina.waitForTimeout(700);
+    assert.equal(await fichas.count(), antes + 1);
+    await p.pagina.keyboard.press("Control+z");
+    await p.pagina.waitForTimeout(900);
+    await p.foto(`deshacer-pagina-${espacio}`);
+    assert.equal(await fichas.count(), antes);
+    const activa = p.marco.locator('[data-testid="canvas2-page-label"][data-active]');
+    assert.equal(await activa.count(), 1, "no queda ninguna página elegida");
+    const caja = await activa.boundingBox(), ventana = p.pagina.viewportSize();
+    assert.ok(caja.x > 0 && caja.x < ventana.width - 100 && caja.y > 0 && caja.y < ventana.height, JSON.stringify(caja));
+    // Con todas a la vista, los botones de la página no pisan los nombres.
+    await p.marco.getByRole("button", { name: "Añadir página", exact: true }).click();
+    await p.marco.getByRole("button", { name: "Añadir página", exact: true }).click();
+    await p.pagina.waitForTimeout(500);
+    await fichas.nth(1).click();
+    await p.marco.getByRole("button", { name: "Ver todas las páginas" }).click();
+    await p.pagina.waitForTimeout(900);
+    await p.foto(`ver-todas-${espacio}`);
+    const botones = await p.marco.locator('[data-testid="canvas2-page-actions"]').boundingBox();
+    for (const r of await rotulos.all()) {
+      const b = await r.boundingBox();
+      assert.ok(b.x + b.width <= botones.x || b.x >= botones.x + botones.width || b.y + b.height <= botones.y || b.y >= botones.y + botones.height,
+        `los botones ${JSON.stringify(botones)} pisan un nombre ${JSON.stringify(b)}`);
+    }
+  }]),
   ["Presentación: las notas a medio escribir se guardan al cerrar", "", async (p) => {
     await abierto(p);
     await p.marco.locator('[data-testid="main-menu-trigger"]').click();
