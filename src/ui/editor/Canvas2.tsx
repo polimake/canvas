@@ -212,6 +212,8 @@ export interface Canvas2EditorProps {
    * peso que para exportar. Sin ella se usa `hydrateFiles`.
    */
   hydrateThumbnails?: () => Promise<FilesMap>;
+  /** Empieza (`true`) o acaba de exportar desde el menú, que ya está cerrado. En Presentación lo dice el lienzo. */
+  onExporting?: (busy: boolean) => void;
   /** Lo exportado desde el menú, con sus nombres, para decir que está y dónde. */
   onExported?: (files: string[]) => void;
   /** No se ha podido exportar. El menú ya está cerrado: decirlo es cosa del host. */
@@ -531,6 +533,7 @@ export function Canvas2Editor({
   brandKit,
   hydrateFiles,
   hydrateThumbnails,
+  onExporting,
   onExported,
   onExportError,
   saveFile,
@@ -1540,6 +1543,7 @@ export function Canvas2Editor({
             labels={L}
             lang={langCode}
             title={slidesHost?.title}
+            onExporting={onExporting}
             onExported={onExported}
             onExportError={onExportError}
             saveFile={saveFile}

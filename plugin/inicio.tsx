@@ -92,6 +92,13 @@ const lasFotosDe = (api: Canvas2Api, pagina: () => string | null): Pick<LienzoMo
   },
 });
 
+function porQueNoSeExporto(e: unknown, t: (typeof TEXTOS_DEL_PLUGIN)[Idioma]): string {
+  if (!(e instanceof ErrorDelNucleo)) return t.sinExportar;
+  if (e.codigo === "disco_lleno") return t.sinExportarNoCabe;
+  // Ese nombre ya está o se está usando: el núcleo dice cuál es, y viene como un fallo más.
+  return e.message.endsWith("elige otro nombre") ? `${e.message}.` : t.sinExportar;
+}
+
 type AbrirEnlace = (url: string) => Promise<unknown>;
 
 function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; abrirEnlace: AbrirEnlace; clave: number; nombre: string; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
@@ -140,10 +147,13 @@ function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, vie
         hydrateFiles={(opciones) => sesion.paraExportar(lienzo.current?.getFiles() ?? {}, opciones?.output === "dataurl")}
         saveFile={async (fichero, propuesto) => {
           const nombre = await sesion.guardarExportado(fichero, propuesto);
-          if (nombre) toast.success(t.exportado(nombre));
+          const faltan = sesion.vista.fotosQueFaltan.length;
+          if (nombre && faltan) toast.warning(t.exportado(nombre), { description: t.exportadoSinFotos(faltan) });
+          else if (nombre) toast.success(t.exportado(nombre));
           return nombre !== null;
         }}
-        onExportError={(e) => toast.error(e instanceof ErrorDelNucleo && e.codigo === "disco_lleno" ? t.sinExportarNoCabe : t.sinExportar)}
+        onExporting={(empieza) => void (empieza ? toast.loading(t.exportando, { id: "exportar" }) : toast.dismiss("exportar"))}
+        onExportError={(e) => toast.error(porQueNoSeExporto(e, t))}
         slides={slides}
         pageThumbnails
         pages

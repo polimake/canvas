@@ -63,6 +63,8 @@ export interface CanvasMenuProps {
   themeChoice?: CanvasThemeChoice;
   /** Nombre del diseño: el de los ficheros que se exportan. */
   title?: string;
+  /** Empieza o acaba de exportar: el menú ya está cerrado, y con muchas páginas tarda. */
+  onExporting?: (busy: boolean) => void;
   /** Lo exportado, con sus nombres, para que el host diga que está y dónde. */
   onExported?: (files: string[]) => void;
   onExportError?: (error: unknown) => void;
@@ -93,6 +95,7 @@ export function CanvasMenu({
   onSaveComponent,
   themeChoice,
   title,
+  onExporting,
   onExported,
   onExportError,
   saveFile,
@@ -167,6 +170,7 @@ export function CanvasMenu({
     if (!api || exporting) return;
     setExporting(true);
     setExportError(false);
+    onExporting?.(true);
     try {
       // El mismo camino que Archivo › Descargar del espacio Presentación
       // (exportActions.ts): hidratación de imágenes, recortes y fuentes.
@@ -187,6 +191,7 @@ export function CanvasMenu({
       setExportError(true);
       setTimeout(() => setExportError(false), 4000);
     } finally {
+      onExporting?.(false);
       setExporting(false);
     }
   };

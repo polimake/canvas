@@ -38,7 +38,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     enOtroMarco: false,
     /** El nombre elegido no se admite: por qué, como lo dice el núcleo. */
     noVale: "",
-    /** Si es una promesa, el diálogo de la copia sigue abierto hasta que se cumple. */
+    /** Si es una promesa, el diálogo de la copia o de exportar sigue abierto hasta que se cumple. */
     dialogo: null,
     /** Las fotos del equipo, por su dirección: `{ bytes, tipo, contenido, media, cambiado, enOtraCarpeta }`. Una `enOtraCarpeta` no aparece hasta que se elige una. */
     fotos: new Map(),
@@ -49,6 +49,8 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     /** Lo exportado, por su nombre. */
     exportados: new Map(),
     cancelaAlExportar: false,
+    /** Ese nombre ya está: lo que contesta el de verdad. */
+    exportarRepetido: "",
     /** Lo que tarda en contestar, en ms. */
     retardo: 0,
     alCambiar: () => {},
@@ -130,6 +132,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     "medios.guardar": ({ nombre, tamano }) => {
       if (!/.\.(mp4|webm|mov|gif|mp3|wav|m4a|png|jpe?g|webp|svg|pdf|pptx|potx)$/i.test(nombre)) throw error("entrada");
       if (falso.cancelaAlExportar) throw error("cancelado");
+      if (falso.exportarRepetido) throw error("fallo", `Ya hay un «${falso.exportarRepetido}»: elige otro nombre`);
       const destino = `destino-${++revisiones}`;
       destinos.set(destino, { nombre, tamano, trozos: [], escrito: 0 });
       return { destino };
@@ -216,7 +219,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     let acabar = () => {};
     if (data.metodo.startsWith("documento.") && data.metodo !== "documento.guardarComo") cola = new Promise((r) => (acabar = r));
     await turno;
-    if (data.metodo === "documento.guardarComo") await falso.dialogo;
+    if (data.metodo === "documento.guardarComo" || data.metodo === "medios.guardar") await falso.dialogo;
     if (falso.retardo) await new Promise((r) => setTimeout(r, falso.retardo));
     try {
       const grupo = data.metodo.split(".")[0];

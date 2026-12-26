@@ -392,6 +392,28 @@ const PRUEBAS = [
     await p.foto("propiedades");
     assert.match(await panel.innerText(), /Lienzo\s+Paso de la cuadrícula/);
   }],
+  ["exportar dice que está en ello, por qué no se puede y si falta alguna foto", "", async (p) => {
+    await abierto(p);
+    const png = async () => {
+      await p.marco.locator('[data-testid="main-menu-trigger"]').click();
+      await p.marco.locator(".canvas2-menu-export").first().click();
+    };
+    const exportando = p.marco.getByText("Exportando…");
+    await p.pagina.evaluate(() => void (nucleo.dialogo = new Promise((r) => (window.elegir = r))));
+    await png();
+    await exportando.waitFor();
+    await p.foto("exportando");
+    await p.pagina.evaluate(() => elegir());
+    await p.marco.getByText("Exportado: Prueba - Página 1.png").waitFor();
+    await p.marco.getByText("faltan 2 fotos: donde van, sale un hueco").waitFor();
+    await p.foto("exportado-sin-fotos");
+    await exportando.waitFor({ state: "detached" });
+    await p.pagina.evaluate(() => (nucleo.exportarRepetido = "foto.jpg.png"));
+    await png();
+    await p.marco.getByText("Ya hay un «foto.jpg.png»: elige otro nombre").waitFor();
+    await exportando.waitFor({ state: "detached" });
+    p.problemas.splice(0);
+  }],
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();
