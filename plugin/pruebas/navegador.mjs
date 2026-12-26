@@ -323,6 +323,28 @@ const PRUEBAS = [
     assert.equal(paginas.length, 1);
     for (const id of ["a", "b", "f", "o"]) assert.equal(elements.find((e) => e.id === id).frameId, paginas[0].id, id);
   }],
+  ["las páginas se ordenan también con el dedo, manteniendo pulsado", "", async (p) => {
+    await abierto(p);
+    const cdp = await p.pagina.context().newCDPSession(p.pagina);
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    const centro = async (n) => { const c = await p.marco.locator(".canvas2-page-chip").nth(n).boundingBox(); return { x: c.x + c.width / 2, y: c.y + c.height / 2 }; };
+    const dedo = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const desde = await centro(0), hasta = await centro(2);
+    await dedo("touchStart", desde);
+    await p.pagina.waitForTimeout(500);
+    for (let i = 1; i <= 10; i++) {
+      await dedo("touchMove", { x: desde.x + ((hasta.x + 12 - desde.x) * i) / 10, y: desde.y });
+      await p.pagina.waitForTimeout(30);
+    }
+    await p.foto("dedo-arrastrando");
+    await dedo("touchEnd");
+    await cambiaron(p, 1);
+    const orden = (await p.escena()).elements.filter((e) => e.type === "frame").sort((a, b) => a.x - b.x).map((e) => e.id);
+    assert.deepEqual(orden, ["p2", "p3", "p1"]);
+    await p.marco.locator(".canvas2-page-chip").nth(1).dblclick();
+    await p.pagina.waitForTimeout(300);
+    await p.foto("renombrar-en-la-tira");
+  }],
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();

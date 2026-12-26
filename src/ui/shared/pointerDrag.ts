@@ -11,9 +11,18 @@
  * el puntero se mueve `UMBRAL` px: un clic sigue siendo un clic. Al soltar tras
  * arrastrar, se traga el clic que el navegador manda después, para que soltar
  * no seleccione también. Escape cancela.
+ *
+ * Con el dedo hay que mantener pulsado: moverlo enseguida es desplazar la tira, y
+ * el navegador se queda ese gesto (`pointercancel`).
  */
 
 const UMBRAL = 5;
+/** Un dedo quieto tiembla más que un ratón. */
+const UMBRAL_DEL_DEDO = 10;
+const PULSACION_LARGA = 300;
+
+/** Tan lejos de la tira, soltar es arrepentirse: la pieza se queda donde estaba. */
+export const LEJOS = 60;
 
 export interface PointerDragHandlers {
   /** El puntero ya se ha movido lo bastante: empieza el arrastre. */
@@ -30,10 +39,26 @@ export function startPointerDrag(e: React.PointerEvent, handlers: PointerDragHan
   const pointerId = e.pointerId;
   const x0 = e.clientX;
   const y0 = e.clientY;
+  const touch = e.pointerType === 'touch';
   let started = false;
   let userSelect = '';
 
+  const start = () => {
+    started = true;
+    // Que arrastrar no vaya seleccionando el texto de alrededor.
+    userSelect = document.body.style.userSelect;
+    document.body.style.userSelect = 'none';
+    handlers.onStart(x0, y0);
+  };
+  const hold = touch ? window.setTimeout(start, PULSACION_LARGA) : 0;
+  /** Ya es un arrastre: ni se desplaza la tira ni sale el menú de la pulsación larga. */
+  const keep = (ev: Event) => {
+    if (started) ev.preventDefault();
+  };
   const finish = () => {
+    window.clearTimeout(hold);
+    window.removeEventListener('touchmove', keep, true);
+    window.removeEventListener('contextmenu', keep, true);
     window.removeEventListener('pointermove', move, true);
     window.removeEventListener('pointerup', up, true);
     window.removeEventListener('pointercancel', cancel, true);
@@ -43,12 +68,9 @@ export function startPointerDrag(e: React.PointerEvent, handlers: PointerDragHan
   const move = (ev: PointerEvent) => {
     if (ev.pointerId !== pointerId) return;
     if (!started) {
-      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < UMBRAL) return;
-      started = true;
-      // Que arrastrar no vaya seleccionando el texto de alrededor.
-      userSelect = document.body.style.userSelect;
-      document.body.style.userSelect = 'none';
-      handlers.onStart(x0, y0);
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < (touch ? UMBRAL_DEL_DEDO : UMBRAL)) return;
+      if (touch) return finish();
+      start();
     }
     ev.preventDefault();
     handlers.onMove(ev.clientX, ev.clientY);
@@ -81,6 +103,10 @@ export function startPointerDrag(e: React.PointerEvent, handlers: PointerDragHan
     handlers.onCancel();
   };
 
+  if (touch) {
+    window.addEventListener('touchmove', keep, { capture: true, passive: false });
+    window.addEventListener('contextmenu', keep, true);
+  }
   window.addEventListener('pointermove', move, true);
   window.addEventListener('pointerup', up, true);
   window.addEventListener('pointercancel', cancel, true);

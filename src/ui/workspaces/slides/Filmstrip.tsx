@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { DeckSlide } from './useDeck';
 import { SlidesIcon } from './icons';
-import { startPointerDrag } from '../../shared/pointerDrag';
+import { LEJOS, startPointerDrag } from '../../shared/pointerDrag';
 import type { Canvas2Labels } from '../../shared/labels';
 
 export interface FilmstripProps {
@@ -142,10 +142,11 @@ export function Filmstrip({
                 onPointerDown={(e) => {
                   if (viewMode) return;
                   let over = index;
+                  const strip = listRef.current!.getBoundingClientRect();
                   startPointerDrag(e, {
                     onStart: () => setDrag({ id: slide.id, over }),
-                    onMove: (_x, y) => {
-                      over = dropIndexAt(y);
+                    onMove: (x, y) => {
+                      over = x < strip.left - LEJOS || x > strip.right + LEJOS ? index : dropIndexAt(y);
                       setDrag((d) => (d && d.over !== over ? { ...d, over } : d));
                     },
                     onDrop: () => {
