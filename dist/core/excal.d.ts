@@ -13,7 +13,7 @@
  */
 import '@excalidraw/excalidraw/index.css';
 export { Excalidraw, MainMenu, CaptureUpdateAction, convertToExcalidrawElements, exportToBlob, exportToCanvas, exportToSvg, serializeAsJSON, restore, newElementWith, getNonDeletedElements, getVisibleSceneBounds, viewportCoordsToSceneCoords, FONT_FAMILY, useI18n, } from '@excalidraw/excalidraw';
-export type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState, } from '@excalidraw/excalidraw/types';
+export type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps, } from '@excalidraw/excalidraw/types';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 /** One element as returned by the live scene. */
 export type SceneElement = ReturnType<ExcalidrawImperativeAPI['getSceneElements']>[number];

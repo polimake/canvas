@@ -45,4 +45,11 @@ export declare function insertTextPreset(api: ExcalidrawImperativeAPI, preset: T
      */
     text?: string;
 }): string | null;
+/**
+ * El texto que Excalidraw va a pegar, dentro de la página. Lo centra en el ratón
+ * sin mirarla: junto a un borde quedaba cortado, y en la mesa, fuera de todas.
+ * Se llama justo antes de que lo ponga (su `onPaste`), y es el mismo paso de
+ * deshacer.
+ */
+export declare function keepPastedTextInPage(api: ExcalidrawImperativeAPI, pageId: string | null): void;
 //# sourceMappingURL=text.d.ts.map

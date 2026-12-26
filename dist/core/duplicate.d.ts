@@ -19,6 +19,10 @@
  * una fracción más larga en base 62). Lo que ya estaba no se toca, y una copia
  * cuyo índice ya vale (Alt+arrastrar deja la copia en el hueco del original)
  * tampoco.
+ *
+ * Se pone en el mismo objeto, que aún no está en la escena: al pegar, Excalidraw
+ * le da después su página (`frameId`) al suyo, y con otro en su lugar lo pegado
+ * no era de ninguna.
  */
 export declare function indexDuplicates<T extends {
     readonly id: string;

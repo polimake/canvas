@@ -187,10 +187,11 @@ export interface InstantiatedComponent {
  * a (dx, dy) y rellena los slots. Puro: el resultado se integra después, sea
  * vía `commitElements` (navegador) o concatenando en `editorConfig` (worker).
  */
-export declare function instantiateComponent(fragment: ComponentFragment, { slots, dx, dy }?: {
+export declare function instantiateComponent(fragment: ComponentFragment, { slots, dx, dy, origen }?: {
     slots?: SlotValues;
     dx?: number;
     dy?: number;
+    origen?: string;
 }): InstantiatedComponent;
 /**
  * Añade un componente como página nueva AL FINAL de un `editorConfig` de
@@ -202,8 +203,37 @@ export declare function instantiateComponent(fragment: ComponentFragment, { slot
  * haber colisión) y deduplica tipografías. Devuelve null si el config no es de
  * canvas2: el endpoint convierte eso en un 400, no en una página perdida.
  */
-export declare function appendComponentToEditorConfig(editorConfig: unknown, fragment: ComponentFragment, { slots }?: {
+export declare function appendComponentToEditorConfig(editorConfig: unknown, fragment: ComponentFragment, { slots, origen }?: {
     slots?: SlotValues;
+    origen?: string;
+}): {
+    editorConfig: {
+        elements: ComponentElement[];
+        appState: unknown;
+        files: Record<string, ComponentFileEntry>;
+        fonts?: CustomFontFace[];
+    };
+    pages: number;
+    pageId: string;
+    unknownSlots: string[];
+} | null;
+/** De qué plantilla viene una página y con qué huecos se rellenó; null si no viene de ninguna. */
+export declare function pageTemplateOrigin(editorConfig: unknown, pageId: string): {
+    id: string;
+    huecos: SlotValues;
+} | null;
+/**
+ * Rehace una página desde su plantilla, en su sitio: quita la página (su marco,
+ * lo que tiene dentro y los ficheros que solo usaba ella) y pone una instancia
+ * nueva del componente con esos huecos, donde estaba y en el mismo orden. Es
+ * «actualizar la historia del día» sin que la composición se vaya deslizando
+ * con los días: siempre sale como la plantilla (studio#500). Lo retocado a mano
+ * en esa página se pierde a propósito. Null si el config no es de canvas2 o la
+ * página no existe.
+ */
+export declare function replacePageWithComponent(editorConfig: unknown, pageId: string, fragment: ComponentFragment, { slots, origen }?: {
+    slots?: SlotValues;
+    origen?: string;
 }): {
     editorConfig: {
         elements: ComponentElement[];

@@ -66,6 +66,8 @@ export interface Canvas2Labels {
         designHint: string;
         advancedHint: string;
         slidesHint: string;
+        /** En su sitio, cuando no hay ancho para ella y se ve como Canva. */
+        slidesTight: string;
         theme: string;
         themeApp: string;
         themeLight: string;
@@ -385,6 +387,8 @@ export interface SlidesLabels {
     importing: string;
     imported: (count: number) => string;
     importFailed: string;
+    /** Por qué, según el `code` del error del host. */
+    importReasons: Record<string, string>;
     /** Nombres de teclas para los atajos de los menús. */
     keys: {
         shift: string;

@@ -271,6 +271,9 @@ export declare function isPageLocked(api: ExcalidrawImperativeAPI, pageId: strin
  * Lock or unlock a page — the canvas2 analogue of the clone's lockPage: the
  * frame AND every member element get the flag, so nothing on the page can be
  * moved/edited until unlocked.
+ *
+ * Al desbloquear, cada cosa vuelve a como estaba: sigue fijo lo que ya lo era
+ * (`OWN_LOCK`), y el papel lo es siempre.
  */
 export declare function setPageLocked(api: ExcalidrawImperativeAPI, pageId: string, locked: boolean): void;
 /**

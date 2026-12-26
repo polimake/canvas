@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject } from 'react';
 import { type ExcalidrawImperativeAPI } from '../../../core/excal';
 import { type PageSize } from '../../../core/pages';
 import { type FilesMap } from '../../hooks/pageThumbnails';
-import { type ExportContext, type SaveFile } from '../../shared/exportActions';
+import { type ExportContext, type SaveFile, type SaveFolder } from '../../shared/exportActions';
 import type { Canvas2Labels } from '../../shared/labels';
 import type { CanvasWorkspace, WorkspacePanel } from '../types';
 import './slides.css';
@@ -41,13 +41,20 @@ export interface SlidesImport {
 export interface SlidesWorkspaceProps {
     /** Lo exportado, con sus nombres (ver `CanvasMenu`). */
     onExported?: (files: string[]) => void;
+    onExportError?: (error: unknown) => void;
     /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
     saveFile?: SaveFile | null;
+    /** Ver `Canvas2EditorProps.saveFolder`. */
+    saveFolder?: SaveFolder;
     api: ExcalidrawImperativeAPI;
     /** El envoltorio `[data-canvas2]`: dentro está Excalidraw. */
     rootRef: RefObject<HTMLDivElement | null>;
     activePageId: string | null;
     onActiveChange: (id: string) => void;
+    /** Las que ha traído el host: no se salta a ellas. Cada una se quita al llegar. */
+    hostPages?: {
+        current: Set<string>;
+    };
     /** Los paneles de siempre (Canvas2.tsx): aquí se abren a la derecha. */
     panels: WorkspacePanel[];
     labels: Canvas2Labels;
@@ -61,6 +68,8 @@ export interface SlidesWorkspaceProps {
     onWorkspaceChange?: (workspace: CanvasWorkspace) => void;
     workspaces: readonly CanvasWorkspace[];
     onSaveComponent?: () => void;
+    /** Archivo › Importar diapositivas (`useImportSlides`). */
+    onImportSlides?: () => void;
     host?: SlidesHostOptions;
     /** Idioma de los textos al exportar a PowerPoint (`es-ES`). */
     lang?: string;

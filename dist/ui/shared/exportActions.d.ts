@@ -10,9 +10,17 @@ import type { SvgFontFace } from '../../core/svgFonts';
 export type ExportKind = 'png' | 'png-all' | 'svg' | 'pdf' | 'pptx' | 'potx';
 /** Guarda un fichero exportado donde decida el host. `false`: la persona lo ha cancelado. */
 export type SaveFile = (blob: Blob, name: string) => void | boolean | Promise<void | boolean>;
+/**
+ * Para exportar varios ficheros con una sola pregunta: pide dónde y devuelve
+ * cómo guardar ahí cada uno. `null`: no se sigue (cancelado, o el host ya ha
+ * dicho por qué no). `undefined`: aquí no se puede, y se pregunta por cada uno.
+ */
+export type SaveFolder = (name: string) => Promise<SaveFile | null | undefined>;
 export interface ExportContext {
     /** Quién guarda lo exportado. Sin él, se descarga con el navegador. */
     saveFile?: SaveFile;
+    /** Dónde van todas las páginas, si el host puede preguntarlo una vez. */
+    saveFolder?: SaveFolder;
     activePageId?: string | null;
     /**
      * Trae el mapa de ficheros hidratado justo antes de exportar (ver
