@@ -758,6 +758,9 @@ export function Canvas2Editor({
     insetsReady.current = true;
     if (move) goToPage(api, id);
   }, [api, insets?.top, insets?.right, insets?.bottom, insets?.left]);
+  // Lo mismo para los encuadres propios de Excalidraw (ver todo, ver lo elegido). El
+  // mismo objeto mientras no cambie: uno nuevo en cada render lo repintaría entero.
+  const canvasOffsets = useMemo(() => insets ?? undefined, [insets?.top, insets?.right, insets?.bottom, insets?.left]);
   /**
    * Cuántos saltos a una página se han pedido (tira, acciones del rótulo,
    * RePág/AvPág). El seguimiento del encuadre decide la activa 150 ms después
@@ -1441,6 +1444,7 @@ export function Canvas2Editor({
         UIOptions={{
           canvasActions: { saveAsImage: nativeImageExport },
           dockedSidebarBreakpoint,
+          canvasOffsets,
         }}
         {...(sceneTheme ? { theme: sceneTheme } : {})}
         // El Ctrl+D de Excalidraw deja a la copia el índice del original; en la

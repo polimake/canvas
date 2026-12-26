@@ -280,6 +280,26 @@ const PRUEBAS = [
     await p.pagina.keyboard.press("Control+z");
     assert.equal(await enlaceDe(), null);
   }],
+  ["ver todo, ver lo elegido y un diagrama con el teclado cuentan solo con lo que tapan los paneles", "", async (p) => {
+    await abierto(p);
+    const zoom = () => p.dentro().evaluate(() => Number.parseInt(document.querySelector(".reset-zoom-button").textContent));
+    const tecla = async (t) => (await p.pagina.keyboard.press(t), p.pagina.waitForTimeout(700));
+    const lienzo = () => p.dentro().evaluate(() => document.querySelector(".excalidraw").focus());
+    const donde = () => p.marco.getByText("Página 1", { exact: true }).first().boundingBox();
+    await p.dibujar();
+    await lienzo();
+    const antes = await donde();
+    await tecla("Control+ArrowRight");
+    assert.deepEqual(await donde(), antes);
+    await tecla("Escape");
+    await tecla("Shift+1");
+    await p.foto("ver-todo");
+    assert.ok((await zoom()) >= 20, `todo, al ${await zoom()} %`);
+    await tecla("Control+a");
+    await tecla("Shift+2");
+    await p.foto("ver-lo-elegido");
+    assert.ok((await zoom()) >= 20, `lo elegido, al ${await zoom()} %`);
+  }],
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();

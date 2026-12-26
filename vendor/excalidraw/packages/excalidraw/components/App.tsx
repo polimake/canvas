@@ -4018,6 +4018,9 @@ class App extends React.Component<AppProps, AppState> {
   );
 
   public getEditorUIOffsets = (): Offsets => {
+    if (this.props.UIOptions.canvasOffsets) {
+      return this.props.UIOptions.canvasOffsets;
+    }
     const toolbarBottom =
       this.excalidrawContainerRef?.current
         ?.querySelector(".App-toolbar")

@@ -74,6 +74,7 @@ la de npm. Encima:
 | `polimake.2` (sin recompilar) | Doble clic en una línea elegida edita sus puntos, como luego hizo el original: abría un texto encima, y editarlos solo iba con Ctrl. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js`. | `components/App.tsx` (`handleCanvasDoubleClick`) |
 | `polimake.2` (sin recompilar) | El botón derecho en el hueco de una página abre el menú del lienzo y no el de su papel (se duplicaba o se borraba). «Desbloquear» sale en lo bloqueado de una página que no lo está, y «Desbloquear todo» no toca los papeles. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js`. | `actions/actionElementLock.ts`, `components/App.tsx` (`handleCanvasContextMenu`) |
 | `polimake.2` (sin recompilar) | Poner, cambiar o quitar el enlace de un elemento se deshace con Ctrl+Z: no quedaba en el historial, y el siguiente Ctrl+Z se lo llevaba junto con lo dibujado antes. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js` y sus tipos. | `components/hyperlink/Hyperlink.tsx`, `components/App.tsx` |
+| `polimake.2` (sin recompilar) | `UIOptions.canvasOffsets`: lo que tapan nuestras barras y paneles. Sin él, ver todo (Mayús+1), ver lo elegido (Mayús+2) y los diagramas con Ctrl+flecha medían su barra de herramientas, que aquí es una columna, como si tapara desde arriba hasta donde acaba: dejaban la página al 10 % en una esquina. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js` y sus tipos. | `types.ts`, `components/App.tsx` (`getEditorUIOffsets`) |
 
 Candidatos, de más a menos código que nos ahorran:
 

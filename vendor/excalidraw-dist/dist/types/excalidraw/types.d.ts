@@ -483,6 +483,12 @@ export type CanvasActions = Partial<{
 }>;
 export type UIOptions = Partial<{
     dockedSidebarBreakpoint: number;
+    /**
+     * What the host's own UI covers on each side, in px. Zoom to fit, zoom to
+     * selection and keeping new flowchart nodes in view use it instead of
+     * measuring Excalidraw's own toolbar and panels.
+     */
+    canvasOffsets: Offsets;
     canvasActions: CanvasActions;
     tools: {
         image: boolean;
