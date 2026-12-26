@@ -99,6 +99,23 @@ const cambiaron = async (p, n) => {
 };
 const nuevos = (escena) => escena.elements.filter((e) => !ORIGINAL.includes(`"${e.id}"`) && e.customData?.c2 !== "pageBackground");
 
+/** Las opciones de lo elegido, cuando no caben: la rueda de siempre las mueve, y sin barra encima. */
+async function opcionesConRueda(p, foto) {
+  const isla = p.marco.locator(".selected-shape-actions .Island").first();
+  await isla.waitFor();
+  const medidas = () => isla.evaluate((e) => ({ x: e.scrollLeft, sobra: e.scrollWidth - e.clientWidth, barra: e.offsetHeight - e.clientHeight }));
+  const antes = await medidas();
+  await p.foto(foto);
+  assert.ok(antes.sobra > 20, `cabe todo: ${antes.sobra}`);
+  assert.equal(antes.barra, 0, "hay una barra de desplazamiento encima");
+  await isla.hover({ position: { x: 100, y: 20 } });
+  await p.pagina.mouse.wheel(0, 3000);
+  await p.pagina.waitForTimeout(300);
+  await p.foto(`${foto}-al-final`);
+  const luego = await medidas();
+  assert.ok(luego.x >= luego.sobra - 1, `la rueda no llega al final: ${luego.x} de ${luego.sobra}`);
+}
+
 const PRUEBAS = [
   ["abre aislado, con sus letras, y cerrar sin tocar no escribe", "", async (p) => {
     await abierto(p);
@@ -734,6 +751,38 @@ const PRUEBAS = [
     await p.foto("submenu-mover");
     assert.ok(sub.y + sub.height <= 720, `llega a ${sub.y + sub.height}`);
   }],
+  ["Presentación: Escape cierra el submenú y luego el menú, y las opciones que no caben se deslizan con la rueda", "?sinabrir", async (p) => {
+    await p.abrirCon({}, comoFichero({ ...variado(), workspace: "slides" }));
+    await p.pagina.setViewportSize({ width: 1100, height: 720 });
+    await p.pagina.waitForTimeout(600);
+    const menus = p.marco.getByRole("menu"), insertar = p.marco.getByRole("menuitem", { name: "Insertar" });
+    const forma = async () => {
+      await insertar.click();
+      await p.marco.getByRole("menuitem", { name: "Forma", exact: true }).click(); // el ratón ya lo abre, y el clic no lo cierra
+      assert.equal(await menus.count(), 2);
+      await p.pagina.keyboard.press("Escape");
+      assert.equal(await menus.count(), 1);
+    };
+    await forma();
+    await p.pagina.keyboard.press("Escape");
+    assert.equal(await menus.count(), 0, "el segundo Escape no cierra el menú");
+    await forma();
+    await p.pagina.mouse.click(900, 600);
+    assert.equal(await menus.count(), 0, "pulsar en el lienzo no cierra el menú");
+    // Con todo elegido, la barra no cabe.
+    await p.pagina.keyboard.press("Control+a");
+    await opcionesConRueda(p, "opciones-presentacion");
+  }],
+  ["Experta: las opciones que no caben se deslizan con la rueda", "?sinabrir", async (p) => {
+    await p.abrirCon({}, comoFichero(variado()));
+    await p.pagina.setViewportSize({ width: 1100, height: 720 });
+    await p.marco.locator('[data-testid="main-menu-trigger"]').click();
+    await p.marco.getByRole("menuitemradio", { name: "Experta" }).click();
+    await p.pagina.waitForTimeout(600);
+    await p.pagina.mouse.click(900, 640);
+    await p.pagina.keyboard.press("Control+a");
+    await opcionesConRueda(p, "opciones-experta");
+  }],
   ["Presentación: las notas a medio escribir se guardan al cerrar", "", async (p) => {
     await abierto(p);
     await p.marco.locator('[data-testid="main-menu-trigger"]').click();
@@ -793,8 +842,13 @@ const PRUEBAS = [
     assert.equal(await p.dentro().evaluate(() => window.vivo), true);
     assert.equal(await p.cuantos("documento.guardar"), 0);
   }],
-  ["flechas: las puntas se dejan pulsar", "", async (p) => {
+  ...["", "Experta", "Presentación"].map((espacio) => [`flechas: las puntas se dejan pulsar${espacio && `, en ${espacio}`}`, "", async (p) => {
     await abierto(p);
+    if (espacio) {
+      await p.marco.locator('[data-testid="main-menu-trigger"]').click();
+      await p.marco.getByRole("menuitemradio", { name: espacio }).click();
+      await p.pagina.waitForTimeout(500);
+    }
     await p.pagina.mouse.move(480, 540);
     await p.pagina.keyboard.press("a");
     await p.pagina.mouse.down();
@@ -803,13 +857,14 @@ const PRUEBAS = [
     const puntas = p.marco.locator(".picker .picker-option");
     // Las cuatro, que caen encima de los botones de la página.
     for (const i of [0, 1, 2, 3]) {
-      if (!(await puntas.first().isVisible())) await p.marco.getByLabel("arrowhead_end").click();
+      if (!(await puntas.first().isVisible())) await p.marco.getByLabel("Punta del final").click();
       await puntas.nth(i).click();
     }
     await p.pagina.keyboard.press("Control+s");
-    await cambiaron(p, 1);
-    assert.equal(nuevos(await p.escena())[0].endArrowhead, "triangle_outline");
-  }],
+    if (!espacio) await cambiaron(p, 1);
+    await p.estado("Guardado");
+    assert.equal(nuevos(await p.escena()).find((e) => e.type === "arrow").endArrowhead, "triangle_outline");
+  }]),
   ["flechas: una unida a dos formas pasa a codo", "", async (p) => {
     await abierto(p);
     await p.dibujar(480, 540);

@@ -1170,6 +1170,19 @@ export function Canvas2Editor({
       for (const end of ends) window.removeEventListener(end, up, true);
     };
   }, []);
+  // Las opciones de lo elegido que no caben en su fila: con la rueda de siempre
+  // también, que un ratón no tiene la de lado. (`onWheel` de React es pasivo.)
+  useEffect(() => {
+    const root = rootRef.current;
+    const wheel = (e: WheelEvent) => {
+      const row = (e.target as Element).closest?.('.selected-shape-actions .Island');
+      if (!row || row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      row.scrollLeft += e.deltaY;
+    };
+    root?.addEventListener('wheel', wheel, { passive: false });
+    return () => root?.removeEventListener('wheel', wheel);
+  }, []);
   const normalizePages = useDebouncedCallback(() => {
     const live = apiRef.current;
     // A medio gesto no: al soltar vuelve a llamarse. Un marco dibujado despacio

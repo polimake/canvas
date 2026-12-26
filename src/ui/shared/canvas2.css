@@ -121,6 +121,23 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container:not(.theme--
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .panelColumn > * { flex-shrink: 0; margin: 0; }
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .buttonList { --button-bg: transparent; gap: 2px; }
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .buttonList .ToolIcon_type_button { --button-gray-1: transparent; background: transparent; }
+/* En una sola fila (Experta y Presentación), lo que no cabe se desliza con la
+   rueda (Canvas2) y se desvanece por el lado donde queda más. Si cabe todo, no
+   hay nada que recorrer y los dos bordes se quedan en 0. Con la lista de puntas
+   abierta, no: cuelga de esta fila y saldría recortada. */
+@property --c2-fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --c2-fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes canvas2-options-fade {
+  0% { --c2-fade-start: 0px; --c2-fade-end: 32px; }
+  10%, 90% { --c2-fade-start: 32px; --c2-fade-end: 32px; }
+  100% { --c2-fade-start: 32px; --c2-fade-end: 0px; }
+}
+@supports (animation-timeline: scroll(self inline)) {
+  .canvas2-workspace:is([data-workspace="advanced"], [data-workspace="slides"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .Island:not(:has(.picker)) {
+    mask-image: linear-gradient(90deg, transparent, #000 var(--c2-fade-start), #000 calc(100% - var(--c2-fade-end)), transparent);
+    animation: canvas2-options-fade linear both; animation-timeline: scroll(self inline);
+  }
+}
 /* Lo que no cabe pasa a otra fila: con un texto y una forma elegidos, los de
    alinear quedaban fuera y con un ratón no se llegaba a ellos. */
 .canvas2-workspace:is([data-workspace="excalidraw"], [data-workspace="design"]) [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .Island { height: auto; max-height: none !important; padding-block: 2px; border-radius: 20px; }

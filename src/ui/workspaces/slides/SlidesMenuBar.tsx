@@ -39,6 +39,8 @@ export function SlidesMenuBar({ title, menus, label, status, end }: SlidesMenuBa
   const step = (from: string, dir: 1 | -1) => {
     const i = menus.findIndex((m) => m.id === from);
     const next = menus[(i + dir + menus.length) % menus.length];
+    // Al cerrar, el foco vuelve a quien abrió el menú: ahora es este.
+    barRef.current?.querySelector<HTMLElement>(`[data-menu-id="${next.id}"]`)?.focus();
     openAt(next.id, true);
   };
 

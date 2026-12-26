@@ -64,14 +64,10 @@ export function SlidesMenu({ label, items, onClose, style, autoFocus = true, kee
     if (up || left) setFitStyle({ transform: `translate(-${left}px, -${up}px)` });
   }, []);
 
-  // Al abrir (y cuando se pide): no en cada render, o el foco saltaría al primero.
-  useEffect(() => {
-    if (autoFocus || focusRequest) ref.current?.querySelector<HTMLButtonElement>(ITEMS)?.focus();
-  }, [focusRequest]);
-
   // Mientras está abierto, el editor lo sabe (las opciones de formato nativas
   // se apartan, slides.css). Al cerrar, el foco vuelve a quien lo abrió si se
   // había quedado en el menú: si no, caería en <body> y el teclado se perdería.
+  // Antes que el de enfocar: después, quien lo abrió ya sería el propio menú.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const host = ref.current?.closest<HTMLElement>('[data-canvas2]');
@@ -88,6 +84,11 @@ export function SlidesMenu({ label, items, onClose, style, autoFocus = true, kee
       if (focusLost && opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
     };
   }, []);
+
+  // Al abrir (y cuando se pide): no en cada render, o el foco saltaría al primero.
+  useEffect(() => {
+    if (autoFocus || focusRequest) ref.current?.querySelector<HTMLButtonElement>(ITEMS)?.focus();
+  }, [focusRequest]);
 
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
@@ -132,7 +133,7 @@ export function SlidesMenu({ label, items, onClose, style, autoFocus = true, kee
               onPointerEnter={() => setOpenSub(i)} onPointerLeave={() => setOpenSub((s) => (s === i ? null : s))}>
               <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={openSub === i}
                 disabled={entry.disabled}
-                onClick={() => setOpenSub((s) => (s === i ? null : i))}
+                onClick={() => setOpenSub(i)}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -187,7 +188,10 @@ function SubMenu({ label, items, onClose, onBack }: {
     setUp(Math.max(0, r.bottom - box.bottom + 8));
   }, []);
   useEffect(() => {
+    const row = ref.current?.previousElementSibling as HTMLElement | null;
     ref.current?.querySelector<HTMLButtonElement>('[role^="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
+    // Al cerrarse, el foco vuelve a su fila: en <body>, ni Escape llegaba ya al menú.
+    return () => { if (document.activeElement === document.body) row?.focus({ preventScroll: true }); };
   }, []);
   return (
     <div ref={ref} className="canvas2-slides-menu canvas2-slides-submenu" role="menu" aria-label={label}

@@ -11,6 +11,7 @@ vi.mock('../src/core/excal', () => ({
 
 const { Filmstrip } = await import('../src/ui/workspaces/slides/Filmstrip');
 const { SlidesMenu } = await import('../src/ui/workspaces/slides/SlidesMenu');
+const { SlidesMenuBar } = await import('../src/ui/workspaces/slides/SlidesMenuBar');
 const { PresentMode } = await import('../src/ui/workspaces/slides/PresentMode');
 const { DEFAULT_LABELS } = await import('../src/ui/shared/labels');
 
@@ -174,6 +175,34 @@ describe('menú desplegable', () => {
     expect(document.activeElement).toBe(cuatro);
     fireEvent.keyDown(cuatro, { key: 'ArrowLeft' });
     expect(screen.queryByRole('menuitem', { name: 'Cuatro' })).toBeNull();
+  });
+
+  it('al cerrar un submenú o el menú, el foco vuelve a quien lo abrió', () => {
+    render(<SlidesMenuBar label="Menús" menus={[
+      { id: 'a', label: 'Archivo', items: items() }, { id: 'b', label: 'Editar', items: items() },
+    ]} />);
+    const name = (n: string) => screen.queryByRole('menuitem', { name: n });
+    const key = (k: string) => fireEvent.keyDown(document.activeElement!, { key: k });
+    name('Archivo')!.focus();
+    key('ArrowDown');
+    expect(document.activeElement).toBe(name('Uno'));
+    for (const back of ['ArrowLeft', 'Escape']) {
+      name('Más')!.focus();
+      key('ArrowRight');
+      expect(document.activeElement).toBe(name('Cuatro'));
+      key(back);
+      expect(name('Cuatro')).toBeNull();
+      expect(document.activeElement).toBe(name('Más'));
+    }
+    key('Escape');
+    expect(name('Uno')).toBeNull();
+    expect(document.activeElement).toBe(name('Archivo'));
+    // Saltando de un menú a otro, vuelve al último.
+    key('ArrowDown');
+    key('ArrowRight');
+    expect(document.activeElement).toBe(name('Uno'));
+    key('Escape');
+    expect(document.activeElement).toBe(name('Editar'));
   });
 
   it('pulsar fuera cierra, salvo en la barra que lo abrió', () => {
