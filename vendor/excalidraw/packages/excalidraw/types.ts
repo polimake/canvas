@@ -629,6 +629,11 @@ export type UIOptions = Partial<{
    * measuring Excalidraw's own toolbar and panels.
    */
   canvasOffsets: Offsets;
+  /**
+   * The host's own fonts, already in `FONT_FAMILY`, to offer in the font
+   * picker: it only knows the built-in ones.
+   */
+  hostFonts: readonly { value: number; text: string }[];
   canvasActions: CanvasActions;
   tools: {
     image: boolean;

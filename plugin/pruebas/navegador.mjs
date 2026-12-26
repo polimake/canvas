@@ -527,6 +527,24 @@ const PRUEBAS = [
       assert.ok(!c || c.y >= isla.y + isla.height || c.x >= isla.x + isla.width || c.x + c.width <= isla.x, "tapa el nombre de la página");
     }
   }]),
+  ["las letras propias se eligen en el selector de letra", "", async (p) => {
+    await abierto(p);
+    await p.marco.getByText("50%").waitFor();
+    await p.pagina.waitForTimeout(400);
+    const t1 = async () => (await p.escena()).elements.find((e) => e.id === "t1").fontFamily;
+    const antes = await t1();
+    await p.pagina.mouse.click(470, 240);
+    await p.marco.getByTestId("font-family-show-fonts").click();
+    const letras = p.marco.locator(".dropdown-menu.fonts button");
+    await p.foto("letras-propias");
+    // La que falta en el equipo no: se pintaría con otra.
+    assert.equal(await letras.filter({ hasText: "De Marca" }).count(), 0);
+    await letras.filter({ hasText: /^Mi Letra$/ }).click();
+    await cambiaron(p, 1);
+    assert.notEqual(await t1(), antes);
+    await p.marco.getByTestId("font-family-show-fonts").click();
+    await p.marco.locator(".dropdown-menu.fonts button.dropdown-menu-item--selected").filter({ hasText: "Mi Letra" }).waitFor();
+  }],
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();

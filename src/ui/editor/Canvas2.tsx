@@ -42,7 +42,7 @@ import { commitElements } from '../../core/mutate';
 import { indexDuplicates } from '../../core/duplicate';
 import { ensurePagePapers, hasRaisedPaper, mesaDelTema, mesaGuardada } from '../../core/background';
 import { resolveBrandKit, type BrandKitInput, type Canvas2Brand } from '../../core/brand';
-import { buildFontFaceCss, dedupeFontFaces, type CustomFontFace } from '../../core/fonts';
+import { buildFontFaceCss, dedupeFontFaces, normalizeFontName, type CustomFontFace } from '../../core/fonts';
 import { fontFamilyId, registerCustomFonts } from '../../core/fontRegistry';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { copyDropEffect } from '../shared/dropEffect';
@@ -653,6 +653,11 @@ export function Canvas2Editor({
   const fuentes = useMemo(() => registerCustomFonts(dedupeFontFaces(allFontOverrides)), [
     allFontOverrides,
   ]);
+  // Las del host y la marca, también en el selector de letra: Excalidraw solo
+  // enseña las suyas. Con el nombre de verdad, no con el alias.
+  const hostFonts = useMemo(() => [...new Map(allFontOverrides.map(({ family }) =>
+    [fontFamilyId(family), normalizeFontName(family)] as const))]
+    .flatMap(([value, text]) => (value === null ? [] : [{ value, text }])), [allFontOverrides, fuentes]);
 
   // El <style> va aparte y NO se limpia entre renders: el navegador cachea la
   // fuente por familia, y quitarla y reponerla provocaría un parpadeo de texto.
@@ -1488,6 +1493,7 @@ export function Canvas2Editor({
           canvasActions: { saveAsImage: nativeImageExport },
           dockedSidebarBreakpoint,
           canvasOffsets,
+          hostFonts,
         }}
         {...(sceneTheme ? { theme: sceneTheme } : {})}
         // El Ctrl+D de Excalidraw deja a la copia el índice del original; en la
