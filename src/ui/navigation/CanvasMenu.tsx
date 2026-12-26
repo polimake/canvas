@@ -253,7 +253,7 @@ export function CanvasMenu({
         <MainMenu.Item
           shortcut={L.menu.toPagesHint(loose)}
           onSelect={() => {
-            const { created, total } = convertToPages(api, {
+            const { first } = convertToPages(api, {
               // Hereda el tamaño de la página activa cuando el documento ya
               // tiene alguna; si no, lo decide el grupo más grande.
               pageSize: activePage
@@ -266,10 +266,9 @@ export function CanvasMenu({
               scaleUp: Boolean(activePage),
               names: L.pages,
             });
-            // Salta a la primera página creada: si no, la conversión ocurre
+            // Salta a la primera de esas páginas: si no, la conversión ocurre
             // fuera de la pantalla y parece que no ha pasado nada.
-            const first = listPages(api)[total - created];
-            if (first) goToPage(api, first.id);
+            if (first) goToPage(api, first);
           }}
         >
           {L.menu.toPages}

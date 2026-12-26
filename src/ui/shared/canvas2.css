@@ -844,6 +844,7 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
 [data-canvas2] .excalidraw .dropdown-menu { --menu-fill: #f3f0ea; }
 /* En oscuro, el gris del hover sobre el del menú no se distinguía. */
 [data-canvas2][data-canvas2-theme="dark"] .excalidraw .dropdown-menu { --menu-fill: #34312c; }
+[data-canvas2] .excalidraw .dropdown-menu .dropdown-menu-item__shortcut { white-space: nowrap; }
 [data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-group { margin-bottom: 10px; }
 [data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-group > .dropdown-menu-group-title { margin: 4px 6px 6px; font-size: 13px; }
 [data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-exports { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 4px; }

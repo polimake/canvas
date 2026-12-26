@@ -5,6 +5,7 @@ import {
 } from './excal';
 import { commitElements, patchElement, type CaptureMode } from './mutate';
 import { buildPageBackground } from './background';
+import { elementsBounds, scaled } from './bounds';
 import { packPagesInArray, renumberPagesInArray, type PageSize } from './pages';
 import { PAGE_GAP } from './layout';
 import { resolvePageNames, type PageNames } from './pageNames';
@@ -26,7 +27,8 @@ import { resolvePageNames, type PageNames } from './pageNames';
  * un carrusel cae en su propio grupo, y el título escrito encima de una imagen
  * viaja con ella porque la solapa. Los grupos de Excalidraw y los textos
  * anclados a un contenedor se unen también por su vínculo explícito, que es más
- * fiable que la geometría cuando el texto sobresale del recuadro.
+ * fiable que la geometría cuando el texto sobresale del recuadro. Un diagrama (lo
+ * que unen las flechas) y los trazos a mano son un dibujo, no una página por pieza.
  *
  * NO inventa contenido ni recorta: si un grupo es más grande que la página, se
  * reduce proporcionalmente para que quepa entero (nunca se amplía — estirar una
@@ -41,17 +43,8 @@ interface Box {
 }
 
 function boxOf(el: SceneElement): Box {
-  // Excalidraw normaliza los tamaños negativos al terminar de dibujar, pero un
-  // elemento importado de fuera puede traerlos: sin el abs, su caja tendría
-  // ancho negativo y no solaparía con nada, así que caería en un grupo suelto.
-  const width = Math.abs(el.width);
-  const height = Math.abs(el.height);
-  return {
-    x: el.width < 0 ? el.x + el.width : el.x,
-    y: el.height < 0 ? el.y + el.height : el.y,
-    width,
-    height,
-  };
+  const [x, y, right, bottom] = elementsBounds([el]);
+  return { x, y, width: right - x, height: bottom - y };
 }
 
 function unionBox(boxes: readonly Box[]): Box {
@@ -69,6 +62,13 @@ function overlaps(a: Box, b: Box): boolean {
     a.y < b.y + b.height &&
     b.y < a.y + a.height
   );
+}
+
+/** Lo que separa dos cajas; 0 si se tocan. */
+function gapBetween(a: Box, b: Box): number {
+  const x = Math.max(0, a.x - b.x - b.width, b.x - a.x - a.width);
+  const y = Math.max(0, a.y - b.y - b.height, b.y - a.y - a.height);
+  return Math.hypot(x, y);
 }
 
 /**
@@ -153,6 +153,65 @@ function absorbSatellites(groups: Map<number, number[]>, boxes: readonly Box[]):
   }
 }
 
+const isStroke = (e: SceneElement) => e.type === 'arrow' || e.type === 'line' || e.type === 'freedraw';
+
+/** Con tantas piezas (sin contar trazos ni los textos de dentro de una forma), un grupo es un slide y no la caja de un diagrama. */
+const SLIDE_PIECES = 3;
+
+/**
+ * Los dibujos, en una página: lo que une una flecha va junto, y con ello lo que
+ * tiene al lado; un trazo solo no es una página, va con lo más cercano. Una flecha
+ * entre dos slides no los junta.
+ */
+function joinDrawings(groups: Map<number, number[]>, boxes: readonly Box[], loose: readonly SceneElement[], find: (i: number) => number): void {
+  const boxOfGroup = (root: number) => unionBox(groups.get(root)!.map((i) => boxes[i]));
+  const slides = new Set([...groups].filter(([, indices]) =>
+    indices.filter((i) => !isStroke(loose[i]) && !(loose[i] as { containerId?: string | null }).containerId).length >= SLIDE_PIECES,
+  ).map(([root]) => root));
+  const joined = new Map<number, number>();
+  const home = (root: number): number => (joined.has(root) ? home(joined.get(root)!) : root);
+  const join = (from: number, to: number) => {
+    groups.get(to)!.push(...groups.get(from)!);
+    groups.delete(from);
+    joined.set(from, to);
+    if (slides.has(from)) slides.add(to);
+  };
+
+  const indexById = new Map(loose.map((e, i) => [e.id, i]));
+  const diagrams = new Set<number>();
+  loose.forEach((el, i) => {
+    const { startBinding, endBinding } = el as { startBinding?: { elementId: string } | null; endBinding?: { elementId: string } | null };
+    for (const end of [startBinding, endBinding]) {
+      const j = end ? indexById.get(end.elementId) : undefined;
+      if (j === undefined) continue;
+      const [a, b] = [home(find(i)), home(find(j))];
+      if (a === b || (slides.has(a) && slides.has(b))) continue;
+      join(a, b);
+      if (diagrams.delete(a) || !isStroke(loose[a])) diagrams.add(b);
+    }
+  });
+
+  for (const root of [...groups.keys()]) {
+    if (!groups.has(root) || !groups.get(root)!.every((i) => isStroke(loose[i]))) continue;
+    const box = boxOfGroup(root);
+    const others = [...groups.keys()].filter((r) => r !== root);
+    if (others.length) join(root, others.reduce((x, y) => (gapBetween(box, boxOfGroup(y)) < gapBetween(box, boxOfGroup(x)) ? y : x)));
+  }
+
+  for (const diagram of diagrams) {
+    for (let more = groups.has(diagram); more; ) {
+      const box = boxOfGroup(diagram);
+      const near = [...groups.keys()].filter((r) => {
+        if (r === diagram || slides.has(r)) return false;
+        const other = boxOfGroup(r);
+        return other.width * other.height <= box.width * box.height && gapBetween(box, other) <= Math.max(box.width, box.height) / 2;
+      });
+      near.forEach((r) => join(r, diagram));
+      more = near.length > 0;
+    }
+  }
+}
+
 /**
  * PURA: reparte los elementos sueltos en grupos —un grupo, una página futura—
  * y los devuelve en orden de lectura (por filas, y dentro de cada fila de
@@ -224,6 +283,7 @@ export function clusterLooseElements(loose: readonly SceneElement[]): SceneEleme
     else groups.set(root, [i]);
   });
 
+  joinDrawings(groups, boxes, loose, find);
   absorbSatellites(groups, boxes);
 
   // Orden de lectura: se abren filas por solape VERTICAL. Un carrusel en línea
@@ -286,6 +346,8 @@ export interface PaginateResult {
   created: number;
   /** Total de páginas del documento después de convertir. */
   total: number;
+  /** La primera página con lo que estaba suelto. */
+  first: string | null;
 }
 
 /**
@@ -309,7 +371,7 @@ export function paginateSceneInArray(
     const order = existingFrames.map((f) => f.id);
     let next = packPagesInArray(elements, order);
     next = renumberPagesInArray(next, order);
-    return { elements: next, created: 0, total: existingFrames.length };
+    return { elements: next, created: 0, total: existingFrames.length, first: null };
   }
 
   const boxes = clusters.map((c) => unionBox(c.map(boxOf)));
@@ -331,15 +393,36 @@ export function paginateSceneInArray(
   const newFrameIds: string[] = [];
   const { defaultName } = resolvePageNames(opts.names);
 
+  // Un dibujo de fuera se abre con una página en blanco delante: lo primero va en ella.
+  const [only] = existingFrames;
+  const inOnly = existingFrames.length === 1 ? elements.filter((e) => e.frameId === only.id) : [];
+  const blank = inOnly.length > 0 && inOnly.every((e) => (e.customData as { c2?: string } | undefined)?.c2 === 'pageBackground')
+    && only.width === pageSize.width && only.height === pageSize.height ? only : null;
+
   clusters.forEach((cluster, index) => {
     const box = boxes[index];
+    // Uniforme en los dos ejes: escalar por separado deformaría las imágenes.
+    const encaje = Math.min(pageSize.width / Math.max(1, box.width), pageSize.height / Math.max(1, box.height));
+    const k = opts.scaleUp ? encaje : Math.min(1, encaje);
+    /** Centrado en la página, conservando la disposición relativa del grupo. */
+    const placedIn = (page: SceneElement) => cluster.map((el) =>
+      patchElement(el, {
+        ...(k !== 1 ? scaled(el, k) : {}),
+        frameId: page.id,
+        x: page.x + (pageSize.width - box.width * k) / 2 + (el.x - box.x) * k,
+        y: page.y + (pageSize.height - box.height * k) / 2 + (el.y - box.y) * k,
+      } as Partial<SceneElement>));
+    if (index === 0 && blank) {
+      out.push(...placedIn(blank));
+      return;
+    }
     const x = cursor;
     cursor += pageSize.width + PAGE_GAP;
 
     const skeleton = [
       {
         type: 'frame',
-        name: defaultName(existingFrames.length + index + 1),
+        name: defaultName(existingFrames.length + newFrameIds.length + 1),
         x,
         y,
         width: pageSize.width,
@@ -356,40 +439,13 @@ export function paginateSceneInArray(
     const frame = { ...creado, x, y, width: pageSize.width, height: pageSize.height } as SceneElement;
     newFrameIds.push(frame.id);
 
-    // Uniforme en los dos ejes: escalar por separado deformaría las imágenes.
-    const encaje = Math.min(pageSize.width / box.width, pageSize.height / box.height);
-    const k = opts.scaleUp ? encaje : Math.min(1, encaje);
-    // Centrado en la página, conservando la disposición relativa del grupo.
-    const offsetX = x + (pageSize.width - box.width * k) / 2;
-    const offsetY = y + (pageSize.height - box.height * k) / 2;
-
-    const members = cluster.map((el) => {
-      const elBox = boxOf(el);
-      const updates: Record<string, unknown> = {
-        frameId: frame.id,
-        x: offsetX + (elBox.x - box.x) * k,
-        y: offsetY + (elBox.y - box.y) * k,
-      };
-      if (k !== 1) {
-        updates.width = Math.max(1, elBox.width * k);
-        updates.height = Math.max(1, elBox.height * k);
-        const fontSize = (el as { fontSize?: number }).fontSize;
-        if (el.type === 'text' && typeof fontSize === 'number') {
-          // El cuerpo de letra acompaña a la caja: sin esto, un slide ampliado
-          // sale con el texto del tamaño original nadando en la página.
-          updates.fontSize = Math.max(4, fontSize * k);
-        }
-      }
-      return patchElement(el, updates as Partial<SceneElement>);
-    });
-
     // El papel va DELANTE de los miembros en el array: más tarde en el array es
     // más arriba en la pila, así que ponerlo después lo dibujaría tapando el
     // contenido de la página (ver zorder.ts).
     out.push(
       frame,
       ...buildPageBackground(frame.id, { x, y, ...pageSize }, opts.paperColor ?? PAPER_COLOR),
-      ...members,
+      ...placedIn(frame),
     );
   });
 
@@ -397,7 +453,7 @@ export function paginateSceneInArray(
   let next: readonly SceneElement[] = packPagesInArray(out, order);
   next = renumberPagesInArray(next, order);
 
-  return { elements: next, created: clusters.length, total: order.length };
+  return { elements: next, created: newFrameIds.length, total: order.length, first: blank?.id ?? newFrameIds[0] };
 }
 
 /**
@@ -407,13 +463,11 @@ export function paginateSceneInArray(
 export function convertToPages(
   api: ExcalidrawImperativeAPI,
   opts: PaginateOptions & { capture?: CaptureMode } = {},
-): { created: number; total: number } {
+): Omit<PaginateResult, 'elements'> {
   const elements = api.getSceneElements();
-  const result = paginateSceneInArray(elements, opts);
-  if (result.elements !== elements) {
-    commitElements(api, result.elements, opts.capture ?? 'undoable');
-  }
-  return { created: result.created, total: result.total };
+  const { elements: next, ...result } = paginateSceneInArray(elements, opts);
+  if (next !== elements) commitElements(api, next, opts.capture ?? 'undoable');
+  return result;
 }
 
 /**

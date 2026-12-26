@@ -300,6 +300,29 @@ const PRUEBAS = [
     await p.foto("ver-lo-elegido");
     assert.ok((await zoom()) >= 20, `lo elegido, al ${await zoom()} %`);
   }],
+  ["un diagrama traído de fuera se convierte en una página, la que ya había en blanco", "?sinabrir", async (p) => {
+    const de = (id, type, ...lo) => elemento(type, id, ...lo);
+    const punta = (elementId) => ({ elementId, focus: 0, gap: 5 });
+    await p.abrirCon({}, comoFichero({ ...variado(), workspace: undefined, files: {}, elements: [
+      de("a", "rectangle", 100, 100, 200, 100, { boundElements: [{ id: "f", type: "arrow" }] }),
+      de("b", "rectangle", 500, 100, 200, 100, { boundElements: [{ id: "f", type: "arrow" }] }),
+      de("f", "arrow", 305, 150, 190, 0, { points: [[0, 0], [190, 0]], startBinding: punta("a"), endBinding: punta("b"), startArrowhead: null, endArrowhead: "arrow", elbowed: false, lastCommittedPoint: null }),
+      de("o", "ellipse", 300, 350, 220, 140),
+    ] }));
+    await p.foto("diagrama-antes");
+    await p.marco.locator(".main-menu-trigger").click();
+    await p.pagina.waitForTimeout(300);
+    await p.foto("diagrama-menu");
+    const pista = p.marco.getByText("4 sueltos");
+    assert.ok((await pista.boundingBox()).height < 24, "la pista, en una línea");
+    await p.marco.getByText("Convertir en páginas").click();
+    await p.pagina.waitForTimeout(2000);
+    await p.foto("diagrama-convertido");
+    await p.pagina.evaluate(() => nucleo.cerrar());
+    const { elements } = await p.escena(), paginas = elements.filter((e) => e.type === "frame");
+    assert.equal(paginas.length, 1);
+    for (const id of ["a", "b", "f", "o"]) assert.equal(elements.find((e) => e.id === id).frameId, paginas[0].id, id);
+  }],
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();
