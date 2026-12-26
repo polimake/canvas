@@ -50,8 +50,8 @@ import { keepPastedTextInPage } from '../../core/text';
 import { palette } from '../shared/theme';
 import { installCanvaGestures } from './canvaGestures';
 import { PageDeleteGuard } from './pageDeleteGuard';
-import { installKeyRouting, installPasteRouting, isClearCanvas, isRetiredShortcut, placeZoomKey } from './keyRouting';
-import { installCanvaPick } from './canvaPick';
+import { installKeyRouting, installPasteRouting, isClearCanvas, isRetiredShortcut, isTypingTarget, placeZoomKey } from './keyRouting';
+import { installCanvaPick, leaveGroup } from './canvaPick';
 import { installCanvaDrag } from './canvaDrag';
 import { emptySceneGate, sceneChange, type SceneGateState } from './sceneGate';
 
@@ -1245,6 +1245,8 @@ export function Canvas2Editor({
       timer = setTimeout(() => {
         const list = gone() ? listPages(api) : [];
         if (!list.length) return;
+        // El papel de la que se ha ido, ya: llevar la vista retrasa el normalizador.
+        ensurePagePapers(api, 'never');
         const next = pageInView(api.getSceneElements(), getVisibleSceneBounds(api.getAppState()), null) ?? list[list.length - 1].id;
         elegirPagina(next);
         goToPage(api, next);
@@ -1394,6 +1396,7 @@ export function Canvas2Editor({
       onKeyDownCapture={(e) => {
         placeZoomKey(e.nativeEvent);
         if ((!slidesActive && isRetiredShortcut(e.nativeEvent)) || (pages && isClearCanvas(e.nativeEvent))) e.stopPropagation();
+        if (e.key === 'Escape' && api && !isTypingTarget(e.target) && !api.getAppState().openPopup && leaveGroup(api)) e.stopPropagation();
       }}
       // Soltar desde la biblioteca. Se escucha en el envoltorio y no dentro de
       // Excalidraw porque su lienzo ya tiene su propio manejador de drop (para

@@ -160,6 +160,8 @@ export function DesignPanel({
                   height: 20,
                   borderRadius: 999,
                   background: color,
+                  // Con el contraste alto de Windows, el color sigue siendo el que es.
+                  forcedColorAdjust: 'none',
                   // Filo interior en vez de borde: el blanco sigue viéndose.
                   boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.1)',
                 }}

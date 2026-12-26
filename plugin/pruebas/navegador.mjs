@@ -431,6 +431,86 @@ const PRUEBAS = [
     await exportando.waitFor({ state: "detached" });
     p.problemas.splice(0);
   }],
+  ["si el disco no contesta al guardar, lo dice, y se quita al guardarse", "", async (p) => {
+    await abierto(p);
+    await p.pagina.evaluate(() => (nucleo.retardo = 11500));
+    await p.dibujar();
+    const aviso = p.marco.getByText("no contesta. Tus cambios siguen aquí");
+    await aviso.waitFor({ timeout: 30000 });
+    await p.foto("tarda");
+    await aviso.waitFor({ state: "detached" });
+    await cambiaron(p, 1);
+  }],
+  ["dentro de un grupo, Escape vuelve al grupo entero, y otro lo suelta", "?sinabrir", async (p) => {
+    const de = (id, x) => elemento("rectangle", id, x, 300, 200, 200, { frameId: "p1", groupIds: ["g"], backgroundColor: "#3a39f5", fillStyle: "solid" });
+    await p.abrirCon({}, comoFichero({ ...variado(), elements: [elemento("frame", "p1", 0, 0, 1080, 1080, { name: "Página 1" }), de("a", 200), de("b", 600)] }));
+    await p.pagina.waitForTimeout(600);
+    const en = (x, y) => p.dentro().evaluate(([x, y]) => {
+      const r = document.querySelector('[data-testid="canvas2-page-label"]').getBoundingClientRect(), z = parseFloat(document.querySelector(".reset-zoom-button").textContent) / 100;
+      return [r.x + x * z, r.y + 30 + y * z];
+    }, [x, y]);
+    const marco = await p.pagina.locator("iframe").boundingBox();
+    const [x, y] = await en(300, 400);
+    await p.pagina.mouse.dblclick(marco.x + x, marco.y + y);
+    await p.pagina.keyboard.press("ArrowRight");
+    await p.pagina.keyboard.press("Escape");
+    await p.pagina.keyboard.press("ArrowDown");
+    await p.pagina.keyboard.press("Escape");
+    await p.pagina.keyboard.press("ArrowDown");
+    await p.pagina.keyboard.press("Control+s");
+    await cambiaron(p, 1);
+    const { elements } = await p.escena(), [a, b] = ["a", "b"].map((id) => elements.find((e) => e.id === id));
+    assert.ok(a.x > 200 && b.x === 600, "las flechas, dentro, solo mueven uno");
+    assert.ok(a.y > 300 && a.y === b.y, `tras Escape, los dos: ${a.y} y ${b.y}`);
+    assert.ok(a.y < 310, `tras el segundo Escape, ninguno: ${a.y}`);
+  }],
+  ["un vídeo elegido no tapa «Más herramientas»", "?sinabrir", async (p) => {
+    const diseno = variado();
+    diseno.elements.find((e) => e.id === "r1").customData = { c2: "video", src: "https://ejemplo.invalid/v.mp4", posterTime: 0 };
+    await p.abrirCon({}, comoFichero(diseno));
+    await p.pagina.setViewportSize({ width: 1280, height: 680 });
+    await p.pagina.waitForTimeout(600);
+    await p.pagina.mouse.click(520, 380);
+    await p.marco.locator('[data-testid="canvas2-video-frame"]').waitFor();
+    await p.foto("video-elegido");
+    await p.marco.locator(".App-toolbar__extra-tools-trigger").click({ timeout: 3000 });
+  }],
+  ["a 640, «Volver al contenido» se deja pulsar", "", async (p) => {
+    await abierto(p);
+    await p.pagina.setViewportSize({ width: 640, height: 720 });
+    await p.pagina.waitForTimeout(600);
+    await p.pagina.mouse.move(320, 400);
+    for (let i = 0; i < 6; i++) await p.pagina.mouse.wheel(0, 900);
+    const volver = p.marco.getByRole("button", { name: "Volver al contenido" });
+    await volver.waitFor();
+    await p.foto("estrecha-volver");
+    await volver.click({ timeout: 3000 });
+    await volver.waitFor({ state: "detached" });
+  }],
+  ["con contraste alto se ven los colores, la opacidad, lo marcado y las formas", "", async (p) => {
+    await p.pagina.emulateMedia({ forcedColors: "active" });
+    await abierto(p);
+    await p.dibujar();
+    await p.pagina.waitForTimeout(500);
+    await p.foto("contraste");
+    // Lo pintado con un fondo sigue con su color: la herramienta puesta, el trazo elegido y el grosor marcado.
+    const fondos = await p.dentro().evaluate(() => [".App-toolbar .ToolIcon_type_radio:checked + .ToolIcon__icon", ".color-picker__button.active-color", ".selected-shape-actions .buttonList .active", ".range-input"]
+      .map((s) => getComputedStyle(document.querySelector(s)).forcedColorAdjust));
+    assert.deepEqual(fondos, ["none", "none", "none", "none"]);
+    await p.marco.getByRole("button", { name: "Diseño", exact: true }).click();
+    await p.pagina.waitForTimeout(500);
+    await p.foto("contraste-paneles");
+  }],
+  ["solo para ver: el menú del lienzo no ofrece un panel que no sale", "?diseno=variado&lectura", async (p) => {
+    await p.estado("Solo para ver");
+    await p.pagina.waitForTimeout(600);
+    await p.pagina.mouse.click(300, 600, { button: "right" });
+    const menu = p.marco.locator(".context-menu");
+    await menu.waitFor();
+    await p.foto("menu-solo-ver");
+    const dice = await menu.innerText();
+    assert.ok(dice.includes("cuadrícula") && !dice.includes("Propiedades"), dice);
+  }],
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();
@@ -960,6 +1040,8 @@ const PRUEBAS = [
   }],
   ["doble clic en una línea elegida edita sus puntos", "", async (p) => {
     await abierto(p);
+    await p.marco.getByText("50%").waitFor();
+    await p.pagina.waitForTimeout(400);
     await p.pagina.mouse.move(480, 600);
     await p.pagina.keyboard.press("l");
     await p.pagina.mouse.down();
@@ -1113,6 +1195,7 @@ const PRUEBAS = [
     };
     await p.pagina.mouse.click(250, 400);
     await p.pagina.keyboard.press("Control+-");
+    await p.pagina.waitForTimeout(700); // la vista aún se mueve
     await p.pagina.keyboard.press("f");
     await p.pagina.mouse.move(100, 560);
     await p.pagina.mouse.down();

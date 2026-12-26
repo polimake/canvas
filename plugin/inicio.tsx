@@ -33,6 +33,17 @@ const Aviso = ({ urgente = false, texto, children }: { urgente?: boolean; texto:
   </div>
 );
 
+/** Lleva un rato guardando: el disco o la red no contestan. */
+function useTarda(guardando: boolean): boolean {
+  const [tarda, setTarda] = React.useState(false);
+  React.useEffect(() => {
+    if (!guardando) return;
+    const reloj = setTimeout(() => setTarda(true), 10_000);
+    return () => (clearTimeout(reloj), setTarda(false));
+  }, [guardando]);
+  return tarda;
+}
+
 type Preferencias = Pick<Saludo, "tema" | "idioma">;
 
 /** Español si lo es (también es-ES, es-MX…); para los demás, inglés. */
@@ -168,6 +179,7 @@ function Diseno({ sesion, abrirEnlace, preferencias }: { sesion: Sesion; abrirEn
   const idioma = idiomaDe(preferencias);
   const t = TEXTOS_DEL_PLUGIN[idioma];
   const { clave, abierta, asentada, soloLectura, guardado, borrador, otraRota, sinCopias, copiaFallida, fotosQueFaltan, fotoFallida } = vista;
+  const tarda = useTarda(guardado === "guardando");
   /** Lo que faltaba al pulsar «Entendido»: si falta algo más, se vuelve a decir. */
   const [visto, setVisto] = React.useState("");
   React.useEffect(
@@ -235,6 +247,7 @@ function Diseno({ sesion, abrirEnlace, preferencias }: { sesion: Sesion; abrirEn
           </Button>
         </Aviso>
       ) : null}
+      {tarda ? <Aviso texto={t.tarda} /> : null}
       {sinCopias ? <Aviso texto={t.sinCopias} /> : null}
       {copiaFallida ? <Aviso urgente texto={copiaFallida === true ? t.copiaFallida : copiaFallida} /> : null}
       {faltan.length && visto !== loQueFalta ? (

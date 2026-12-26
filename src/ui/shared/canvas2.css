@@ -298,6 +298,14 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   }
 }
 
+/* En el móvil la tira va más arriba, sobre la barra de abajo. */
+[data-canvas2][data-canvas2-narrow] .scroll-back-to-content { bottom: 140px !important; }
+
+/* «Elegir fotograma», sobre deshacer y zoom y a la derecha de las herramientas: en una
+   ventana baja la columna llega hasta ahí. En el móvil van arriba. */
+[data-canvas2] .canvas2-video-frame { left: calc(var(--c2-left, 0px) + 76px); bottom: 96px; }
+[data-canvas2][data-canvas2-narrow] .canvas2-video-frame { left: 12px; bottom: 150px; }
+
 /* Con `prefers-reduced-motion` el desplazamiento sobra; el fundido se queda
    porque es la señal de que ha aparecido algo, no un adorno. */
 @media (prefers-reduced-motion: reduce) {
@@ -895,3 +903,16 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
 }
 [data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-theme option { background: var(--island-bg-color, #ffffff); color: var(--text-primary-color, #111111); }
 [data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-theme select:focus-visible { outline: 2px solid var(--color-primary, #111111); outline-offset: 2px; }
+
+/* ── Contraste alto de Windows ───────────────────────────────────────────────
+   El sistema borra los fondos, y aquí los hay que son la información: el color
+   elegido, qué opción está marcada, la barra de opacidad. Esos se conservan. */
+@media (forced-colors: active) {
+  .canvas2-workspace :is(
+    .color-picker__button, .active, .range-input, .canvas2-size-switch i,
+    .ToolIcon_type_radio:checked + .ToolIcon__icon,
+    [aria-pressed="true"], [aria-selected="true"]
+  ) { forced-color-adjust: none; }
+  .canvas2-workspace .selected-shape-actions .active { outline: 2px solid Highlight; outline-offset: -2px; }
+  .canvas2-workspace .canvas2-shape-preview { background: ButtonText; }
+}

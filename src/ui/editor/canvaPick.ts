@@ -22,6 +22,26 @@ import { pickOverPageEdge, pickOverSelection, pickVisible, textToEdit } from '..
 
 type Ids = Record<string, true>;
 
+/**
+ * Escape dentro de un grupo vuelve al grupo entero (o al que lo contiene), como
+ * en Canva. Excalidraw no hace nada. `false`: no se estaba dentro de ninguno.
+ */
+export function leaveGroup(api: ExcalidrawImperativeAPI): boolean {
+  const { editingGroupId: group } = api.getAppState();
+  const inside = group ? api.getSceneElements().filter((e) => e.groupIds.includes(group)) : [];
+  if (!group || !inside.length) return false;
+  const { groupIds } = inside[0];
+  api.updateScene({
+    appState: {
+      editingGroupId: groupIds[groupIds.indexOf(group) + 1] ?? null,
+      selectedGroupIds: { [group]: true },
+      selectedElementIds: Object.fromEntries(inside.map((e) => [e.id, true as const])),
+    },
+    captureUpdate: CaptureUpdateAction.EVENTUALLY,
+  });
+  return true;
+}
+
 export function installCanvaPick(root: HTMLElement, api: ExcalidrawImperativeAPI, win: Window = window): () => void {
   let disarm: (() => void) | null = null;
   const drop = () => {

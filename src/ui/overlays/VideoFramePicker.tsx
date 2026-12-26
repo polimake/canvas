@@ -157,10 +157,9 @@ export function VideoFramePicker({
   return (
     <div
       data-testid="canvas2-video-frame"
+      className="canvas2-video-frame"
       style={{
         position: 'absolute',
-        left: 12,
-        bottom: 96,
         zIndex: 7,
         width: abierto ? 280 : undefined,
         padding: abierto ? 10 : '6px 10px',
