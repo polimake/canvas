@@ -511,6 +511,22 @@ const PRUEBAS = [
     const dice = await menu.innerText();
     assert.ok(dice.includes("cuadrícula") && !dice.includes("Propiedades"), dice);
   }],
+  ...["Libre", "Canva"].map((espacio) => [`con todo elegido, las opciones van en una fila y no tapan la página, en ${espacio}`, "?sinabrir", async (p) => {
+    await p.abrirCon({}, comoFichero(variado()));
+    await p.pagina.setViewportSize({ width: 1100, height: 720 });
+    await p.marco.locator('[data-testid="main-menu-trigger"]').click();
+    await p.marco.getByRole("menuitemradio", { name: espacio }).click();
+    await p.pagina.waitForTimeout(600);
+    await p.pagina.mouse.click(980, 600);
+    await p.pagina.keyboard.press("Control+a");
+    await opcionesConRueda(p, `opciones-${espacio}`);
+    const isla = await p.marco.locator(".selected-shape-actions .Island").first().boundingBox();
+    assert.ok(isla.height <= 44, `${isla.height} de alto`);
+    for (const r of await p.marco.locator('[data-testid="canvas2-page-label"]').all()) {
+      const c = await r.boundingBox();
+      assert.ok(!c || c.y >= isla.y + isla.height || c.x >= isla.x + isla.width || c.x + c.width <= isla.x, "tapa el nombre de la página");
+    }
+  }]),
   ["cerrar con cambios guarda antes", "", async (p) => {
     await abierto(p);
     await p.dibujar();
@@ -1069,6 +1085,10 @@ const PRUEBAS = [
     await p.pagina.keyboard.up("Shift");
     const boton = p.marco.getByTitle(/^Alinear a la izquierda —/);
     await boton.waitFor();
+    // Si no cabe en la fila, la rueda lo trae.
+    await p.marco.locator(".selected-shape-actions .Island").first().hover({ position: { x: 100, y: 20 } });
+    await p.pagina.mouse.wheel(0, 3000);
+    await p.pagina.waitForTimeout(300);
     await p.foto("alinear-con-texto");
     assert.ok(await boton.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), "no se ve");
   }],
