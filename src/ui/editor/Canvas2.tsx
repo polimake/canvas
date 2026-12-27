@@ -37,7 +37,7 @@ import { ToolbarSlot } from './ToolbarSlot';
 import { useImportSlides } from './useImportSlides';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import type { SaveFile, SaveFolder } from '../shared/exportActions';
-import { addPage, createBlankScene, goToPage, isPageFitted, listPages, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
+import { addPage, createBlankScene, goToPage, isPageFitted, listPages, onPageJump, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
 import { commitElements } from '../../core/mutate';
 import { dropInvalidOrderKeys } from '../../core/orderKeys';
 import { indexDuplicates } from '../../core/duplicate';
@@ -783,6 +783,8 @@ export function Canvas2Editor({
     activePageIdRef.current = id;
     setActivePageId(id);
   }, []);
+  // Un salto que pide quien monta el lienzo (un enlace, un comentario) también elige.
+  useEffect(() => (pages && api ? onPageJump(api, elegirPagina) : undefined), [pages, api, elegirPagina]);
 
   const importSlides = useImportSlides({
     api, importer: pages && !viewMode ? slidesHost?.importSlides : undefined, labels: L, afterPageId: activePageId,

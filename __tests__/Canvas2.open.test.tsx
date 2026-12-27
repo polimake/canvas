@@ -53,6 +53,7 @@ vi.mock('../src/core/excal', () => ({
   },
 }));
 const { Canvas2Editor } = await import('../src/ui/editor/Canvas2');
+const { goToPage } = await import('../src/core/pages');
 
 const papel = (id: string, frameId: string, x: number, y: number, width: number, height: number) => ({
   ...member(id, frameId, x, y, width, height),
@@ -126,6 +127,24 @@ describe('abrir un diseño', () => {
     expect(creada).toBeTruthy();
     expect(saltos).toEqual([creada.id]);
     expect(avisos(errores).filter((linea: string) => linea.includes(AVISO))).toEqual([]);
+  });
+
+  it('un salto que pide quien monta el lienzo deja elegida esa página', () => {
+    const escena = dosPaginas();
+    engine = fakeApi(escena);
+    let api: unknown;
+    const elegidas: unknown[] = [];
+    render(
+      <StrictMode>
+        <Canvas2Editor pages initialScene={{ elements: escena } as never} onReady={(lista) => { api = lista; }}
+          onActivePageChange={(id: unknown) => { elegidas.push(id); }} />
+      </StrictMode>,
+    );
+    act(() => hidratar());
+    expect(elegidas.at(-1)).toBe('a');
+    act(() => goToPage(api as never, 'b'));
+    expect(saltos.at(-1)).toBe('b');
+    expect(elegidas.at(-1)).toBe('b');
   });
 
   it('si ya se eligió otra página antes de terminar de abrir, la vista se queda en ella', () => {

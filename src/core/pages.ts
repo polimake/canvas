@@ -547,11 +547,25 @@ export function pageIsClear(api: ExcalidrawImperativeAPI, pageId: string, insets
     && top >= insets.top - 1 && top + page.height * zoom.value <= height - insets.bottom + 1;
 }
 
+const pageChoosers = new WeakMap<object, (pageId: string) => void>();
+
+/**
+ * Quién deja elegida la página a la que se salta: el editor, que sabe cuál es la
+ * activa. Sin esto, quien monta el lienzo llevaba la vista a otra página y borrar o
+ * duplicar seguían yendo a la de antes. Devuelve cómo dejar de hacerlo.
+ */
+export function onPageJump(api: ExcalidrawImperativeAPI, choose: (pageId: string) => void): () => void {
+  pageChoosers.set(api, choose);
+  return () => {
+    if (pageChoosers.get(api) === choose) pageChoosers.delete(api);
+  };
+}
+
 /** El salto que espera a que el lienzo se vea (`goToPage`): cómo dejar de esperarlo. */
 const waitingJump = new WeakMap<object, () => void>();
 
 /**
- * Lleva la vista a una página.
+ * Lleva la vista a una página y, si hay un editor montado, la deja elegida.
  *
  * Con el lienzo escondido (mide 0) no hay hueco donde encajarla: salía al 10 % y
  * en la esquina, y así se quedaba al enseñarlo. Se encaja en cuanto tiene tamaño,
@@ -565,6 +579,7 @@ export function goToPage(
   waitingJump.get(api)?.();
   const frame = api.getSceneElements().find((e) => e.id === pageId);
   if (!frame) return;
+  if (frame.type === 'frame') pageChoosers.get(api)?.(pageId);
   const before = api.getAppState();
   if (before.width === 0 || before.height === 0) {
     const off = api.onChange(() => {
