@@ -8228,7 +8228,11 @@ class App extends React.Component<AppProps, AppState> {
       ) {
         const selectedElements = this.scene.getSelectedElements(this.state);
 
-        if (selectedElements.every((element) => element.locked)) {
+        // (box-selecting with ctrl/cmd may have just emptied the selection)
+        if (
+          !pointerDownState.withCmdOrCtrl &&
+          selectedElements.every((element) => element.locked)
+        ) {
           return;
         }
 
@@ -8727,9 +8731,25 @@ class App extends React.Component<AppProps, AppState> {
               )
             : [];
 
+          // with ctrl/cmd, boxing elements of a single group drills down to them,
+          // same as ctrl/cmd-clicking one
+          const boxedGroupId =
+            pointerDownState.withCmdOrCtrl && !event.shiftKey
+              ? elementsWithinSelection[0]?.groupIds[0]
+              : undefined;
+          const drillDownGroupId =
+            boxedGroupId &&
+            elementsWithinSelection.every(
+              (element) => element.groupIds[0] === boxedGroupId,
+            )
+              ? boxedGroupId
+              : null;
+
           this.setState((prevState) => {
             const nextSelectedElementIds = {
-              ...(shouldReuseSelection && prevState.selectedElementIds),
+              ...(shouldReuseSelection &&
+                !drillDownGroupId &&
+                prevState.selectedElementIds),
               ...elementsWithinSelection.reduce(
                 (acc: Record<ExcalidrawElement["id"], true>, element) => {
                   acc[element.id] = true;
@@ -8739,7 +8759,7 @@ class App extends React.Component<AppProps, AppState> {
               ),
             };
 
-            if (pointerDownState.hit.element) {
+            if (pointerDownState.hit.element && !drillDownGroupId) {
               // if using ctrl/cmd, select the hitElement only if we
               // haven't box-selected anything else
               if (!elementsWithinSelection.length) {
@@ -8749,9 +8769,14 @@ class App extends React.Component<AppProps, AppState> {
               }
             }
 
-            prevState = !shouldReuseSelection
-              ? { ...prevState, selectedGroupIds: {}, editingGroupId: null }
-              : prevState;
+            prevState =
+              drillDownGroupId || !shouldReuseSelection
+                ? {
+                    ...prevState,
+                    selectedGroupIds: {},
+                    editingGroupId: drillDownGroupId,
+                  }
+                : prevState;
 
             return {
               ...selectGroupsForSelectedElements(

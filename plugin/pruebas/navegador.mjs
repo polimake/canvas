@@ -469,6 +469,48 @@ const PRUEBAS = [
     assert.ok(a.y > 300 && a.y === b.y, `tras Escape, los dos: ${a.y} y ${b.y}`);
     assert.ok(a.y < 310, `tras el segundo Escape, ninguno: ${a.y}`);
   }],
+  ["Ctrl y un recuadro alrededor de uno solo de un grupo elige solo ese", "?sinabrir", async (p) => {
+    const de = (id, x, y, alto) => elemento("rectangle", id, x, y, 200, alto, { frameId: "p1", groupIds: ["g"], backgroundColor: "#3a39f5", fillStyle: "solid" });
+    await p.abrirCon({}, comoFichero({ ...variado(), elements: [elemento("frame", "p1", 0, 0, 1080, 1080, { name: "Página 1" }), de("a", 200, 300, 200), de("b", 600, 350, 100)] }));
+    const caja = await p.marco.locator('[data-testid="canvas2-page-label"]').boundingBox();
+    const z = parseFloat(await p.marco.locator(".reset-zoom-button").innerText()) / 100;
+    const en = (x, y) => [caja.x + x * z, caja.y + 30 + y * z];
+    const recuadro = async (de, a, tecla = "Control") => {
+      await p.pagina.keyboard.down(tecla);
+      await p.pagina.mouse.move(...en(...de));
+      await p.pagina.mouse.down();
+      await p.pagina.mouse.move(...en(...a), { steps: 6 });
+      await p.pagina.mouse.up();
+      await p.pagina.keyboard.up(tecla);
+    };
+    /** Cuánto baja cada uno al dar una vez a la flecha. */
+    const bajan = async () => {
+      const ys = async () => {
+        await p.pagina.keyboard.press("Control+s");
+        await p.pagina.waitForTimeout(500);
+        return (await p.escena()).elements.filter((e) => e.type === "rectangle" && e.groupIds.length).map((e) => e.y);
+      };
+      const antes = await ys();
+      await p.pagina.keyboard.press("ArrowDown");
+      return (await ys()).map((y, i) => y - antes[i] > 0);
+    };
+    // Sin nada elegido, desde fuera.
+    await recuadro([100, 200], [450, 560]);
+    await p.foto("recuadro-en-grupo");
+    assert.deepEqual(await bajan(), [true, false], "sin nada elegido");
+    // Escape vuelve al grupo entero; con él elegido, desde el hueco de en medio.
+    await p.pagina.keyboard.press("Escape");
+    assert.deepEqual(await bajan(), [true, true], "tras Escape");
+    await recuadro([540, 320], [860, 480]);
+    assert.deepEqual(await bajan(), [false, true], "con el grupo elegido");
+    // Pegado a uno, que Excalidraw cuenta como pulsarlo.
+    await p.pagina.mouse.click(...en(950, 950));
+    await recuadro([190, 290], [450, 560]);
+    assert.deepEqual(await bajan(), [true, false], "empezando pegado");
+    // Los dos: con Ctrl también se eligen.
+    await recuadro([100, 200], [900, 600]);
+    assert.deepEqual(await bajan(), [true, true], "los dos");
+  }],
   ["un vídeo elegido no tapa «Más herramientas»", "?sinabrir", async (p) => {
     const diseno = variado();
     diseno.elements.find((e) => e.id === "r1").customData = { c2: "video", src: "https://ejemplo.invalid/v.mp4", posterTime: 0 };
