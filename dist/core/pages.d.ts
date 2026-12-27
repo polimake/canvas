@@ -182,7 +182,13 @@ export declare function isPageFitted(api: ExcalidrawImperativeAPI, pageId: strin
 /** ¿Se ve la página entera, sin nada que la tape a los lados? */
 export declare function pageIsClear(api: ExcalidrawImperativeAPI, pageId: string, insets: PageInsets): boolean;
 /**
- * Lleva la vista a una página.
+ * Quién deja elegida la página a la que se salta: el editor, que sabe cuál es la
+ * activa. Sin esto, quien monta el lienzo llevaba la vista a otra página y borrar o
+ * duplicar seguían yendo a la de antes. Devuelve cómo dejar de hacerlo.
+ */
+export declare function onPageJump(api: ExcalidrawImperativeAPI, choose: (pageId: string) => void): () => void;
+/**
+ * Lleva la vista a una página y, si hay un editor montado, la deja elegida.
  *
  * Con el lienzo escondido (mide 0) no hay hueco donde encajarla: salía al 10 % y
  * en la esquina, y así se quedaba al enseñarlo. Se encaja en cuanto tiene tamaño,

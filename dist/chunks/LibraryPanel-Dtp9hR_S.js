@@ -591,12 +591,20 @@ function pageIsClear(api, pageId, insets) {
   const top = (page.y + scrollY) * zoom.value;
   return left >= insets.left - 1 && left + page.width * zoom.value <= width - insets.right + 1 && top >= insets.top - 1 && top + page.height * zoom.value <= height - insets.bottom + 1;
 }
+const pageChoosers = /* @__PURE__ */ new WeakMap();
+function onPageJump(api, choose) {
+  pageChoosers.set(api, choose);
+  return () => {
+    if (pageChoosers.get(api) === choose) pageChoosers.delete(api);
+  };
+}
 const waitingJump = /* @__PURE__ */ new WeakMap();
 function goToPage(api, pageId, opts) {
-  var _a;
+  var _a, _b;
   (_a = waitingJump.get(api)) == null ? void 0 : _a();
   const frame = api.getSceneElements().find((e) => e.id === pageId);
   if (!frame) return;
+  if (frame.type === "frame") (_b = pageChoosers.get(api)) == null ? void 0 : _b(pageId);
   const before = api.getAppState();
   if (before.width === 0 || before.height === 0) {
     const off = api.onChange(() => {
@@ -1797,6 +1805,7 @@ const DEFAULT_LABELS = {
   },
   brand: {
     title: "Marca",
+    empty: "La marca de este proyecto aún no tiene colores ni logos.",
     defaultColor: "color por defecto",
     applyToSelection: (color2) => `Aplicar ${color2} a la selección`,
     applied: (count) => `${count} elemento${count === 1 ? "" : "s"}`,
@@ -2008,6 +2017,7 @@ const EN_LABELS = {
   },
   brand: {
     title: "Brand",
+    empty: "This project’s brand has no colours or logos yet.",
     defaultColor: "default colour",
     applyToSelection: (color2) => `Apply ${color2} to selection`,
     applied: (count) => `${count} element${count === 1 ? "" : "s"}`,
@@ -5078,7 +5088,9 @@ function BrandGallery({
     { url: brand.logos.black, label: L.brand.black },
     { url: brand.logos.white, label: L.brand.white }
   ].filter((l) => Boolean(l.url));
-  if (viewMode || !api || !brand.palette.length && !logos.length) return null;
+  if (viewMode || !api) return null;
+  if (!brand.palette.length && !logos.length)
+    return embedded ? /* @__PURE__ */ jsx("p", { style: { margin: 0, color: c.sub, font: `12px ${PANEL_FONT}` }, children: L.brand.empty }) : null;
   return /* @__PURE__ */ jsxs(
     "div",
     {
@@ -10435,6 +10447,7 @@ ${css}` : css;
     activePageIdRef.current = id;
     setActivePageId(id);
   }, []);
+  useEffect(() => pages && api ? onPageJump(api, elegirPagina) : void 0, [pages, api, elegirPagina]);
   const importSlides = useImportSlides({
     api,
     importer: pages && !viewMode ? slidesHost == null ? void 0 : slidesHost.importSlides : void 0,
@@ -11448,4 +11461,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-CnIO9Kwm.js.map
+//# sourceMappingURL=LibraryPanel-Dtp9hR_S.js.map

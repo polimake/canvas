@@ -248,6 +248,8 @@ export interface Canvas2Labels {
     };
     brand: {
         title: string;
+        /** En su panel, cuando la marca no trae ni colores ni logos. */
+        empty: string;
         defaultColor: string;
         /** Recibe el color: `Aplicar {color} a la selección`. */
         applyToSelection: (color: string) => string;
