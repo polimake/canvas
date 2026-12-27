@@ -412,7 +412,7 @@ export const actionChangeFillStyle = register({
               value: "hachure",
               text: `${
                 allElementsZigZag ? t("labels.zigzag") : t("labels.hachure")
-              } (${getShortcutKey("Alt-Click")})`,
+              } (${getShortcutKey(t("labels.altClick"))})`,
               icon: allElementsZigZag ? FillZigZagIcon : FillHachureIcon,
               active: allElementsZigZag ? true : undefined,
               testId: `fill-hachure`,
@@ -1050,6 +1050,8 @@ export const actionChangeFontFamily = register({
       <fieldset>
         <legend>{t("labels.fontFamily")}</legend>
         <FontPicker
+          // it's memoized, so its texts wouldn't follow a language change
+          key={getLanguage().code}
           isOpened={appState.openPopup === "fontFamily"}
           selectedFontFamily={selectedFontFamily}
           hoveredFontFamily={appState.currentHoveredFontFamily}

@@ -97,6 +97,7 @@ la de npm. Encima:
 | `polimake.2` (sin recompilar) | Solo para ver, el menú del lienzo ya no ofrece «Propiedades del lienzo y de la forma»: se marcaba, pero al mirar ese panel no se enseña. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js`. | `components/App.tsx` (`getContextMenuItems`) |
 | `polimake.2` (sin recompilar) | `UIOptions.hostFonts`: las letras del host y de la marca salen en el selector de letra, que solo enseñaba las de serie; se cargaban y no había cómo elegirlas. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js` y sus tipos. | `components/FontPicker/FontPickerList.tsx`, `types.ts` |
 | `polimake.2` (sin recompilar) | Ctrl y un recuadro alrededor de parte de un grupo elige solo eso, igual que Ctrl+clic: elegía el grupo entero, y con el grupo ya elegido y empezando dentro no elegía nada. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js`. | `components/App.tsx` (`onPointerMoveFromPointerDownHandler`) |
+| `polimake.2` (sin recompilar) | El «(Alt-Click)» del relleno rayado se traduce (`labels.altClick`), y al cambiar de idioma con un texto elegido cambian también los nombres de las letras rápidas, que se quedaban en el de antes. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js`, `chunk-6U3AYISY.js` (el inglés) y el `es-ES`. | `actions/actionProperties.tsx`, `locales/` |
 
 Candidatos, de más a menos código que nos ahorran:
 

@@ -396,7 +396,7 @@ const PRUEBAS = [
     // Un rectángulo: con la paleta abierta, un número sin color no cambia de herramienta.
     await p.pagina.keyboard.press("v");
     await p.pagina.mouse.click(520, 380);
-    assert.match(await titulos(), /Rayado.*Muy grueso/);
+    assert.match(await titulos(), /Rayado \(Alt\+clic\).*Muy grueso/);
     await p.marco.locator(".color-picker__button.active-color").filter({ visible: true }).first().click();
     await p.pagina.keyboard.press("4");
     assert.ok(await p.marco.getByTestId("toolbar-selection").first().isChecked());
@@ -714,6 +714,20 @@ const PRUEBAS = [
     assert.equal(nuevos(await p.escena()).length, 1);
     await p.pagina.evaluate(() => nucleo.avisar("alCambiarPreferencias", { tema: "claro", idioma: "es-ES" }));
     await p.estado("Guardado");
+  }],
+  ["cambiar de idioma con un texto elegido cambia también los nombres de sus letras", "?idioma=en", async (p) => {
+    await p.pagina.waitForFunction(() => window.abierto);
+    await p.estado("Saved");
+    await p.pagina.waitForTimeout(600);
+    const titulos = () => p.dentro().evaluate(() => [...document.querySelectorAll(".selected-shape-actions [title]")].map((e) => e.title).join(" | "));
+    await p.pagina.mouse.click(520, 380);
+    assert.match(await titulos(), /Hachure \(Alt-Click\)/);
+    await p.pagina.mouse.click(470, 240);
+    assert.match(await titulos(), /Hand-drawn \| Normal \| Code \| Show font picker/);
+    await p.pagina.evaluate(() => nucleo.avisar("alCambiarPreferencias", { idioma: "es-ES" }));
+    await p.estado("Guardado");
+    await p.pagina.waitForTimeout(600);
+    assert.match(await titulos(), /Dibujado a mano \| Normal \| Código \| Mostrar el selector de fuentes/);
   }],
   ["un idioma que no tiene sale en inglés", "?idioma=fr-FR", async (p) => p.estado("Saved")],
   // En Presentación el lienzo repinta por su cuenta las que van llegando.
