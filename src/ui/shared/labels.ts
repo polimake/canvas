@@ -253,6 +253,8 @@ export interface Canvas2Labels {
   };
   brand: {
     title: string;
+    /** En su panel, cuando la marca no trae ni colores ni logos. */
+    empty: string;
     defaultColor: string;
     /** Recibe el color: `Aplicar {color} a la selección`. */
     applyToSelection: (color: string) => string;
@@ -802,6 +804,7 @@ export const DEFAULT_LABELS: Canvas2Labels = {
   },
   brand: {
     title: 'Marca',
+    empty: 'La marca de este proyecto aún no tiene colores ni logos.',
     defaultColor: 'color por defecto',
     applyToSelection: (color) => `Aplicar ${color} a la selección`,
     applied: (count) => `${count} elemento${count === 1 ? '' : 's'}`,
@@ -1022,6 +1025,7 @@ export const EN_LABELS: Canvas2Labels = {
   },
   brand: {
     title: 'Brand',
+    empty: 'This project’s brand has no colours or logos yet.',
     defaultColor: 'default colour',
     applyToSelection: (color) => `Apply ${color} to selection`,
     applied: (count) => `${count} element${count === 1 ? '' : 's'}`,

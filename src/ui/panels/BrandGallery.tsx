@@ -166,8 +166,11 @@ export function BrandGallery({
     { url: brand.logos.white, label: L.brand.white },
   ].filter((l): l is { url: string; label: string } => Boolean(l.url));
 
-  // Sin colores ni logos no hay galería: un panel vacío solo ocupa lienzo.
-  if (viewMode || !api || (!brand.palette.length && !logos.length)) return null;
+  if (viewMode || !api) return null;
+  // Sin colores ni logos no hay galería: flotando solo ocuparía lienzo. En su
+  // panel se dice, que abrirlo y verlo en blanco parece un fallo.
+  if (!brand.palette.length && !logos.length)
+    return embedded ? <p style={{ margin: 0, color: c.sub, font: `12px ${PANEL_FONT}` }}>{L.brand.empty}</p> : null;
 
   return (
     <div
