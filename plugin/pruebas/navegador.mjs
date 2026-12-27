@@ -901,6 +901,37 @@ const PRUEBAS = [
     await p.foto("submenu-mover");
     assert.ok(sub.y + sub.height <= 720, `llega a ${sub.y + sub.height}`);
   }],
+  ["Presentación: al crear, duplicar o borrar desde el menú de la tira, el foco va a la elegida", "?sinabrir", async (p) => {
+    const paginas = [1, 2, 3].map((n) => elemento("frame", `p${n}`, (n - 1) * 1128, 0, 1080, 1080, { name: `Diapositiva ${n}` }));
+    await p.abrirCon({}, comoFichero({ ...variado(), workspace: "slides", elements: paginas }));
+    await p.pagina.waitForTimeout(600);
+    const tira = () => p.dentro().evaluate(() => {
+      const todas = [...document.querySelectorAll("[data-slide-id]")];
+      return { ids: todas.map((e) => e.dataset.slideId), elegida: todas.findIndex((e) => e.querySelector("[aria-current]")), foco: todas.findIndex((e) => e.contains(document.activeElement)) };
+    });
+    const conMenu = async (nombre) => {
+      await p.pagina.keyboard.press("Shift+F10");
+      await p.marco.getByRole("menuitem", { name: nombre }).focus();
+      await p.pagina.keyboard.press("Enter");
+      await p.pagina.waitForTimeout(500);
+      return tira();
+    };
+    await p.marco.locator('[data-slide-id="p1"] button').click();
+    for (const nombre of [/^Nueva diapositiva/, /^Duplicar diapositiva/]) {
+      const t = await conMenu(nombre);
+      await p.foto("tira-menu");
+      assert.deepEqual([t.ids.length, t.elegida, t.foco], [4, 1, 1], `${nombre}`);
+      // Retroceso borra la nueva, y no la de antes.
+      await p.pagina.keyboard.press("Backspace");
+      await p.pagina.waitForTimeout(500);
+      const { ids, elegida, foco } = await tira();
+      assert.deepEqual(ids, ["p1", "p2", "p3"]);
+      assert.equal(foco, elegida);
+      await p.marco.locator('[data-slide-id="p1"] button').click();
+    }
+    const t = await conMenu(/^Eliminar diapositiva/);
+    assert.deepEqual([t.ids.join(), t.elegida, t.foco], ["p2,p3", 0, 0]);
+  }],
   ["Presentación: Escape cierra el submenú y luego el menú, y las opciones que no caben se deslizan con la rueda", "?sinabrir", async (p) => {
     await p.abrirCon({}, comoFichero({ ...variado(), workspace: "slides" }));
     await p.pagina.setViewportSize({ width: 1100, height: 720 });

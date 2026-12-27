@@ -73,6 +73,30 @@ describe('tira de diapositivas', () => {
     expect(props.onDelete).toHaveBeenCalledWith('nueva');
   });
 
+  it('si se crea o duplica desde su menú, el foco también pasa a la nueva', () => {
+    const props = {
+      thumbs: {}, labels: DEFAULT_LABELS, onSelect: vi.fn(), onContextMenu: vi.fn(), onMove: vi.fn(), onNewAfter: vi.fn(),
+      onDuplicate: vi.fn(), onDelete: vi.fn(), onMoveBy: vi.fn(), onGrid: vi.fn(), onCollapse: vi.fn(),
+    };
+    const { rerender } = render(<Filmstrip slides={[slide('a'), slide('b')]} activeId="a" {...props} />);
+    // El menú, al cerrarse, devuelve el foco a quien lo abrió.
+    screen.getByRole('button', { name: 'Diapositiva 1' }).focus();
+    rerender(<Filmstrip slides={[slide('a'), slide('b')]} activeId="nueva" {...props} />);
+    rerender(<Filmstrip slides={[slide('a'), slide('nueva'), slide('b')]} activeId="nueva" {...props} />);
+    fireEvent.keyDown(document.activeElement!, { key: 'Backspace' });
+    expect(props.onDelete).toHaveBeenCalledWith('nueva');
+  });
+
+  it('con el foco fuera de la tira, cambiar de diapositiva no se lo lleva', () => {
+    const props = {
+      thumbs: {}, labels: DEFAULT_LABELS, onSelect: vi.fn(), onContextMenu: vi.fn(), onMove: vi.fn(), onNewAfter: vi.fn(),
+      onDuplicate: vi.fn(), onDelete: vi.fn(), onMoveBy: vi.fn(), onGrid: vi.fn(), onCollapse: vi.fn(),
+    };
+    const { rerender } = render(<Filmstrip slides={[slide('a'), slide('b')]} activeId="a" {...props} />);
+    rerender(<Filmstrip slides={[slide('a'), slide('b')]} activeId="b" {...props} />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('flechas para moverse; Ctrl+D, Ctrl+M, Supr y Ctrl+Mayús+flecha actúan sobre ESA diapositiva', () => {
     const h = strip();
     const b = screen.getByRole('button', { name: 'Diapositiva 2' });

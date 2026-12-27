@@ -71,6 +71,13 @@ export function Filmstrip({
     return Boolean(thumb);
   };
 
+  // Y si la activa cambia con el foco en la tira (crear o duplicar desde su menú,
+  // que al cerrarse lo devuelve a la de antes), también la sigue: si no, Retroceso
+  // borra la de antes. Va delante del siguiente, que es el que lleva el foco.
+  useEffect(() => {
+    if (listRef.current?.contains(document.activeElement)) followUntil.current = Date.now() + 600;
+  }, [activeId]);
+
   useEffect(() => {
     if (!activeId || Date.now() > followUntil.current) return;
     // La recién creada es la activa antes de estar en la tira: se la espera.
