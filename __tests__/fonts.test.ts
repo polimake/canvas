@@ -278,6 +278,13 @@ describe('normalizeFontSrc', () => {
     );
   });
 
+  it('deja en http lo que sirve este mismo equipo, y solo eso', () => {
+    for (const suya of ['http://medios.localhost/a/b.ttf?x=1', 'http://localhost:3000/a.ttf', 'http://127.0.0.1/a.ttf']) {
+      expect(normalizeFontSrc(suya)).toBe(suya);
+    }
+    expect(normalizeFontSrc('http://localhost.malo.com/a.ttf')).toBe('https://localhost.malo.com/a.ttf');
+  });
+
   it('deja en paz lo que ya es https o un data URI', () => {
     expect(normalizeFontSrc('https://x/y.woff2')).toBe('https://x/y.woff2');
     expect(normalizeFontSrc('data:font/woff2;base64,AAA')).toBe('data:font/woff2;base64,AAA');
