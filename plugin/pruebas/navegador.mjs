@@ -595,6 +595,12 @@ const PRUEBAS = [
     await p.marco.getByRole("button", { name: "Diseño", exact: true }).click();
     await p.pagina.waitForTimeout(500);
     await p.foto("contraste-paneles");
+    // En el menú ☰, el espacio de trabajo que está puesto.
+    await p.marco.locator('[data-testid="main-menu-trigger"]').click();
+    await p.marco.locator(".canvas2-menu-dot").first().waitFor();
+    await p.foto("contraste-menu");
+    const bordes = await p.dentro().evaluate(() => [...document.querySelectorAll(".canvas2-menu-dot")].map((e) => [e.closest("[aria-checked]").ariaChecked, parseFloat(getComputedStyle(e).borderTopWidth)]));
+    assert.ok(bordes.length > 1 && bordes.every(([puesto, ancho]) => (puesto === "true" ? ancho > 4 : ancho >= 1 && ancho < 2)), JSON.stringify(bordes));
   }],
   ["solo para ver: el menú del lienzo no ofrece un panel que no sale", "?diseno=variado&lectura", async (p) => {
     await p.estado("Solo para ver");

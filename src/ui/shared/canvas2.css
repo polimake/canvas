@@ -921,4 +921,7 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   ) { forced-color-adjust: none; }
   .canvas2-workspace .selected-shape-actions .active { outline: 2px solid Highlight; outline-offset: -2px; }
   .canvas2-workspace .canvas2-shape-preview { background: ButtonText; }
+  /* El redondel del espacio de trabajo es una sombra, que también se borra. */
+  .canvas2-workspace .canvas2-menu-dot { box-sizing: border-box; border: 1.5px solid ButtonText; }
+  .canvas2-workspace [aria-checked="true"] .canvas2-menu-dot { border: 5px solid Highlight; }
 }
