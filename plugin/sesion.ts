@@ -8,6 +8,8 @@ import { ErrorDelNucleo, type Codigo, type Nucleo } from "./nucleo";
 
 /** Lo que se espera desde el último cambio para guardar solo. */
 export const ESPERA_DEL_GUARDADO = 1200;
+/** Lo que se espera para volver a guardar solo lo que no se ha podido. */
+export const ESPERA_AL_FALLAR = 10_000;
 /** Cada cuánto se deja un borrador, si hay algo nuevo sin guardar. */
 export const ESPERA_DEL_BORRADOR = 4000;
 /** El núcleo espera 10 segundos al cerrar: se contesta antes. */
@@ -399,14 +401,14 @@ export class Sesion {
     this.nucleo.pedir("documento.sucio", { ref: doc.ref, sucio }).catch(() => {});
   }
 
-  /** Guarda lo que quede. `false`: hay cambios que no se han podido guardar. */
-  async guardarYa(): Promise<boolean> {
+  /** Guarda lo que quede. `false`: hay cambios que no se han podido guardar. `solo`: nadie lo ha pedido, es otro intento. */
+  async guardarYa(solo = false): Promise<boolean> {
     while (this.guardando) await this.guardando;
-    this.guardando = this.guardar(false).finally(() => (this.guardando = null));
+    this.guardando = this.guardar(false, solo).finally(() => (this.guardando = null));
     return this.guardando;
   }
 
-  private async guardar(aunqueNoCambie: boolean): Promise<boolean> {
+  private async guardar(aunqueNoCambie: boolean, solo = false): Promise<boolean> {
     clearTimeout(this.reloj);
     const doc = this.doc;
     if (!doc) return true;
@@ -420,7 +422,8 @@ export class Sesion {
         const firma = firmaDeAhora(doc);
         const copia = new Uint8Array(bytes.slice(0));
         this.avisarSucio(doc, true);
-        this.pintar({ guardado: "guardando" });
+        // Mientras se reintenta solo, el aviso se queda quieto.
+        if (!solo || this.vista.guardado !== "error") this.pintar({ guardado: "guardando" });
         // Antes de escribir, el núcleo lo deja en el borrador: si falla, ahí se queda.
         if (doc.enBorrador !== firma) doc.enBorrador = "al guardar";
         const { revision } = await this.nucleo.pedir<{ revision: unknown }>("documento.guardar", { ref: doc.ref, bytes, revision: doc.revision }, { transferir: [bytes] });
@@ -442,6 +445,8 @@ export class Sesion {
       if (conflicto) doc.revisionDeFuera = (e as ErrorDelNucleo).revision;
       this.pintar({ guardado: conflicto ? "conflicto" : "error", motivo: codigoDe(e), otraRota: false });
       this.dejarBorradorLuego();
+      // La red o el disco pueden volver sin que nadie toque nada.
+      if (!conflicto && this.doc === doc) this.reloj = setTimeout(() => void this.guardarYa(true), ESPERA_AL_FALLAR);
       return false;
     }
   }

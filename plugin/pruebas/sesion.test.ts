@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dibujado } from "../conservar";
 import type { Pintada, Sitio } from "../fotos";
 import { crearNucleo } from "../nucleo";
-import { ESPERA_DEL_BORRADOR, ESPERA_DEL_GUARDADO, LIMITE_AL_CERRAR, Sesion } from "../sesion";
+import { ESPERA_AL_FALLAR, ESPERA_DEL_BORRADOR, ESPERA_DEL_GUARDADO, LIMITE_AL_CERRAR, Sesion } from "../sesion";
 import { comoFichero, variado } from "./disenos.mjs";
 import { crearNucleoFalso } from "./nucleo-falso.mjs";
 
@@ -176,6 +176,19 @@ describe("abrir y guardar", () => {
     await m.abrir();
     expect(m.sesion.vista.soloLectura).toBe("tamano");
   });
+
+  it("si falla, lo vuelve a intentar solo, sin que el aviso parpadee", async () => {
+    const m = await abierto();
+    m.falso.falloAlGuardar = "no_existe";
+    m.escribir("Mío");
+    expect(await m.sesion.guardarYa()).toBe(false);
+    m.falso.falloAlGuardar = null;
+    const vistos: string[] = [];
+    m.sesion.suscribir(() => void vistos.push(m.sesion.vista.guardado));
+    await vi.waitFor(() => expect(m.dice()).toBe("Mío"), ESPERA_AL_FALLAR + 2000);
+    await vi.waitFor(() => expect(m.sesion.vista.guardado).toBe("guardado"));
+    expect(vistos).not.toContain("guardando");
+  }, ESPERA_AL_FALLAR + 5000);
 
   it("si falla (con cualquier código) no se pierde nada, y se puede volver a intentar", async () => {
     const m = await abierto();
