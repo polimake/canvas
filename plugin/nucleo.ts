@@ -7,7 +7,7 @@ export const CONTRATO = 1;
 /** Los códigos de error del contrato, en los dos sentidos. Uno que no esté aquí cuenta como «fallo». */
 export const CODIGOS = [
   "contrato", "sin_permiso", "no_existe", "entrada", "conflicto", "sin_guardar",
-  "cancelado", "solo_lectura", "disco_lleno", "sin_respuesta", "fallo",
+  "cancelado", "solo_lectura", "disco_lleno", "sin_respuesta", "exportando", "fallo",
 ] as const;
 export type Codigo = (typeof CODIGOS)[number];
 

@@ -618,11 +618,17 @@ export class Sesion {
     await this.guardando;
   }
 
+  /** Se están sacando láminas: cerrar ahora las dejaría a medias. */
+  exportando = false;
+
   async cerrar(): Promise<void> {
     let limite: ReturnType<typeof setTimeout> | undefined;
     const aTiempo = await Promise.race([this.guardarYa(), new Promise<boolean>((r) => (limite = setTimeout(() => r(false), LIMITE_AL_CERRAR)))]);
     clearTimeout(limite);
-    if (aTiempo) return;
+    if (aTiempo) {
+      if (this.exportando) throw new ErrorDelNucleo("exportando", "Se está exportando");
+      return;
+    }
     void this.dejarBorrador();
     throw this.porQueNoSeGuardo();
   }

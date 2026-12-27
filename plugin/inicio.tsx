@@ -139,7 +139,7 @@ function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, vie
     if (faltan) toast.warning(t.exportado(nombre), { description: t.exportadoSinFotos(faltan) });
     else toast.success(t.exportado(nombre));
   };
-  React.useEffect(() => () => sesion.ponerLienzo(clave, null), [sesion, clave]);
+  React.useEffect(() => () => ((sesion.exportando = false), sesion.ponerLienzo(clave, null)), [sesion, clave]);
   // Mientras la escena entra no se puede tocar: lo dibujado entonces se tomaría por
   // parte del fichero. Al acabar, el teclado vuelve al lienzo, si nadie más lo tiene.
   React.useEffect(() => {
@@ -187,7 +187,10 @@ function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, vie
         }}
         // Lo que va a una carpeta se dice una vez, al acabar.
         onExported={() => carpeta.current && avisarDeLoExportado(carpeta.current)}
-        onExporting={(empieza) => void (empieza ? toast.loading(t.exportando, { id: "exportar" }) : toast.dismiss("exportar"))}
+        onExporting={(empieza) => {
+          sesion.exportando = empieza;
+          void (empieza ? toast.loading(t.exportando, { id: "exportar" }) : toast.dismiss("exportar"));
+        }}
         onExportError={(e) => toast.error(porQueNoSeExporto(e, t), { duration: 10000 })}
         slides={slides}
         pageThumbnails

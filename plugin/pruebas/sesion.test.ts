@@ -87,6 +87,14 @@ const abierto = async (...o: Parameters<typeof montar>) => {
 const pasa = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe("abrir y guardar", () => {
+  it("mientras exporta no se cierra, y al acabar sí", async () => {
+    const m = await abierto();
+    m.sesion.exportando = true;
+    await expect(m.falso.cerrar()).rejects.toMatchObject({ codigo: "exportando" });
+    m.sesion.exportando = false;
+    await m.falso.cerrar();
+  });
+
   it("sin tocar nada no se escribe, ni con Ctrl+S ni al cerrar", async () => {
     const m = await abierto();
     m.dar();

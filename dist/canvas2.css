@@ -705,7 +705,9 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
 /* Las páginas van centradas en el hueco entre deshacer y zoom (izquierda) y el modo
    (derecha), dentro de lo que dejan los paneles. Si no caben ahí, suben una fila. El
    `* 999` hace de «si»: los porcentajes son del ancho del lienzo. */
-[data-canvas2] [data-canvas2-pages] { width: fit-content; margin-inline: auto; box-sizing: border-box; }
+/* Con muchas páginas no pasa de ese hueco: la fila se desplaza por dentro. Con `left` y `right` puestos, `stretch` es
+   justo el hueco (`fit-content` no basta: la fila no encoge). */
+[data-canvas2] [data-canvas2-pages] { width: fit-content; max-width: -moz-available; max-width: -webkit-fill-available; max-width: stretch; margin-inline: auto; box-sizing: border-box; }
 [data-canvas2]:not([data-canvas2-narrow]) [data-canvas2-pages] {
   --c2-tight: calc((690px - (100% - var(--c2-left) - var(--c2-right) - var(--canvas2-docked, 0px))) * 999);
   bottom: 12px;
