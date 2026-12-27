@@ -492,6 +492,26 @@ const PRUEBAS = [
     await volver.click({ timeout: 3000 });
     await volver.waitFor({ state: "detached" });
   }],
+  ["en estrecho, la hoja de paneles se cierra con Escape y al pulsar fuera", "", async (p) => {
+    await abierto(p);
+    await p.pagina.setViewportSize({ width: 640, height: 720 });
+    await p.pagina.waitForTimeout(600);
+    const hoja = p.marco.locator(".canvas2-mobile-sheet"), boton = p.marco.getByRole("button", { name: "Paneles", exact: true });
+    await boton.click();
+    await hoja.waitFor();
+    await p.foto("hoja-paneles");
+    await p.pagina.keyboard.press("Escape");
+    await hoja.waitFor({ state: "detached", timeout: 3000 });
+    await boton.click();
+    await hoja.getByRole("button", { name: "Capas" }).click();
+    await p.pagina.mouse.click(320, 300);
+    await hoja.waitFor({ state: "detached", timeout: 3000 });
+    // La X, como siempre.
+    await boton.click();
+    await hoja.waitFor();
+    await hoja.getByRole("button", { name: "Cerrar" }).click();
+    await hoja.waitFor({ state: "detached", timeout: 3000 });
+  }],
   ["con el marco escondido, se abre centrado al enseñarlo, y al volver no se mueve", "?sinabrir", async (p) => {
     await p.pagina.waitForFunction(() => window.nucleo);
     const ver = (si) => p.pagina.evaluate((si) => (document.querySelector("iframe").style.display = si ? "" : "none"), si);
