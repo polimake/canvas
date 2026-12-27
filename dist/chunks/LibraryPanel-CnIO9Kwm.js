@@ -591,9 +591,27 @@ function pageIsClear(api, pageId, insets) {
   const top = (page.y + scrollY) * zoom.value;
   return left >= insets.left - 1 && left + page.width * zoom.value <= width - insets.right + 1 && top >= insets.top - 1 && top + page.height * zoom.value <= height - insets.bottom + 1;
 }
+const waitingJump = /* @__PURE__ */ new WeakMap();
 function goToPage(api, pageId, opts) {
+  var _a;
+  (_a = waitingJump.get(api)) == null ? void 0 : _a();
   const frame = api.getSceneElements().find((e) => e.id === pageId);
   if (!frame) return;
+  const before = api.getAppState();
+  if (before.width === 0 || before.height === 0) {
+    const off = api.onChange(() => {
+      const now = api.getAppState();
+      if (now.width === 0 || now.height === 0) return;
+      stop();
+      if (now.scrollX === before.scrollX && now.scrollY === before.scrollY && now.zoom.value === before.zoom.value) goToPage(api, pageId, opts);
+    });
+    const stop = () => {
+      off();
+      waitingJump.delete(api);
+    };
+    waitingJump.set(api, stop);
+    return;
+  }
   lastJump.set(api, Date.now());
   api.scrollToContent(frame, {
     fitToViewport: true,
@@ -1645,7 +1663,7 @@ const DEFAULT_LABELS = {
     designHint: "Paneles con nombre a la izquierda, opciones arriba.",
     advancedHint: "Todo acoplado, con las capas siempre a mano.",
     slidesHint: "Diapositivas en fila, notas y botón Presentar.",
-    slidesTight: "Necesita más ancho: agranda la ventana. Mientras, se ve como Canva.",
+    slidesTight: "Necesita más ancho: agranda la ventana.",
     theme: "Tema del lienzo",
     themeApp: "Como la app",
     themeLight: "Claro",
@@ -1854,7 +1872,7 @@ const EN_LABELS = {
     designHint: "Named panels on the left, options on top.",
     advancedHint: "Everything docked, layers always at hand.",
     slidesHint: "Slides in a row, notes and a Present button.",
-    slidesTight: "Needs more width: enlarge the window. Until then, it looks like Canva.",
+    slidesTight: "Needs more width: enlarge the window.",
     theme: "Canvas theme",
     themeApp: "Same as the app",
     themeLight: "Light",
@@ -6435,8 +6453,42 @@ function ExcalidrawWorkspace({ panels, actions = [], openPanel, onOpenPanelChang
 function MobilePanels({ panels, actions = [], openPanel, onOpenPanelChange, closeLabel = "Cerrar" }) {
   const id = useId();
   const active = panels.find((panel) => panel.id === openPanel);
+  const sheet = useRef(null);
+  const close = useRef(onOpenPanelChange);
+  close.current = onOpenPanelChange;
+  const open = Boolean(active);
+  useEffect(() => {
+    const el = sheet.current;
+    const canvas = el == null ? void 0 : el.closest(".canvas2-workspace");
+    if (!open || !el || !canvas) return;
+    const hidden = () => getComputedStyle(el).visibility === "hidden";
+    const onKey = (e) => {
+      const target = e.target;
+      if (e.key !== "Escape" || isTypingTarget(e.target) || hidden()) return;
+      if (target !== document.body && !canvas.contains(target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close.current(null);
+    };
+    let outside = false;
+    const onDown = (e) => {
+      const target = e.target;
+      outside = canvas.contains(target) && !el.contains(target) && !target.closest(".canvas2-panels-button") && !hidden();
+    };
+    const onUp = () => {
+      if (outside) close.current(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [open]);
   if (!active) return null;
-  return /* @__PURE__ */ jsxs("section", { className: "canvas2-mobile-sheet", role: "region", "aria-label": active.title, children: [
+  return /* @__PURE__ */ jsxs("section", { ref: sheet, className: "canvas2-mobile-sheet", role: "region", "aria-label": active.title, children: [
     /* @__PURE__ */ jsxs("header", { children: [
       /* @__PURE__ */ jsxs("div", { className: "canvas2-mobile-tabs", children: [
         panels.map((panel) => /* @__PURE__ */ jsx(
@@ -7007,6 +7059,10 @@ function Filmstrip({
     thumb == null ? void 0 : thumb.focus({ preventScroll: true });
     return Boolean(thumb);
   };
+  useEffect(() => {
+    var _a;
+    if ((_a = listRef.current) == null ? void 0 : _a.contains(document.activeElement)) followUntil.current = Date.now() + 600;
+  }, [activeId]);
   useEffect(() => {
     if (!activeId || Date.now() > followUntil.current) return;
     if (focusSlide(activeId)) followUntil.current = 0;
@@ -11392,4 +11448,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-B2leIZVn.js.map
+//# sourceMappingURL=LibraryPanel-CnIO9Kwm.js.map

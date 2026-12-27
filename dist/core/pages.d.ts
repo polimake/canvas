@@ -181,6 +181,13 @@ export declare const getPageInsets: (api: ExcalidrawImperativeAPI) => PageInsets
 export declare function isPageFitted(api: ExcalidrawImperativeAPI, pageId: string): boolean;
 /** ¿Se ve la página entera, sin nada que la tape a los lados? */
 export declare function pageIsClear(api: ExcalidrawImperativeAPI, pageId: string, insets: PageInsets): boolean;
+/**
+ * Lleva la vista a una página.
+ *
+ * Con el lienzo escondido (mide 0) no hay hueco donde encajarla: salía al 10 % y
+ * en la esquina, y así se quedaba al enseñarlo. Se encaja en cuanto tiene tamaño,
+ * salvo que entretanto algo haya llevado la vista a otro sitio.
+ */
 export declare function goToPage(api: ExcalidrawImperativeAPI, pageId: string, opts?: {
     coverage?: number;
 }): void;
