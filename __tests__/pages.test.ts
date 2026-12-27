@@ -446,6 +446,34 @@ describe('single-undo + ordering guarantees', () => {
       const opciones = (scroll.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
       expect(opciones).toEqual({ fitToViewport: true, animate: true, duration: 300, ...esperado });
     });
+
+    /** Un lienzo escondido: mide 0 hasta que se enseña. */
+    const escondido = () => {
+      const { api } = fakeApi([frame('p1', 0, 0, 1080, 1350), frame('p2', 1200, 0, 1080, 1350)]);
+      const poner = (appState: Record<string, unknown>) => api.updateScene({ appState } as never);
+      poner({ width: 0, height: 0, scrollX: 0, scrollY: 0, zoom: { value: 1 } });
+      return { api, poner, scroll: vi.spyOn(api, 'scrollToContent') };
+    };
+
+    it('con el lienzo escondido, encaja una vez, al tener tamaño, la última que se pidió', () => {
+      const { api, poner, scroll } = escondido();
+      goToPage(api as any, 'p1');
+      goToPage(api as any, 'p2');
+      poner({ selectedElementIds: {} });
+      expect(scroll).not.toHaveBeenCalled();
+      poner({ width: 1280, height: 700 });
+      poner({ width: 1000, height: 700 });
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect((scroll.mock.calls[0] as unknown[])[0]).toMatchObject({ id: 'p2' });
+    });
+
+    it('y si entretanto la vista se ha ido a otro sitio, no la mueve', () => {
+      const { api, poner, scroll } = escondido();
+      goToPage(api as any, 'p1');
+      poner({ scrollX: 300 });
+      poner({ width: 1280, height: 700 });
+      expect(scroll).not.toHaveBeenCalled();
+    });
   });
 
   describe('focusLayer', () => {

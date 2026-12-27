@@ -547,13 +547,39 @@ export function pageIsClear(api: ExcalidrawImperativeAPI, pageId: string, insets
     && top >= insets.top - 1 && top + page.height * zoom.value <= height - insets.bottom + 1;
 }
 
+/** El salto que espera a que el lienzo se vea (`goToPage`): cómo dejar de esperarlo. */
+const waitingJump = new WeakMap<object, () => void>();
+
+/**
+ * Lleva la vista a una página.
+ *
+ * Con el lienzo escondido (mide 0) no hay hueco donde encajarla: salía al 10 % y
+ * en la esquina, y así se quedaba al enseñarlo. Se encaja en cuanto tiene tamaño,
+ * salvo que entretanto algo haya llevado la vista a otro sitio.
+ */
 export function goToPage(
   api: ExcalidrawImperativeAPI,
   pageId: string,
   opts?: { coverage?: number },
 ): void {
+  waitingJump.get(api)?.();
   const frame = api.getSceneElements().find((e) => e.id === pageId);
   if (!frame) return;
+  const before = api.getAppState();
+  if (before.width === 0 || before.height === 0) {
+    const off = api.onChange(() => {
+      const now = api.getAppState();
+      if (now.width === 0 || now.height === 0) return;
+      stop();
+      if (now.scrollX === before.scrollX && now.scrollY === before.scrollY && now.zoom.value === before.zoom.value) goToPage(api, pageId, opts);
+    });
+    const stop = () => {
+      off();
+      waitingJump.delete(api);
+    };
+    waitingJump.set(api, stop);
+    return;
+  }
   lastJump.set(api, Date.now());
   api.scrollToContent(frame, {
     fitToViewport: true,

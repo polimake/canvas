@@ -492,6 +492,34 @@ const PRUEBAS = [
     await volver.click({ timeout: 3000 });
     await volver.waitFor({ state: "detached" });
   }],
+  ["con el marco escondido, se abre centrado al enseñarlo, y al volver no se mueve", "?sinabrir", async (p) => {
+    await p.pagina.waitForFunction(() => window.nucleo);
+    const ver = (si) => p.pagina.evaluate((si) => (document.querySelector("iframe").style.display = si ? "" : "none"), si);
+    await ver(false);
+    await p.pagina.evaluate(() => void (window.abierto = nucleo.abrir("ref-opaca", "Prueba.excalidraw")));
+    await p.pagina.evaluate(() => abierto);
+    await p.pagina.waitForTimeout(3000);
+    await ver(true);
+    await p.pagina.waitForTimeout(1000);
+    await p.foto("abierto-escondido");
+    const donde = async () => {
+      const { x, y } = await p.marco.locator('[data-testid="canvas2-page-label"]').first().boundingBox();
+      return [Math.round(x), Math.round(y), await p.marco.locator(".reset-zoom-button").innerText()].join();
+    };
+    const [x, , zoom] = (await donde()).split(",");
+    assert.equal(zoom, "50%");
+    assert.ok(x > 200 && x < 500, `la página empieza en ${x}`);
+    // Movida a mano, esconderlo y volver no la recoloca.
+    await p.pagina.mouse.move(640, 400);
+    await p.pagina.mouse.wheel(0, 150);
+    await p.pagina.waitForTimeout(500);
+    const movida = await donde();
+    await ver(false);
+    await p.pagina.waitForTimeout(500);
+    await ver(true);
+    await p.pagina.waitForTimeout(1000);
+    assert.equal(await donde(), movida);
+  }],
   ["con contraste alto se ven los colores, la opacidad, lo marcado y las formas", "", async (p) => {
     await p.pagina.emulateMedia({ forcedColors: "active" });
     await abierto(p);
