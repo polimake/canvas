@@ -21,6 +21,20 @@ export const isExcalidrawMobile = (width: number, height: number): boolean =>
 export const MOBILE_TOOLBAR_HEIGHT = 62;
 
 /**
+ * De pie hay una segunda fila bajo esa barra: el modo (Ver · Comentar · Editar) a la
+ * izquierda, y el candado y la mano de Excalidraw a la derecha. Llega hasta aquí.
+ */
+export const MOBILE_CHROME_HEIGHT = 114;
+
+/**
+ * ¿Es un teléfono tumbado? Ahí esas dos piezas quedan en las esquinas, a los lados de
+ * la página, y no hay alto para reservarles una fila. No basta con que sea bajo:
+ * dentro de una app, un teléfono DE PIE deja menos de 500 px (un iPhone en Studio, 478).
+ */
+export const isLyingPhone = (width: number, height: number): boolean =>
+  height < EXCALIDRAW_MOBILE.landscapeHeight && width >= 560;
+
+/**
  * Presentación pone su tira, su barra y su panel alrededor de la diapositiva:
  * por debajo de este ancho no le queda sitio, aunque Excalidraw no esté en móvil.
  */

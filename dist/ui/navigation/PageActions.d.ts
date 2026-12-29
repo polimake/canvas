@@ -10,8 +10,10 @@ export interface PageActionsProps {
      * que quede debajo de ella no se pinta. «Eliminar página» caía sobre «Texto».
      */
     narrow?: boolean;
+    /** Con `narrow`, hasta dónde llega lo que flota arriba. Sin decirlo, su barra. */
+    coveredTop?: number;
     /** Textos, inyectados por el host (ver labels.ts). */
     labels?: PartialLabels;
 }
-export declare function PageActions({ api, activePageId, theme, onActiveChange, narrow, labels: labelsProp, }: PageActionsProps): import("react").JSX.Element | null;
+export declare function PageActions({ api, activePageId, theme, onActiveChange, narrow, coveredTop, labels: labelsProp, }: PageActionsProps): import("react").JSX.Element | null;
 //# sourceMappingURL=PageActions.d.ts.map

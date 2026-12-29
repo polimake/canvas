@@ -1,5 +1,7 @@
 /// <reference types="react" />
 import type { ExcalidrawElement } from "../element/types";
+/** El papel de una página de `@polimake/canvas`: fijo siempre, no es de nadie. */
+export declare const isPagePaper: (element: ExcalidrawElement) => boolean;
 export declare const actionToggleElementLock: {
     name: "toggleElementLock";
     label: (elements: readonly ExcalidrawElement[], appState: Readonly<import("../types").AppState>, app: import("../types").AppClassProperties) => "labels.elementLock.unlock" | "labels.elementLock.lock" | "labels.elementLock.lockAll" | "labels.elementLock.unlockAll";

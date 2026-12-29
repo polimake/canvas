@@ -56,7 +56,7 @@ export interface Canvas2Labels {
         openPanel: string;
         showPanels: string;
         hidePanels: string;
-        /** La herramienta de marcos de «Más herramientas»: Excalidraw no la trae en español. */
+        /** La herramienta de marcos. En «Más herramientas» sale el nombre que le da Excalidraw. */
         frameTool: string;
         /** @deprecated Ya no se pinta (el menú no ofrece buscar); se queda para no romper a quien la pasa. */
         findOnCanvas: string;

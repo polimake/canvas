@@ -1,12 +1,22 @@
 import React from "react";
 import type { FontFamilyValues } from "../../element/types";
 import "./FontPicker.scss";
-export declare const DEFAULT_FONTS: {
-    value: number;
-    icon: import("react/jsx-runtime").JSX.Element;
-    text: string;
-    testId: string;
-}[];
+export declare const DEFAULT_FONTS: readonly [{
+    readonly value: number;
+    readonly icon: import("react/jsx-runtime").JSX.Element;
+    readonly label: "labels.handDrawn";
+    readonly testId: "font-family-hand-drawn";
+}, {
+    readonly value: number;
+    readonly icon: import("react/jsx-runtime").JSX.Element;
+    readonly label: "labels.normal";
+    readonly testId: "font-family-normal";
+}, {
+    readonly value: number;
+    readonly icon: import("react/jsx-runtime").JSX.Element;
+    readonly label: "labels.code";
+    readonly testId: "font-family-code";
+}];
 export declare const isDefaultFont: (fontFamily: number | null) => boolean;
 interface FontPickerProps {
     isOpened: boolean;

@@ -98,10 +98,16 @@ la de npm. Encima:
 | `polimake.2` (sin recompilar) | `UIOptions.hostFonts`: las letras del host y de la marca salen en el selector de letra, que solo enseñaba las de serie; se cargaban y no había cómo elegirlas. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js` y sus tipos. | `components/FontPicker/FontPickerList.tsx`, `types.ts` |
 | `polimake.2` (sin recompilar) | Ctrl y un recuadro alrededor de parte de un grupo elige solo eso, igual que Ctrl+clic: elegía el grupo entero, y con el grupo ya elegido y empezando dentro no elegía nada. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js`. | `components/App.tsx` (`onPointerMoveFromPointerDownHandler`) |
 | `polimake.2` (sin recompilar) | El «(Alt-Click)» del relleno rayado se traduce (`labels.altClick`), y al cambiar de idioma con un texto elegido cambian también los nombres de las letras rápidas, que se quedaban en el de antes. Aplicado igual, a mano, en `excalidraw-dist/dist/prod/index.js`, `chunk-6U3AYISY.js` (el inglés) y el `es-ES`. | `actions/actionProperties.tsx`, `locales/` |
+| `polimake.3` | Ctrl+D da índice fraccionario propio a las copias. Con el del original, su build de desarrollo lanza y el duplicado se pierde. Su rama principal ya lo hace igual: al traerla, este parche sobra. | `actions/actionDuplicateSelection.tsx` |
+| `polimake.3` | `UIOptions.helpButton`, `.hints` y `.defaultSidebarTrigger`: con `false` no se pintan la Ayuda, las pistas ni el botón de Biblioteca (su barra lateral se queda: el buscador del menú se abre en ella). Con `aiEnabled={false}` se van también la cabecera «Generate» y Mermaid. En español, la herramienta de marcos es «Marco». | `components/LayerUI.tsx`, `MobileMenu.tsx`, `footer/Footer.tsx` y `Actions.tsx`; `locales/es-ES.json` |
+| `polimake.3` | Prop `historyIgnoresSelection`: seleccionar no es un paso de deshacer, como en Canva. Además, deshacer un texto nuevo ya no se queda a medias dejando uno vacío. | `components/App.tsx` (donde se graba), `change.ts`, `history.ts` |
+| `polimake.3` | Mayúsculas+flecha mueve 10 px (de serie, 5) y cada toque se puede deshacer. La flecha sola sigue como en el original: no se deshace hasta el siguiente cambio. | `constants.ts`, `components/App.tsx` |
+
+Los cuatro de `polimake.3` los comprueba `__tests__/excalidrawComoCanva.test.tsx`, que
+monta el lienzo con el paquete compilado.
 
 Candidatos, de más a menos código que nos ahorran:
 
-- Sacar su historial por la API (hoy `src/core/gestures.ts` sustituye deshacer y rehacer).
 - Poder borrar entradas del mapa de ficheros (`src/core/media.ts`).
 - Medidas reales de nuestras fuentes y nuestras familias en su selector (`src/core/fonts.ts`).
 - Vídeo como elemento propio (`src/core/video.ts`).

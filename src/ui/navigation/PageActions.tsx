@@ -47,6 +47,11 @@ import {
 const OFFSET_Y = 30;
 /** Lo que ocupan las acciones a la derecha del rótulo de la página activa. */
 const ACTIONS_W = 172;
+/** En el teléfono: ancho de cada botón con su hueco, y lo que se guarda para el nombre. */
+const ACTION_W = 28;
+const PHONE_NAME_W = 92;
+/** Lo que crece la papelera al pedir confirmación. */
+const CONFIRM_W = 52;
 /** Lo que añade el botón de tamaño cuando dice las medidas en vez de un icono. */
 const SIZE_TEXT_W = 84;
 /** Con menos sitio que esto para el nombre, las acciones suben a su propia fila. */
@@ -67,6 +72,8 @@ export interface PageActionsProps {
    * que quede debajo de ella no se pinta. «Eliminar página» caía sobre «Texto».
    */
   narrow?: boolean;
+  /** Con `narrow`, hasta dónde llega lo que flota arriba. Sin decirlo, su barra. */
+  coveredTop?: number;
   /** Textos, inyectados por el host (ver labels.ts). */
   labels?: PartialLabels;
 }
@@ -89,6 +96,7 @@ export function PageActions({
   theme = 'light',
   onActiveChange,
   narrow = false,
+  coveredTop = MOBILE_TOOLBAR_HEIGHT,
   labels: labelsProp,
 }: PageActionsProps) {
   const L = mergeLabels(labelsProp);
@@ -170,7 +178,7 @@ export function PageActions({
 
   // Un nombre a medio escribir no sobrevive a que su rótulo se esconda: volvería a
   // salir solo, con el teclado abierto.
-  const hidden = (p: Placed) => narrow && p.top < MOBILE_TOOLBAR_HEIGHT;
+  const hidden = (p: Placed) => narrow && p.top < coveredTop;
   const renamingHidden = Boolean(renaming && placed.some((p) => p.page.id === renaming.id && hidden(p)));
   useEffect(() => {
     if (!renamingHidden) return;
@@ -178,7 +186,7 @@ export function PageActions({
     setRenaming(null);
   }, [renamingHidden]);
 
-  // Debajo de la barra de herramientas del móvil no se pinta nada (ver `narrow`).
+  // Debajo de lo que flota arriba en el móvil no se pinta nada (ver `narrow`).
   const visible = placed.filter((p) => !hidden(p));
   const active = visible.find((p) => p.page.id === activePageId) ?? null;
 
@@ -203,7 +211,19 @@ export function PageActions({
   const pageCount = placed.length;
   const sizeText = Boolean(active && active.width >= ROOM_FOR_SIZE_TEXT);
   // En una página estrecha (Ver todas) pisaban su nombre, y hasta el de la de al lado.
-  const raised = Boolean(active && active.width < ACTIONS_W + NAME_W && (!narrow || active.top - 28 >= MOBILE_TOOLBAR_HEIGHT));
+  // En el teléfono no hay alto para otra fila: ahí cede el nombre (`nameEnd`).
+  const raised = Boolean(active && !narrow && active.width < ACTIONS_W + NAME_W);
+
+  // En el teléfono la hoja puede ser más estrecha que sus botones, y del nombre
+  // quedaba «Pá…» o iba por debajo de ellos. Si no caben los dos, el nombre se pega
+  // a la izquierda de los botones, asomando de la hoja: aquí, dónde acaba.
+  let nameEnd: number | null = null;
+  if (narrow && active) {
+    const { index, locked } = active.page;
+    const buttons = (index > 0 ? 1 : 0) + (index < pageCount - 1 ? 1 : 0) + (locked ? 3 : 4);
+    const actions = buttons * ACTION_W + (armedDelete ? CONFIRM_W : 0);
+    if (active.width < actions + PHONE_NAME_W) nameEnd = active.left + active.width - actions - 4;
+  }
 
   const select = (id: string) => {
     onActiveChange?.(id);
@@ -257,7 +277,14 @@ export function PageActions({
           const editing = renaming?.id === page.id;
           // Con poco zoom la hoja es estrecha: el rótulo no pasa de su ancho
           // (menos lo de las acciones, en la activa) y se corta con «…».
-          const maxWidth = Math.max(28, width - (isActive && !raised ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
+          let maxWidth = Math.max(28, width - (isActive && !raised ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
+          const beside = isActive && nameEnd !== null;
+          if (beside) maxWidth = PHONE_NAME_W;
+          else if (nameEnd !== null && left < nameEnd) {
+            // La hoja de antes cede el sitio; si no le queda, su número está en la tira.
+            maxWidth = Math.min(maxWidth, nameEnd - PHONE_NAME_W - 8 - left);
+            if (maxWidth < 48) return null;
+          }
           return (
             <div
               key={page.id}
@@ -268,7 +295,7 @@ export function PageActions({
               onDoubleClick={() => { if (!page.locked) { renameDone.current = false; setRenaming({ id: page.id, value: page.name, original: page.name }); } }}
               style={{
                 position: 'absolute',
-                left,
+                ...(beside ? { right: `calc(100% - ${nameEnd}px)` } : { left }),
                 top,
                 maxWidth,
                 height: 24,

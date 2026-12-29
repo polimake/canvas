@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EXCALIDRAW_MOBILE, isExcalidrawMobile } from '../src/core/mobile';
+import { EXCALIDRAW_MOBILE, isExcalidrawMobile, isLyingPhone } from '../src/core/mobile';
 
 describe('el modo móvil del lienzo', () => {
   it('cambia en los mismos números que Excalidraw', () => {
@@ -21,5 +21,13 @@ describe('el modo móvil del lienzo', () => {
     ['ventana ancha y baja', 1366, 400, false],
   ])('%s', (_nombre, ancho, alto, movil) => {
     expect(isExcalidrawMobile(ancho, alto)).toBe(movil);
+  });
+
+  it('un teléfono de pie dentro de una app es bajo, pero no está tumbado', () => {
+    expect(isLyingPhone(932, 382)).toBe(true);
+    expect(isLyingPhone(667, 327)).toBe(true);
+    // Un iPhone 15 y un iPhone SE dentro de Studio.
+    expect(isLyingPhone(393, 478)).toBe(false);
+    expect(isLyingPhone(375, 372)).toBe(false);
   });
 });

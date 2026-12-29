@@ -1,5 +1,5 @@
 import { jsxs, jsx, Fragment as Fragment$1 } from "react/jsx-runtime";
-import { useState, useRef, useEffect, Fragment, useLayoutEffect, useMemo, useCallback, isValidElement, useId, useReducer } from "react";
+import { useState, useRef, useEffect, Fragment, useLayoutEffect, useMemo, useCallback, isValidElement, useId } from "react";
 import "./excal-B9VCWE94.js";
 import { CaptureUpdateAction, newElementWith, convertToExcalidrawElements, restore, serializeAsJSON, exportToCanvas, exportToBlob, exportToSvg, FONT_FAMILY, MainMenu, viewportCoordsToSceneCoords, useI18n, getVisibleSceneBounds, Excalidraw, getNonDeletedElements } from "@excalidraw/excalidraw";
 import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MARKER, h as framesInDocumentOrder, s as sceneToDocument, f as documentToPptx, n as notesOf, t as transitionOf, j as isSkippedFrame, S as SLIDE_NOTES_KEY, a as SLIDE_SKIP_KEY, b as SLIDE_TRANSITION_KEY, k as SLIDE_TRANSITIONS } from "./documentToPptx-CMWe-xWo.js";
@@ -346,6 +346,8 @@ function scaled(e, kx, ky = kx) {
 const EXCALIDRAW_MOBILE = { width: 730, landscapeWidth: 1e3, landscapeHeight: 500 };
 const isExcalidrawMobile = (width, height) => width < EXCALIDRAW_MOBILE.width || height < EXCALIDRAW_MOBILE.landscapeHeight && width < EXCALIDRAW_MOBILE.landscapeWidth;
 const MOBILE_TOOLBAR_HEIGHT = 62;
+const MOBILE_CHROME_HEIGHT = 114;
+const isLyingPhone = (width, height) => height < EXCALIDRAW_MOBILE.landscapeHeight && width >= 560;
 const SLIDES_MIN_WIDTH = 861;
 const lacksRoomForSlides = (width, height) => width < SLIDES_MIN_WIDTH || isExcalidrawMobile(width, height);
 const DEFAULT_PAGE_SIZE = { width: 1080, height: 1350 };
@@ -557,15 +559,38 @@ function insetViewport(api, coverage) {
   const insets = pageInsets.get(api);
   return insets ? { viewportZoomFactor: coverage ?? INSET_COVERAGE, canvasOffsets: insets } : null;
 }
+const PHONE_COVERED = 0.25;
+const PHONE_MIN_WIDTH = 0.5;
+function phoneFit(screen, page, insets, coverage = 1) {
+  const wide = screen.width - insets.left - insets.right;
+  const tall = screen.height - insets.top - insets.bottom;
+  const whole = tall / page.height;
+  const readable = Math.min(whole / (1 - PHONE_COVERED), wide / page.width * PHONE_MIN_WIDTH);
+  const fit = Math.min(wide / page.width, Math.max(whole, readable)) * coverage;
+  const zoom = Math.max(0.1, Math.floor(fit * 100 + 1e-6) / 100);
+  const height = page.height * zoom;
+  return {
+    zoom,
+    left: insets.left + (wide - page.width * zoom) / 2,
+    top: insets.top + Math.max(0, (tall - height) / 2),
+    // Más alta que el hueco, va pegada arriba.
+    canvasOffsets: { ...insets, bottom: height > tall ? screen.height - insets.top - height : insets.bottom }
+  };
+}
 const PAGE_LABEL_HEIGHT = 34;
 const PAGE_STRIP_HEIGHT = 60;
 function pageViewport(api, page, coverage) {
+  const { width, height, viewModeEnabled } = api.getAppState();
+  const insets = pageInsets.get(api);
+  if (insets && isExcalidrawMobile(width, height)) {
+    const { zoom: zoom2, canvasOffsets } = phoneFit({ width, height }, page, insets, coverage);
+    return { viewportZoomFactor: 1, minZoom: zoom2, maxZoom: zoom2, canvasOffsets };
+  }
   const inset = insetViewport(api, coverage);
   if (inset) return inset;
-  const { width, height, viewModeEnabled } = api.getAppState();
   const centered = { viewportZoomFactor: Math.min(1, Math.max(0.1, coverage ?? PAGE_VIEWPORT_COVERAGE)) };
   if (viewModeEnabled || !isExcalidrawMobile(width, height)) return centered;
-  const top = MOBILE_TOOLBAR_HEIGHT + PAGE_LABEL_HEIGHT;
+  const top = (isLyingPhone(width, height) ? MOBILE_TOOLBAR_HEIGHT : MOBILE_CHROME_HEIGHT) + PAGE_LABEL_HEIGHT;
   const zoom = (free, factor = 1) => Math.max(1, Math.floor(Math.min(width / page.width, free / page.height) * factor * 10));
   const centeredTop = (height - page.height * zoom(height, centered.viewportZoomFactor) / 10) / 2;
   if (centeredTop >= top) return centered;
@@ -578,8 +603,13 @@ function isPageFitted(api, pageId) {
   if (Date.now() - (lastJump.get(api) ?? 0) < JUMP_MS) return true;
   const insets = pageInsets.get(api);
   const page = api.getSceneElements().find((e) => e.id === pageId);
-  if (!insets || !page || !pageIsClear(api, pageId, insets)) return false;
-  const { width, height, zoom } = api.getAppState();
+  if (!insets || !page) return false;
+  const { width, height, zoom, scrollX, scrollY } = api.getAppState();
+  if (isExcalidrawMobile(width, height)) {
+    const fit2 = phoneFit({ width, height }, page, insets);
+    return Math.abs(fit2.zoom - zoom.value) < 5e-3 && Math.abs((page.x + scrollX) * zoom.value - fit2.left) < 2 && Math.abs((page.y + scrollY) * zoom.value - fit2.top) < 2;
+  }
+  if (!pageIsClear(api, pageId, insets)) return false;
   const fit = Math.min((width - insets.left - insets.right) / page.width, (height - insets.top - insets.bottom) / page.height) * INSET_COVERAGE;
   return Math.abs(Math.max(1, Math.floor(fit * 10)) / 10 - zoom.value) < 5e-3;
 }
@@ -4103,6 +4133,9 @@ function PageSizePicker({
 }
 const OFFSET_Y = 30;
 const ACTIONS_W = 172;
+const ACTION_W = 28;
+const PHONE_NAME_W = 92;
+const CONFIRM_W = 52;
 const SIZE_TEXT_W = 84;
 const NAME_W = 64;
 const ROOM_FOR_SIZE_TEXT = 340;
@@ -4117,6 +4150,7 @@ function PageActions({
   theme = "light",
   onActiveChange,
   narrow = false,
+  coveredTop = MOBILE_TOOLBAR_HEIGHT,
   labels: labelsProp
 }) {
   const L = mergeLabels(labelsProp);
@@ -4178,7 +4212,7 @@ function PageActions({
       window.removeEventListener("keydown", onKey, true);
     };
   }, [sizeOpen]);
-  const hidden = (p) => narrow && p.top < MOBILE_TOOLBAR_HEIGHT;
+  const hidden = (p) => narrow && p.top < coveredTop;
   const renamingHidden = Boolean(renaming && placed.some((p) => p.page.id === renaming.id && hidden(p)));
   useEffect(() => {
     if (!renamingHidden) return;
@@ -4204,7 +4238,14 @@ function PageActions({
   if (placed.length === 0) return null;
   const pageCount = placed.length;
   const sizeText = Boolean(active && active.width >= ROOM_FOR_SIZE_TEXT);
-  const raised = Boolean(active && active.width < ACTIONS_W + NAME_W && (!narrow || active.top - 28 >= MOBILE_TOOLBAR_HEIGHT));
+  const raised = Boolean(active && !narrow && active.width < ACTIONS_W + NAME_W);
+  let nameEnd = null;
+  if (narrow && active) {
+    const { index, locked } = active.page;
+    const buttons = (index > 0 ? 1 : 0) + (index < pageCount - 1 ? 1 : 0) + (locked ? 3 : 4);
+    const actions = buttons * ACTION_W + (armedDelete ? CONFIRM_W : 0);
+    if (active.width < actions + PHONE_NAME_W) nameEnd = active.left + active.width - actions - 4;
+  }
   const select = (id) => {
     onActiveChange == null ? void 0 : onActiveChange(id);
     goToPage(api, id);
@@ -4248,7 +4289,13 @@ function PageActions({
       const isActive = page.id === activePageId;
       const custom = !isDefaultPageName(page.name);
       const editing = (renaming == null ? void 0 : renaming.id) === page.id;
-      const maxWidth = Math.max(28, width - (isActive && !raised ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
+      let maxWidth = Math.max(28, width - (isActive && !raised ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
+      const beside = isActive && nameEnd !== null;
+      if (beside) maxWidth = PHONE_NAME_W;
+      else if (nameEnd !== null && left < nameEnd) {
+        maxWidth = Math.min(maxWidth, nameEnd - PHONE_NAME_W - 8 - left);
+        if (maxWidth < 48) return null;
+      }
       return /* @__PURE__ */ jsxs(
         "div",
         {
@@ -4266,7 +4313,7 @@ function PageActions({
           },
           style: {
             position: "absolute",
-            left,
+            ...beside ? { right: `calc(100% - ${nameEnd}px)` } : { left },
             top,
             maxWidth,
             height: 24,
@@ -6758,17 +6805,19 @@ const isWideWidth = (width) => width >= 1800;
 const SHEET = 0.46;
 function workspaceChrome(s) {
   if (s.narrow) {
-    if (s.height < 500) return { panel: 0, left: 0, right: 0, insets: null };
+    if (s.lying) return { panel: 0, left: 0, right: 0, insets: null, coveredTop: MOBILE_TOOLBAR_HEIGHT };
     const bottom = s.panelOpen ? Math.round(s.height * SHEET) + GAP : s.viewMode ? 84 : 156;
-    const top = s.viewMode ? 60 : s.panelOpen ? 62 + PAGE_LABEL : 112 + PAGE_LABEL;
-    return { panel: 0, left: 0, right: 0, insets: { top, right: GAP, bottom, left: GAP } };
+    const coveredTop2 = s.panelOpen ? MOBILE_TOOLBAR_HEIGHT : MOBILE_CHROME_HEIGHT;
+    const top = s.viewMode ? 60 : coveredTop2 + PAGE_LABEL;
+    return { panel: 0, left: 0, right: 0, insets: { top, right: GAP, bottom, left: GAP }, coveredTop: coveredTop2 };
   }
+  const coveredTop = 0;
   const label = s.viewMode ? 0 : PAGE_LABEL;
   const strip = s.compact && s.panelOpen ? 128 : 76;
   if (s.workspace === "design") {
     const panel2 = s.compact ? 296 : s.wide ? 340 : 320;
     const left = s.hasPanels ? RAIL + (s.panelOpen ? panel2 : 0) : 0;
-    return { panel: panel2, left, right: 0, insets: { top: 60 + label, right: 16, bottom: strip, left: left + 16 } };
+    return { panel: panel2, left, right: 0, coveredTop, insets: { top: 60 + label, right: 16, bottom: strip, left: left + 16 } };
   }
   if (s.workspace === "advanced") {
     const panel2 = s.compact ? 272 : 300;
@@ -6778,6 +6827,7 @@ function workspaceChrome(s) {
       panel: panel2,
       left,
       right: right2,
+      coveredTop,
       insets: { top: OPTIONS_BAR + PAGE_TABS + label + 8, right: right2 + 16, bottom: STATUS_BAR + 16, left: left + 16 }
     };
   }
@@ -6787,6 +6837,7 @@ function workspaceChrome(s) {
     panel,
     left: 0,
     right,
+    coveredTop,
     insets: { top: 60 + label, right: right + 16, bottom: strip, left: s.viewMode ? 16 : 76 }
   };
 }
@@ -9343,219 +9394,8 @@ function useImportSlides({ api, importer, labels, afterPageId, onImported }) {
     ] })
   };
 }
-function indexDuplicates(next, prev) {
-  var _a, _b;
-  const before = new Set(prev.map((el) => el.id));
-  const out = next;
-  for (let i = 0; i < out.length; i++) {
-    const el = out[i];
-    if (before.has(el.id)) continue;
-    const lower = ((_a = out[i - 1]) == null ? void 0 : _a.index) ?? null;
-    if (lower === null) continue;
-    let j = i + 1;
-    while (j < out.length && !before.has(out[j].id)) j++;
-    const following = ((_b = out[j]) == null ? void 0 : _b.index) ?? null;
-    const upper = following !== null && following > lower ? following : null;
-    if (el.index && lower < el.index && (upper === null || el.index < upper)) continue;
-    el.index = keyAfter(lower, upper);
-  }
-  return out;
-}
-const DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-function keyAfter(lower, upper) {
-  const tail = upper !== null && upper.startsWith(lower) ? upper.slice(lower.length) : null;
-  return lower + midpoint("", tail);
-}
-function midpoint(a, b) {
-  const zero = DIGITS[0];
-  if (b !== null) {
-    let n = 0;
-    while ((a[n] ?? zero) === b[n]) n++;
-    if (n > 0) return b.slice(0, n) + midpoint(a.slice(n), b.slice(n));
-  }
-  const digitA = a ? DIGITS.indexOf(a[0]) : 0;
-  const digitB = b !== null ? DIGITS.indexOf(b[0]) : DIGITS.length;
-  if (digitB - digitA > 1) return DIGITS[Math.round(0.5 * (digitA + digitB))];
-  if (b !== null && b.length > 1) return b.slice(0, 1);
-  return DIGITS[digitA] + midpoint(a.slice(1), null);
-}
 function copyDropEffect(effectAllowed) {
   return effectAllowed === "move" || effectAllowed === "linkMove" ? "move" : "copy";
-}
-const SELECTION_KEYS = /* @__PURE__ */ new Set([
-  "selectedElementIds",
-  "selectedGroupIds",
-  "editingGroupId",
-  "selectedLinearElementId",
-  "editingLinearElementId",
-  "croppingElementId"
-]);
-function isSelectionOnlyEntry(entry) {
-  var _a, _b, _c;
-  if (!((_b = (_a = entry.elementsChange) == null ? void 0 : _a.isEmpty) == null ? void 0 : _b.call(_a))) return false;
-  const delta = (_c = entry.appStateChange) == null ? void 0 : _c.delta;
-  if (!delta) return false;
-  const keys = [...Object.keys(delta.deleted ?? {}), ...Object.keys(delta.inserted ?? {})];
-  return keys.every((key) => SELECTION_KEYS.has(key));
-}
-function dropSelectionOnlyTail(stack) {
-  let dropped = 0;
-  while (stack.length && isSelectionOnlyEntry(stack[stack.length - 1])) {
-    stack.pop();
-    dropped++;
-  }
-  return dropped;
-}
-function hasRealEntry(stack) {
-  return !!(stack == null ? void 0 : stack.some((entry) => !isSelectionOnlyEntry(entry)));
-}
-function historyIsBusy(appState, app) {
-  var _a;
-  return !!(appState.multiElement || appState.resizingElement || appState.editingTextElement || appState.newElement || appState.selectedElementsAreBeingDragged || appState.selectionElement || ((_a = app == null ? void 0 : app.flowChartCreator) == null ? void 0 : _a.isCreatingChart));
-}
-function performHistory(direction, elements, appState, app) {
-  const history = app == null ? void 0 : app.history;
-  const store = app == null ? void 0 : app.store;
-  if (!history || !store || historyIsBusy(appState, app)) return null;
-  const stack = direction === "undo" ? history.undoStack : history.redoStack;
-  let map = new Map(elements.map((el) => [el.id, el]));
-  let state = appState;
-  let applied = false;
-  for (let guard = 0; guard < 4; guard++) {
-    dropSelectionOnlyTail(stack);
-    const result = history[direction](map, state, store.snapshot);
-    if (!result) break;
-    applied = true;
-    const before = map;
-    [map, state] = result;
-    if (!leavesNewEmptyText(before, map) || !hasRealEntry(stack)) break;
-  }
-  if (!applied) return null;
-  return { elements: Array.from(map.values()), appState: state };
-}
-const isEmptyLiveText = (el) => !!el && el.type === "text" && !el.isDeleted && el.text === "";
-function leavesNewEmptyText(before, after) {
-  for (const [id, el] of after) {
-    if (isEmptyLiveText(el) && !isEmptyLiveText(before.get(id))) return true;
-  }
-  return false;
-}
-const SHIFT_NUDGE_PX = 10;
-const ARROW_OFFSETS = {
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1]
-};
-function nudgeSelection(elements, selectedElementIds, dx, dy) {
-  const selected = new Set(
-    elements.filter((el) => !el.isDeleted && selectedElementIds[el.id]).map((el) => el.id)
-  );
-  if (!selected.size) return null;
-  const frames2 = new Set(
-    elements.filter((el) => selected.has(el.id) && (el.type === "frame" || el.type === "magicframe")).map((el) => el.id)
-  );
-  const moves = (el) => {
-    if (el.isDeleted) return false;
-    if (selected.has(el.id)) return true;
-    const containerId = el.containerId;
-    if (containerId && selected.has(containerId)) return true;
-    return !!el.frameId && frames2.has(el.frameId);
-  };
-  return elements.map((el) => moves(el) ? newElementWith(el, { x: el.x + dx, y: el.y + dy }) : el);
-}
-const isMac$1 = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-const ctrlOrCmd = (e) => isMac$1 ? e.metaKey : e.ctrlKey;
-const matchLetter = (e, letter) => e.key.toLowerCase() === letter || !/^[a-z]$/i.test(e.key) && e.code === `Key${letter.toUpperCase()}`;
-const isUndoKey = (e) => ctrlOrCmd(e) && !e.shiftKey && !e.altKey && matchLetter(e, "z");
-const isRedoKey = (e) => ctrlOrCmd(e) && e.shiftKey && !e.altKey && matchLetter(e, "z") || !isMac$1 && e.ctrlKey && !e.shiftKey && !e.altKey && matchLetter(e, "y");
-const ICON_PATH = {
-  undo: "M7.5 10.833 4.167 7.5 7.5 4.167M4.167 7.5h9.166a3.333 3.333 0 0 1 0 6.667H12.5",
-  redo: "M12.5 10.833 15.833 7.5 12.5 4.167M15.833 7.5H6.667a3.333 3.333 0 1 0 0 6.667H7.5"
-};
-function HistoryButton({ direction, app, updateData, size }) {
-  var _a, _b;
-  const [, rerender] = useReducer((n) => n + 1, 0);
-  const { t } = useI18n();
-  useEffect(() => {
-    var _a2, _b2;
-    return (_b2 = (_a2 = app == null ? void 0 : app.history) == null ? void 0 : _a2.onHistoryChangedEmitter) == null ? void 0 : _b2.on(rerender);
-  }, [app]);
-  const stack = direction === "undo" ? (_a = app == null ? void 0 : app.history) == null ? void 0 : _a.undoStack : (_b = app == null ? void 0 : app.history) == null ? void 0 : _b.redoStack;
-  const disabled = !hasRealEntry(stack);
-  const label = t(direction === "undo" ? "buttons.undo" : "buttons.redo");
-  return /* @__PURE__ */ jsx(
-    "button",
-    {
-      type: "button",
-      className: `ToolIcon_type_button ToolIcon_size_${size ?? "medium"} ToolIcon_type_button--show ToolIcon`,
-      "aria-label": label,
-      title: label,
-      "data-testid": `button-${direction}`,
-      disabled,
-      onClick: () => updateData(),
-      children: /* @__PURE__ */ jsx("div", { className: "ToolIcon__icon", "aria-hidden": "true", "aria-disabled": disabled, children: /* @__PURE__ */ jsx(
-        "svg",
-        {
-          "aria-hidden": "true",
-          focusable: "false",
-          role: "img",
-          viewBox: "0 0 20 20",
-          width: "20",
-          height: "20",
-          fill: "none",
-          stroke: "currentColor",
-          strokeLinecap: "round",
-          strokeLinejoin: "round",
-          children: /* @__PURE__ */ jsx("path", { d: ICON_PATH[direction], strokeWidth: "1.25" })
-        }
-      ) })
-    }
-  );
-}
-function historyAction(direction) {
-  return {
-    name: direction,
-    label: direction === "undo" ? "buttons.undo" : "buttons.redo",
-    viewMode: false,
-    trackEvent: false,
-    keyTest: (event) => direction === "undo" ? isUndoKey(event) : isRedoKey(event),
-    perform: (elements, appState, _value, app) => {
-      const result = performHistory(direction, elements, appState, app);
-      if (!result) return { captureUpdate: CaptureUpdateAction.EVENTUALLY };
-      return { ...result, captureUpdate: CaptureUpdateAction.NEVER };
-    },
-    PanelComponent: ({ updateData, data, app }) => /* @__PURE__ */ jsx(HistoryButton, { direction, app, updateData, size: data == null ? void 0 : data.size })
-  };
-}
-function shiftNudgeAction(key) {
-  const [ux, uy] = ARROW_OFFSETS[key];
-  return {
-    name: `canvas2:shiftNudge${key}`,
-    label: "Mover 10 px",
-    viewMode: false,
-    trackEvent: false,
-    keyTest: (event, appState, _elements, app) => {
-      var _a;
-      return event.key === key && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && // Con la cuadrícula puesta manda su paso: eso lo sigue haciendo Excalidraw.
-      !((_a = app == null ? void 0 : app.getEffectiveGridSize) == null ? void 0 : _a.call(app)) && !appState.editingLinearElement && !appState.editingTextElement && Object.values(appState.selectedElementIds ?? {}).some(Boolean);
-    },
-    perform: (elements, appState) => {
-      const next = nudgeSelection(elements, appState.selectedElementIds ?? {}, ux * SHIFT_NUDGE_PX, uy * SHIFT_NUDGE_PX);
-      if (!next) return { captureUpdate: CaptureUpdateAction.EVENTUALLY };
-      return { elements: next, captureUpdate: CaptureUpdateAction.IMMEDIATELY };
-    }
-  };
-}
-function canvaGestureActions() {
-  return [
-    historyAction("undo"),
-    historyAction("redo"),
-    ...Object.keys(ARROW_OFFSETS).map(shiftNudgeAction)
-  ];
-}
-function installCanvaGestures(api) {
-  for (const action of canvaGestureActions()) api.registerAction(action);
 }
 const isMac = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 function isDeleteKey(event) {
@@ -10395,6 +10235,7 @@ ${css}` : css;
   const hostPagesRef = useRef(/* @__PURE__ */ new Set());
   const compact = useIsNarrow(rootRef, isCompactWidth);
   const wide = useIsNarrow(rootRef, isWideWidth);
+  const lying = useIsNarrow(rootRef, isLyingPhone);
   const [rootHeight, setRootHeight] = useState(800);
   useEffect(() => {
     const el = rootRef.current;
@@ -10420,6 +10261,7 @@ ${css}` : css;
   const chrome = workspaceChrome({
     workspace: layoutWorkspace,
     narrow,
+    lying,
     compact,
     wide,
     viewMode,
@@ -10648,9 +10490,6 @@ ${css}` : css;
       if (timer) clearTimeout(timer);
     };
   }, [api, pages]);
-  useEffect(() => {
-    if (api) installCanvaGestures(api);
-  }, [api]);
   useEffect(() => {
     const root = rootRef.current;
     if (!api || viewMode || !root) return;
@@ -10915,12 +10754,7 @@ ${css}` : css;
           "data-canvas2-readonly": viewMode ? "" : void 0,
           "data-canvas2-no-embeds": embeds ? void 0 : "",
           "data-canvas2-artboards": pages ? "" : void 0,
-          style: {
-            position: "relative",
-            width: "100%",
-            height: "100%",
-            ["--c2-frame-tool"]: JSON.stringify(L.workspace.frameTool)
-          },
+          style: { position: "relative", width: "100%", height: "100%" },
           onKeyDownCapture: (e) => {
             placeZoomKey(e.nativeEvent);
             if (!slidesActive && isRetiredShortcut(e.nativeEvent) || pages && isClearCanvas(e.nativeEvent)) e.stopPropagation();
@@ -10990,10 +10824,16 @@ ${css}` : css;
                   canvasActions: { saveAsImage: nativeImageExport },
                   dockedSidebarBreakpoint,
                   canvasOffsets,
-                  hostFonts
+                  hostFonts,
+                  // Opciones nuestras (vendor/EXCALIDRAW.md): fuera la Ayuda de abajo a la
+                  // derecha, las pistas de lienzo infinito y el botón de su Biblioteca. Su
+                  // barra lateral se queda: el buscador del menú se abre en ella.
+                  helpButton: false,
+                  hints: false,
+                  defaultSidebarTrigger: false
                 },
+                historyIgnoresSelection: true,
                 ...sceneTheme ? { theme: sceneTheme } : {},
-                onDuplicate: (next, prev) => indexDuplicates(next, prev),
                 onLinkOpen,
                 validateEmbeddable: embeds ? void 0 : false,
                 onPaste: (data) => {
@@ -11222,6 +11062,7 @@ ${css}` : css;
                 theme,
                 onActiveChange: elegirPagina,
                 narrow,
+                coveredTop: chrome.coveredTop,
                 labels: L
               }
             )
@@ -11461,4 +11302,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-Dtp9hR_S.js.map
+//# sourceMappingURL=LibraryPanel-CWef96pV.js.map

@@ -32,7 +32,7 @@ import { SlidesWorkspace, type SlidesHostOptions } from '../workspaces/slides/Sl
 import { readWorkspace, saveWorkspace } from '../workspaces/preference';
 import { sceneOpensInSlides, withSceneWorkspace } from '../../core/workspace';
 import { useIsNarrow } from '../hooks/narrow';
-import { EXCALIDRAW_MOBILE, lacksRoomForSlides } from '../../core/mobile';
+import { EXCALIDRAW_MOBILE, isLyingPhone, lacksRoomForSlides } from '../../core/mobile';
 import { ToolbarSlot } from './ToolbarSlot';
 import { useImportSlides } from './useImportSlides';
 import type { FilesMap } from '../hooks/pageThumbnails';
@@ -40,7 +40,6 @@ import type { SaveFile, SaveFolder } from '../shared/exportActions';
 import { addPage, createBlankScene, goToPage, isPageFitted, listPages, onPageJump, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
 import { commitElements } from '../../core/mutate';
 import { dropInvalidOrderKeys } from '../../core/orderKeys';
-import { indexDuplicates } from '../../core/duplicate';
 import { ensurePagePapers, hasRaisedPaper, mesaDelTema, mesaGuardada } from '../../core/background';
 import { resolveBrandKit, type BrandKitInput, type Canvas2Brand } from '../../core/brand';
 import { buildFontFaceCss, dedupeFontFaces, normalizeFontName, type CustomFontFace } from '../../core/fonts';
@@ -50,7 +49,6 @@ import { copyDropEffect } from '../shared/dropEffect';
 import { imageAtScenePoint, type ImageHit } from '../../core/media';
 import { keepPastedTextInPage } from '../../core/text';
 import { palette } from '../shared/theme';
-import { installCanvaGestures } from './canvaGestures';
 import { PageDeleteGuard } from './pageDeleteGuard';
 import { installKeyRouting, installPasteRouting, isClearCanvas, isRetiredShortcut, isTypingTarget, placeZoomKey } from './keyRouting';
 import { installCanvaPick, leaveGroup } from './canvaPick';
@@ -727,6 +725,7 @@ export function Canvas2Editor({
   // ── Lo que tapan los paneles y dónde cabe la página (workspaces/chrome.ts) ──
   const compact = useIsNarrow(rootRef, isCompactWidth);
   const wide = useIsNarrow(rootRef, isWideWidth);
+  const lying = useIsNarrow(rootRef, isLyingPhone);
   const [rootHeight, setRootHeight] = useState(800);
   useEffect(() => {
     const el = rootRef.current;
@@ -744,7 +743,7 @@ export function Canvas2Editor({
     ...(hostPanels ?? []).map((panel) => panel.id),
   ].filter(Boolean);
   const chrome = workspaceChrome({
-    workspace: layoutWorkspace, narrow, compact, wide, viewMode, height: narrow ? rootHeight : 0,
+    workspace: layoutWorkspace, narrow, lying, compact, wide, viewMode, height: narrow ? rootHeight : 0,
     hasPanels: panelIds.length > 0 || (!viewMode && Boolean(toolbarActions?.length)),
     panelOpen: Boolean(openPanel && panelIds.includes(openPanel)),
   });
@@ -1111,12 +1110,6 @@ export function Canvas2Editor({
     };
   }, [api, pages]);
 
-  // Deshacer sin pasos de selección y Mayúsculas+flecha a 10 px, como Canva.
-  // En un efecto y no en `excalidrawAPI`: ver installCanvaGestures.
-  useEffect(() => {
-    if (api) installCanvaGestures(api);
-  }, [api]);
-
   // Pulsar coge lo que se ve bajo el puntero, como en Canva: lo de encima
   // aunque haya otra cosa seleccionada debajo, lo de debajo si lo de encima
   // solo lo roza, lo pegado al borde de una página y no la página (ver
@@ -1406,10 +1399,7 @@ export function Canvas2Editor({
       data-canvas2-readonly={viewMode ? '' : undefined}
       data-canvas2-no-embeds={embeds ? undefined : ''}
       data-canvas2-artboards={pages ? '' : undefined}
-      // `--c2-frame-tool`: el rótulo de una entrada de Excalidraw que su español
-      // no traduce; lo pinta canvas2.css.
-      style={{ position: 'relative', width: '100%', height: '100%',
-        ['--c2-frame-tool' as string]: JSON.stringify(L.workspace.frameTool) }}
+      style={{ position: 'relative', width: '100%', height: '100%' }}
       // Buscar y Ayuda no se ofrecen: su atajo no puede abrirlos por detrás. En
       // captura, antes que Excalidraw. Presentación sí tiene su buscador.
       onKeyDownCapture={(e) => {
@@ -1512,12 +1502,16 @@ export function Canvas2Editor({
           dockedSidebarBreakpoint,
           canvasOffsets,
           hostFonts,
+          // Opciones nuestras (vendor/EXCALIDRAW.md): fuera la Ayuda de abajo a la
+          // derecha, las pistas de lienzo infinito y el botón de su Biblioteca. Su
+          // barra lateral se queda: el buscador del menú se abre en ella.
+          helpButton: false,
+          hints: false,
+          defaultSidebarTrigger: false,
         }}
+        // También nuestra: seleccionar no es un paso de deshacer, como en Canva.
+        historyIgnoresSelection
         {...(sceneTheme ? { theme: sceneTheme } : {})}
-        // El Ctrl+D de Excalidraw deja a la copia el índice del original; en la
-        // build de desarrollo eso lanza y el duplicado se pierde (ver
-        // `core/duplicate.ts`).
-        onDuplicate={(next, prev) => indexDuplicates(next, prev)}
         onLinkOpen={onLinkOpen}
         validateEmbeddable={embeds ? undefined : false}
         onPaste={(data) => {
@@ -1759,6 +1753,7 @@ export function Canvas2Editor({
           theme={theme}
           onActiveChange={elegirPagina}
           narrow={narrow}
+          coveredTop={chrome.coveredTop}
           labels={L}
         />
       )}

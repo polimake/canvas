@@ -93,6 +93,33 @@ describe('PageActions', () => {
     expect(screen.getByTestId('canvas2-page-actions')).toBeTruthy();
   });
 
+  it('en el móvil tampoco se pinta bajo la fila del modo, si el lienzo dice que llega hasta ahí', () => {
+    const { api } = tres();
+    api.updateScene({ appState: { scrollX: 0, scrollY: 130, zoom: { value: 1 } } });
+    const { rerender } = render(<PageActions api={api as never} activePageId="a" narrow coveredTop={114} />);
+    expect(screen.queryByTestId('canvas2-page-actions')).toBeNull();
+    act(() => api.updateScene({ appState: { scrollY: 148 } }));
+    rerender(<PageActions api={api as never} activePageId="a" narrow coveredTop={114} />);
+    expect(screen.getByTestId('canvas2-page-actions')).toBeTruthy();
+  });
+
+  it('en el móvil, con la hoja más estrecha que sus botones, el nombre va entero a su izquierda', () => {
+    const { api } = tres();
+    const poner = (zoom: number) => api.updateScene({ appState: { scrollX: 100 / zoom, scrollY: 200 / zoom, zoom: { value: zoom } } });
+    poner(0.17); // La hoja mide 184 px, de 100 a 284.
+    const { rerender } = render(<PageActions api={api as never} activePageId="a" narrow />);
+    const activa = () => screen.getAllByTestId('canvas2-page-label').find((l) => l.hasAttribute('data-active')) as HTMLElement;
+    // Cinco botones de 28 px a la derecha: el nombre acaba antes de ellos.
+    expect(activa().style.right).toBe('calc(100% - 139.6px)');
+    expect(activa().style.left).toBe('');
+    // En escritorio, o si caben los dos, va donde siempre: al empezar la hoja.
+    rerender(<PageActions api={api as never} activePageId="a" />);
+    expect(parseFloat(activa().style.left)).toBeCloseTo(100);
+    act(() => poner(0.3));
+    rerender(<PageActions api={api as never} activePageId="a" narrow />);
+    expect(parseFloat(activa().style.left)).toBeCloseTo(100);
+  });
+
   it('el zoom y el scroll entran en la posición', () => {
     const { api } = tres();
     api.updateScene({ appState: { scrollX: 100, scrollY: 50, zoom: { value: 0.5 } } });

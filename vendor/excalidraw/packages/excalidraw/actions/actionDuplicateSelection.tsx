@@ -43,6 +43,7 @@ import {
   getSelectedElements,
 } from "../scene/selection";
 import { CaptureUpdateAction } from "../store";
+import { syncMovedIndices } from "../fractionalIndex";
 
 export const actionDuplicateSelection = register({
   name: "duplicateSelection",
@@ -79,6 +80,19 @@ export const actionDuplicateSelection = register({
       if (mappedElements) {
         nextState.elements = mappedElements;
       }
+    }
+
+    // Polimake: lo mismo que hace ya su rama principal. Las copias traen el
+    // índice fraccionario del original y la escena lo valida antes de
+    // arreglarlo: en desarrollo lanza y el duplicado se pierde.
+    if (nextState.elements) {
+      const prevElements = arrayToMap(elements);
+      nextState.elements = syncMovedIndices(
+        nextState.elements,
+        arrayToMap(
+          nextState.elements.filter((element) => !prevElements.has(element.id)),
+        ),
+      );
     }
 
     return {

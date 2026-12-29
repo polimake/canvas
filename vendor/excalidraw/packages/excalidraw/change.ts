@@ -525,6 +525,14 @@ export class AppStateChange implements Change<AppState> {
     return Delta.isEmpty(this.delta);
   }
 
+  /** Polimake: ¿solo cambia lo seleccionado (o lo que se edita), y nada del documento? */
+  public isSelectionOnly(): boolean {
+    return [this.delta.deleted, this.delta.inserted].every(
+      (partial) =>
+        !Object.keys(AppStateChange.stripElementsProps(partial)).length,
+    );
+  }
+
   /**
    * It is necessary to post process the partials in case of reference values,
    * for which we need to calculate the real diff between `deleted` and `inserted`.

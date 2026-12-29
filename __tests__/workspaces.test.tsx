@@ -107,17 +107,6 @@ describe('workspace switching', () => {
     expect(screen.getByRole('complementary')).toBeTruthy();
   });
 
-  // Excalidraw's Spanish has no string for its frame tool, so the menu entry read
-  // "Frame tool" in a Spanish editor. The stylesheet paints the editor's own label
-  // over it, and reads it from this custom property.
-  it('hands the frame tool label to the stylesheet in the editor language', () => {
-    const { container, rerender } = render(<Canvas2Editor />);
-    const root = () => container.querySelector('[data-canvas2]') as HTMLElement;
-    expect(root().style.getPropertyValue('--c2-frame-tool')).toBe('"Marco"');
-    rerender(<Canvas2Editor labels={{ workspace: { frameTool: 'Frame tool' } }} />);
-    expect(root().style.getPropertyValue('--c2-frame-tool')).toBe('"Frame tool"');
-  });
-
   it('Exportar va junto, con seis botones cortos que el lector lee enteros', () => {
     render(<Canvas2Editor pages />);
     const grupo = screen.getByRole('group', { name: 'Exportar' });
