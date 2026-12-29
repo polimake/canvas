@@ -23,6 +23,8 @@ export function useIsNarrow(
     if (!el) return;
     const measure = () => {
       const { width, height } = el.getBoundingClientRect();
+      // Escondido (otra pestaña delante) mide 0: no es estrecho, y cambiar de modo perdería el zoom.
+      if (!width || !height) return;
       setNarrow(test(width, height));
     };
     measure();

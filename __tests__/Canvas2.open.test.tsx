@@ -268,6 +268,8 @@ describe('girar el teléfono', () => {
     vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { avisar.push(cb); } observe() {} disconnect() {} });
     const ancho = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(430);
     const alto = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(884);
+    // En jsdom todo mide 0, que es estar escondido: esta es la caja de un teléfono.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 430, height: 884, x: 0, y: 0, top: 0, left: 0, right: 430, bottom: 884 } as DOMRect);
     const girar = (w: number, h: number) => act(() => { ancho.mockReturnValue(w); alto.mockReturnValue(h); avisar.forEach((cb) => cb()); });
     vi.useFakeTimers();
     abrir(dosPaginas());

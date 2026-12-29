@@ -9204,6 +9204,7 @@ function useIsNarrow(ref, test = isExcalidrawMobile) {
     if (!el) return;
     const measure2 = () => {
       const { width, height } = el.getBoundingClientRect();
+      if (!width || !height) return;
       setNarrow(test(width, height));
     };
     measure2();
@@ -11461,4 +11462,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-Dtp9hR_S.js.map
+//# sourceMappingURL=LibraryPanel-Bz8-lb01.js.map

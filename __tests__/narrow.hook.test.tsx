@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { lacksRoomForSlides } from '../src/core/mobile';
@@ -20,4 +20,14 @@ it.each([
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width, height } as DOMRect);
   expect(render(<Sonda />).container.textContent).toBe(esperado);
+});
+
+it('escondido mide 0 y se queda como estaba', () => {
+  let medir = () => {};
+  vi.stubGlobal('ResizeObserver', class { constructor(f: () => void) { medir = f; } observe() {} disconnect() {} });
+  const caja = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1366, height: 720 } as DOMRect);
+  const { container } = render(<Sonda />);
+  caja.mockReturnValue({ width: 0, height: 0 } as DOMRect);
+  act(() => medir());
+  expect(container.textContent).toBe('false,false');
 });
