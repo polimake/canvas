@@ -102,6 +102,7 @@ export declare class ImageLoadError extends Error {
  * función — para que no puedan discrepar.
  */
 export declare function resolveInsertPageId(api: ExcalidrawImperativeAPI, opts?: InsertImageOptions): string | null;
+export declare const clamp: (value: number, min: number, max: number) => number;
 /**
  * Puntos escalonados para soltar VARIOS archivos de una vez.
  *

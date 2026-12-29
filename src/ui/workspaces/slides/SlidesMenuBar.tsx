@@ -39,6 +39,8 @@ export function SlidesMenuBar({ title, menus, label, status, end }: SlidesMenuBa
   const step = (from: string, dir: 1 | -1) => {
     const i = menus.findIndex((m) => m.id === from);
     const next = menus[(i + dir + menus.length) % menus.length];
+    // Al cerrar, el foco vuelve a quien abrió el menú: ahora es este.
+    barRef.current?.querySelector<HTMLElement>(`[data-menu-id="${next.id}"]`)?.focus();
     openAt(next.id, true);
   };
 
@@ -55,7 +57,7 @@ export function SlidesMenuBar({ title, menus, label, status, end }: SlidesMenuBa
           // Dentro de un submenú las flechas son suyas (SlidesMenu las para).
           e.preventDefault();
           step(open.id, e.key === 'ArrowRight' ? 1 : -1);
-        }
+        } else if (e.key === 'Escape') closeMenu();
       }}>
       {title && <span className="canvas2-slides-title">{title}</span>}
       {menus.map((menu) => (

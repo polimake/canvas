@@ -104,8 +104,7 @@ export function AdvancedChrome({ api, root, labels, pages: withPages, pageSize, 
         onClick={() => { if (activePageId) goToPage(api, activePageId); }}>{Math.round(zoom * 100)} %</button>
       {button(L.slides.zoomIn, 'M12 6v12M6 12h12', () => runCanvasKey(root.current, 'zoomIn'))}
       {active && <>
-        <span>{Math.round(active.width)} × {Math.round(active.height)} px</span>
-        <span>{L.workspace.pageOf(index + 1, pages.length)}</span>
+        <span>{L.workspace.pageOf(index + 1, pages.length)}: {Math.round(active.width)} × {Math.round(active.height)} px</span>
       </>}
       {pages.length > 1 && <button type="button" className="canvas2-adv-all" onClick={() => fitAllPages(api)}>
         <FitAllIcon />{L.pages.fitAll}

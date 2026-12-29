@@ -57,7 +57,8 @@ export const FontPickerList = React.memo(
   }: FontPickerListProps) => {
     const { container } = useExcalidrawContainer();
     const { fonts } = useApp();
-    const { showDeprecatedFonts } = useAppProps();
+    const { showDeprecatedFonts, UIOptions } = useAppProps();
+    const { hostFonts } = UIOptions;
 
     const [searchTerm, setSearchTerm] = useState("");
     const inputRef = useRef<HTMLInputElement>(null);
@@ -71,7 +72,10 @@ export const FontPickerList = React.memo(
             const fontDescriptor = {
               value: familyId,
               icon: metadata.icon ?? FontFamilyNormalIcon,
-              text: fontFaces[0]?.fontFace?.family ?? "Unknown",
+              // browsers quote families with spaces
+              text:
+                fontFaces[0]?.fontFace?.family.replace(/^"|"$/g, "") ??
+                "Unknown",
             };
 
             if (metadata.deprecated) {
@@ -86,10 +90,16 @@ export const FontPickerList = React.memo(
 
             return fontDescriptor as FontDescriptor;
           })
+          .concat(
+            hostFonts?.map((font) => ({
+              ...font,
+              icon: FontFamilyNormalIcon,
+            })) ?? [],
+          )
           .sort((a, b) =>
             a.text.toLowerCase() > b.text.toLowerCase() ? 1 : -1,
           ),
-      [],
+      [hostFonts],
     );
 
     const sceneFamilies = useMemo(

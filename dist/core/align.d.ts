@@ -16,7 +16,8 @@ export declare const PAGE_ALIGNMENTS: Array<{
 }>;
 /**
  * Align the given elements (default: the current selection) to the page.
- * Only the page's own members move; locked elements are left alone.
+ * A selected group moves as one piece, and a shape takes its text along. Only
+ * the page's own members move; locked elements are left alone.
  * Returns how many elements moved.
  */
 export declare function alignToPage(api: ExcalidrawImperativeAPI, pageId: string, alignment: PageAlignment, elementIds?: string[]): number;

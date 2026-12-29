@@ -41,6 +41,7 @@ export interface SlidesImport {
 export interface SlidesWorkspaceProps {
     /** Lo exportado, con sus nombres (ver `CanvasMenu`). */
     onExported?: (files: string[]) => void;
+    onExportError?: (error: unknown) => void;
     /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
     saveFile?: SaveFile | null;
     /** Ver `Canvas2EditorProps.saveFolder`. */
@@ -67,6 +68,8 @@ export interface SlidesWorkspaceProps {
     onWorkspaceChange?: (workspace: CanvasWorkspace) => void;
     workspaces: readonly CanvasWorkspace[];
     onSaveComponent?: () => void;
+    /** Archivo › Importar diapositivas (`useImportSlides`). */
+    onImportSlides?: () => void;
     host?: SlidesHostOptions;
     /** Idioma de los textos al exportar a PowerPoint (`es-ES`). */
     lang?: string;

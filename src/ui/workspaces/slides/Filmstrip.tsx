@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { DeckSlide } from './useDeck';
 import { SlidesIcon } from './icons';
-import { startPointerDrag } from '../../shared/pointerDrag';
+import { LEJOS, startPointerDrag } from '../../shared/pointerDrag';
 import type { Canvas2Labels } from '../../shared/labels';
 
 export interface FilmstripProps {
@@ -65,13 +65,23 @@ export function Filmstrip({
 
   // Al instante, no en el siguiente fotograma: con la tecla pulsada (o escrita
   // deprisa) la siguiente pulsación tiene que caer ya en la nueva miniatura.
-  const focusSlide = (id: string) =>
-    listRef.current?.querySelector<HTMLElement>(`${slideSelector(id)} button`)?.focus({ preventScroll: true });
+  const focusSlide = (id: string) => {
+    const thumb = listRef.current?.querySelector<HTMLElement>(`${slideSelector(id)} button`);
+    thumb?.focus({ preventScroll: true });
+    return Boolean(thumb);
+  };
+
+  // Y si la activa cambia con el foco en la tira (crear o duplicar desde su menú,
+  // que al cerrarse lo devuelve a la de antes), también la sigue: si no, Retroceso
+  // borra la de antes. Va delante del siguiente, que es el que lleva el foco.
+  useEffect(() => {
+    if (listRef.current?.contains(document.activeElement)) followUntil.current = Date.now() + 600;
+  }, [activeId]);
 
   useEffect(() => {
     if (!activeId || Date.now() > followUntil.current) return;
-    followUntil.current = 0;
-    focusSlide(activeId);
+    // La recién creada es la activa antes de estar en la tira: se la espera.
+    if (focusSlide(activeId)) followUntil.current = 0;
   }, [activeId, slides]);
 
   const onKeyDown = (e: ReactKeyboardEvent, slide: DeckSlide, index: number) => {
@@ -139,10 +149,11 @@ export function Filmstrip({
                 onPointerDown={(e) => {
                   if (viewMode) return;
                   let over = index;
+                  const strip = listRef.current!.getBoundingClientRect();
                   startPointerDrag(e, {
                     onStart: () => setDrag({ id: slide.id, over }),
-                    onMove: (_x, y) => {
-                      over = dropIndexAt(y);
+                    onMove: (x, y) => {
+                      over = x < strip.left - LEJOS || x > strip.right + LEJOS ? index : dropIndexAt(y);
                       setDrag((d) => (d && d.over !== over ? { ...d, over } : d));
                     },
                     onDrop: () => {

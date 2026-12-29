@@ -50,6 +50,10 @@ export interface CanvasMenuProps {
     fontFaces?: readonly SvgFontFace[];
     /** "Guardar página como componente" — la subida la hace el host. */
     onSaveComponent?: () => void;
+    /** «Importar diapositivas…»: solo si el host sabe hacerlo. */
+    onImportSlides?: () => void;
+    /** Presentación no cabe: su entrada lo dice en vez de no hacer nada. */
+    slidesTight?: boolean;
     /**
      * El tema del lienzo, elegido aquí y guardado por el host. Sin él, no hay
      * grupo: el tema lo manda el host por `theme` y Excalidraw no lo cambia.
@@ -57,8 +61,11 @@ export interface CanvasMenuProps {
     themeChoice?: CanvasThemeChoice;
     /** Nombre del diseño: el de los ficheros que se exportan. */
     title?: string;
+    /** Empieza o acaba de exportar: el menú ya está cerrado, y con muchas páginas tarda. */
+    onExporting?: (busy: boolean) => void;
     /** Lo exportado, con sus nombres, para que el host diga que está y dónde. */
     onExported?: (files: string[]) => void;
+    onExportError?: (error: unknown) => void;
     /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
     saveFile?: SaveFile | null;
     /** Ver `Canvas2EditorProps.saveFolder`. */
@@ -74,5 +81,5 @@ export interface CanvasThemeChoice {
     value: CanvasThemeChoiceValue;
     onChange: (value: CanvasThemeChoiceValue) => void;
 }
-export declare function CanvasMenu({ pages: pageMode, workspace, onWorkspaceChange, api, activePageId, viewMode, hydrateFiles, fontFaces, onSaveComponent, themeChoice, title, onExported, saveFile, saveFolder, labels: labelsProp, lang, }: CanvasMenuProps): import("react").JSX.Element;
+export declare function CanvasMenu({ pages: pageMode, workspace, onWorkspaceChange, api, activePageId, viewMode, hydrateFiles, fontFaces, onSaveComponent, onImportSlides, slidesTight, themeChoice, title, onExporting, onExported, onExportError, saveFile, saveFolder, labels: labelsProp, lang, }: CanvasMenuProps): import("react").JSX.Element;
 //# sourceMappingURL=CanvasMenu.d.ts.map

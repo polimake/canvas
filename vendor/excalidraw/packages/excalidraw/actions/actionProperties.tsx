@@ -412,7 +412,7 @@ export const actionChangeFillStyle = register({
               value: "hachure",
               text: `${
                 allElementsZigZag ? t("labels.zigzag") : t("labels.hachure")
-              } (${getShortcutKey("Alt-Click")})`,
+              } (${getShortcutKey(t("labels.altClick"))})`,
               icon: allElementsZigZag ? FillZigZagIcon : FillHachureIcon,
               active: allElementsZigZag ? true : undefined,
               testId: `fill-hachure`,
@@ -1050,6 +1050,8 @@ export const actionChangeFontFamily = register({
       <fieldset>
         <legend>{t("labels.fontFamily")}</legend>
         <FontPicker
+          // it's memoized, so its texts wouldn't follow a language change
+          key={getLanguage().code}
           isOpened={appState.openPopup === "fontFamily"}
           selectedFontFamily={selectedFontFamily}
           hoveredFontFamily={appState.currentHoveredFontFamily}
@@ -1521,7 +1523,7 @@ export const actionChangeArrowhead = register({
         <legend>{t("labels.arrowheads")}</legend>
         <div className="iconSelectList buttonList">
           <IconPicker
-            label="arrowhead_start"
+            label={t("labels.arrowhead_start")}
             options={getArrowheadOptions(!isRTL)}
             value={getFormValue<Arrowhead | null>(
               elements,
@@ -1537,7 +1539,7 @@ export const actionChangeArrowhead = register({
             numberOfOptionsToAlwaysShow={4}
           />
           <IconPicker
-            label="arrowhead_end"
+            label={t("labels.arrowhead_end")}
             group="arrowheads"
             options={getArrowheadOptions(!!isRTL)}
             value={getFormValue<Arrowhead | null>(
@@ -1690,7 +1692,8 @@ export const actionChangeArrowType = register({
                 },
               }
             : {}),
-        });
+          // `newElement` aún no está en la escena.
+        }, true, { elementsMap });
 
         LinearElementEditor.updateEditorMidPointsCache(
           newElement,

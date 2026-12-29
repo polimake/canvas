@@ -115,6 +115,44 @@ describe('clusterLooseElements', () => {
     expect(clusterLooseElements(els as any)).toHaveLength(3);
   });
 
+  const flecha = (id: string, x: number, y: number, dx: number, dy: number, de?: string, a?: string) =>
+    loose(id, x, y, Math.abs(dx), Math.abs(dy), {
+      type: 'arrow',
+      points: [[0, 0], [dx, dy]],
+      startBinding: de ? { elementId: de } : null,
+      endBinding: a ? { elementId: a } : null,
+    });
+  const ids = (els: any[]) => clusterLooseElements(els as any).map((g) => g.map((e) => e.id).sort());
+
+  it('un diagrama es una sola página: lo que unen sus flechas y lo que tiene al lado', () => {
+    expect(ids([
+      loose('a', 0, 0, 200, 100, { type: 'rectangle' }),
+      loose('b', 400, 0, 200, 100, { type: 'rectangle' }),
+      flecha('de-a-a-b', 205, 50, 190, 0, 'a', 'b'),
+      loose('ovalo', 150, 250, 220, 140, { type: 'ellipse' }),
+    ])).toEqual([['a', 'b', 'de-a-a-b', 'ovalo']]);
+  });
+
+  it('una flecha suelta o unos trazos a mano no son páginas', () => {
+    const slides = [loose('s1', 0, 0, 400, 500), loose('s2', 600, 0, 400, 500)];
+    expect(ids([...slides, flecha('nota', 1100, 250, 80, -40)])).toEqual([['s1'], ['nota', 's2']]);
+    // Escrito a mano: cada letra es un trazo.
+    const letra = (id: string, x: number) => loose(id, x, 0, 40, 60, { type: 'freedraw', points: [[0, 0], [40, 60]] });
+    expect(ids([letra('h', 0), letra('o', 60), letra('y', 120)])).toEqual([['h', 'o', 'y']]);
+  });
+
+  it('una flecha entre dos slides no los junta', () => {
+    const slide = (n: number) => [
+      loose(`s${n}`, n * 600, 0, 400, 500, { type: 'rectangle' }),
+      loose(`titulo${n}`, n * 600 + 20, 20, 300, 60, { type: 'text' }),
+      loose(`cuerpo${n}`, n * 600 + 20, 200, 300, 60, { type: 'text' }),
+    ];
+    expect(ids([...slide(0), ...slide(1), flecha('sigue', 405, 250, 190, 0, 's0', 's1')])).toEqual([
+      ['cuerpo0', 's0', 'sigue', 'titulo0'],
+      ['cuerpo1', 's1', 'titulo1'],
+    ]);
+  });
+
   it('una rejilla se lee por filas y, dentro de cada fila, de izquierda a derecha', () => {
     const els = [
       loose('abajo-dcha', 1200, 1500, 1080, 1350),
@@ -251,6 +289,31 @@ describe('convertToPages', () => {
     expect(ampliado.width).toBeCloseTo(1080, 5);
     expect(ampliado.height).toBeCloseTo(506 * k, 5);
     expect(ampliado.fontSize).toBeCloseTo(20 * k, 5);
+  });
+
+  it('una flecha se escala con sus puntos, y sigue donde estaba', () => {
+    // Se guarda desde su primer punto, y aquí va hacia atrás.
+    const { api, get } = fakeApi([
+      loose('caja', 0, 0, 100, 100, { type: 'rectangle' }),
+      loose('flecha', 100, 50, 80, 0, { type: 'arrow', points: [[0, 0], [-80, 0]] }),
+    ]);
+    convertToPages(api as any, { pageSize: { width: 1000, height: 1000 }, scaleUp: true });
+    const f = get().find((e) => e.type === 'frame')!;
+    expect(get().find((e) => e.id === 'flecha')).toMatchObject({ x: f.x + 1000, y: f.y + 500, width: 800, points: [[0, 0], [-800, 0]] });
+  });
+
+  it('con una sola página y en blanco, lo primero va en ella', () => {
+    const { api, get } = fakeApi([
+      frame('p1', 0, 0, 1080, 1350, { name: 'Página 1' }),
+      member('papel', 'p1', 0, 0, 1080, 1350, { customData: { c2: 'pageBackground' } }),
+      loose('s1', 50, 50, 1080, 1350),
+      loose('s2', 1250, 50, 1080, 1350),
+    ]);
+    const hecho = convertToPages(api as any, { pageSize: { width: 1080, height: 1350 } });
+    expect(hecho).toEqual({ created: 1, total: 2, first: 'p1' });
+    expect(get().filter((e) => e.type === 'frame').map((f) => f.name)).toEqual(['Página 1', 'Página 2']);
+    expect(get().find((e) => e.id === 's1')).toMatchObject({ frameId: 'p1', x: 0, y: 0 });
+    expect(get().filter(isPaper)).toHaveLength(2);
   });
 
   it('escala el cuerpo de un texto junto con su caja', () => {

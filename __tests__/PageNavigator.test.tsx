@@ -31,7 +31,7 @@ const tresPaginas = () =>
  * Arrastra con el puntero, como en el escritorio (desktop#371): jsdom no mide
  * nada, así que cada ficha dice dónde está por su orden (120 px de ancho).
  */
-function arrastrar(desde: HTMLElement, hastaX: number) {
+function arrastrar(desde: HTMLElement, hastaX: number, y = 60) {
   const fichas = Array.from(document.querySelectorAll<HTMLElement>('.canvas2-page-chip'));
   fichas.forEach((f, i) => {
     f.getBoundingClientRect = () =>
@@ -40,7 +40,7 @@ function arrastrar(desde: HTMLElement, hastaX: number) {
   const x0 = desde.getBoundingClientRect().left + 50;
   fireEvent.pointerDown(desde, { button: 0, pointerId: 1, clientX: x0, clientY: 60 });
   const mover = (tipo: string, x: number) => {
-    const ev = new MouseEvent(tipo, { clientX: x, clientY: 60, bubbles: true, cancelable: true });
+    const ev = new MouseEvent(tipo, { clientX: x, clientY: tipo === 'pointerup' || x === hastaX ? y : 60, bubbles: true, cancelable: true });
     Object.defineProperty(ev, 'pointerId', { value: 1 });
     act(() => {
       window.dispatchEvent(ev);
@@ -96,6 +96,22 @@ describe('PageNavigator', () => {
     render(<PageNavigator api={api as never} />);
     arrastrar(screen.getByTitle('Portada'), 40);
     expect(commits).toHaveLength(0);
+  });
+
+  it('soltarla lejos de la tira la deja donde estaba', () => {
+    const { api, commits } = tresPaginas();
+    render(<PageNavigator api={api as never} />);
+    arrastrar(screen.getByTitle('Página 3'), 10, -300);
+    expect(commits).toHaveLength(0);
+  });
+
+  it('al renombrar, la caja ocupa el sitio de la miniatura: las dos no caben', () => {
+    const { api } = tresPaginas();
+    render(<PageNavigator api={api as never} />);
+    const ficha = screen.getByTitle('Portada');
+    expect(ficha.childElementCount).toBe(2);
+    fireEvent.doubleClick(ficha);
+    expect(Array.from(ficha.children, (c) => c.tagName)).toEqual(['INPUT']);
   });
 
   it('en modo lectura las tarjetas no se pueden arrastrar', () => {

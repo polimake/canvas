@@ -92,6 +92,7 @@ export function insertPagesIntoScene(
   let combined: readonly SceneElement[] = [...current, ...moved];
   combined = packPagesInArray(combined, order);
   combined = renumberPagesInArray(combined, order);
-  commitElements(api, combined);
+  // Se pasa a mirar lo nuevo: lo elegido antes no se queda elegido fuera de la vista.
+  commitElements(api, combined, 'undoable', { selectedElementIds: {} });
   return newIds;
 }

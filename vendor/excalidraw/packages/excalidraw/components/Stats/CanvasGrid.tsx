@@ -3,6 +3,7 @@ import type Scene from "../../scene/Scene";
 import type { AppState } from "../../types";
 import { getStepSizedValue } from "./utils";
 import { getNormalizedGridStep } from "../../scene";
+import { t } from "../../i18n";
 
 interface PositionProps {
   property: "gridStep";
@@ -21,7 +22,7 @@ const CanvasGrid = ({
 }: PositionProps) => {
   return (
     <StatsDragInput
-      label="Grid step"
+      label={t("stats.gridStep")}
       sensitivity={8}
       elements={[]}
       dragInputCallback={({

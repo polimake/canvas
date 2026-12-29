@@ -1,7 +1,8 @@
 import type { AppState, ExcalidrawProps, UIAppState } from "../../types";
 import type { ElementsMap, ExcalidrawEmbeddableElement, NonDeletedExcalidrawElement } from "../../element/types";
+import type { Store } from "../../store";
 import "./Hyperlink.scss";
-export declare const Hyperlink: ({ element, elementsMap, setAppState, onLinkOpen, setToast, updateEmbedValidationStatus, }: {
+export declare const Hyperlink: ({ element, elementsMap, setAppState, onLinkOpen, setToast, updateEmbedValidationStatus, store, }: {
     element: NonDeletedExcalidrawElement;
     elementsMap: ElementsMap;
     setAppState: React.Component<any, AppState>["setState"];
@@ -12,6 +13,7 @@ export declare const Hyperlink: ({ element, elementsMap, setAppState, onLinkOpen
         duration?: number;
     } | null) => void;
     updateEmbedValidationStatus: (element: ExcalidrawEmbeddableElement, status: boolean) => void;
+    store: Store;
 }) => import("react/jsx-runtime").JSX.Element | null;
 export declare const getContextMenuLabel: (elements: readonly NonDeletedExcalidrawElement[], appState: UIAppState) => "labels.link.editEmbed" | "labels.link.edit" | "labels.link.create";
 export declare const showHyperlinkTooltip: (element: NonDeletedExcalidrawElement, appState: AppState, elementsMap: ElementsMap) => void;

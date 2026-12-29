@@ -489,6 +489,20 @@ export type CanvasActions = Partial<{
 }>;
 export type UIOptions = Partial<{
     dockedSidebarBreakpoint: number;
+    /**
+     * What the host's own UI covers on each side, in px. Zoom to fit, zoom to
+     * selection and keeping new flowchart nodes in view use it instead of
+     * measuring Excalidraw's own toolbar and panels.
+     */
+    canvasOffsets: Offsets;
+    /**
+     * The host's own fonts, already in `FONT_FAMILY`, to offer in the font
+     * picker: it only knows the built-in ones.
+     */
+    hostFonts: readonly {
+        value: number;
+        text: string;
+    }[];
     canvasActions: CanvasActions;
     tools: {
         image: boolean;

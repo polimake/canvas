@@ -52,6 +52,8 @@ export declare function buildPageBackground(pageId: string, bounds: {
  * marco estirado a mano en el lienzo, que Excalidraw redimensiona sin tocar a
  * sus miembros.
  *
+ * Y fijo: desbloquear una página soltaba también el suyo, y se quedaba suelto.
+ *
  * Solo toca papeles, y solo los que tienen marco: uno suelto, o de un marco que
  * ya no existe, se queda como está, y a una página sin papel no se le inventa
  * aquí (eso es cosa de `ensurePagePapers`).
@@ -87,9 +89,9 @@ export declare function lowerPaperInArray(elements: readonly SceneElement[], fra
  * con la lista incompleta) para que la página se quedara tapada por su propio
  * fondo para siempre, porque nadie volvía a bajarlo.
  *
- * Ahora corre en cada pasada del normalizador y hace las tres cosas —crear el
- * que falte, hundir el que se haya levantado y devolver a su marco el que esté
- * descolocado (ver `fitPagePapersInArray`)— en un SOLO commit invisible al
+ * Ahora corre en cada pasada del normalizador y hace las cuatro cosas —crear el
+ * que falte, quitar el que sobre, hundir el que se haya levantado y devolver a su
+ * marco el que esté descolocado (ver `fitPagePapersInArray`)— en un SOLO commit invisible al
  * historial (`capture: 'never'`): es la forma canónica de la escena, no una
  * edición del usuario, y el primer Ctrl+Z tras abrir no debe borrar un papel.
  * Si no hay nada que corregir no commitea nada, que es lo que la hace apta para
@@ -101,8 +103,8 @@ export declare function getPageBackground(api: ExcalidrawImperativeAPI, pageId: 
 /**
  * Set (or replace) a page's background color. Pass `null` to remove it.
  * Re-coloring PATCHES the existing paper in place — same element id, one
- * history-visible change. `capture: 'transient'` is for live previews (the
- * color-input drag); the final pick commits 'undoable'.
+ * history-visible change. The color-input drag previews with `capture: 'never'`
+ * and the final pick commits 'undoable' (see `DesignPanel`).
  * Returns the background element id, or null when removing.
  */
 export declare function setPageBackgroundColor(api: ExcalidrawImperativeAPI, pageId: string, color: string | null, opts?: {

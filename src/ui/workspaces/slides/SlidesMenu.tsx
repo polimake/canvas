@@ -51,7 +51,7 @@ export function SlidesMenu({ label, items, onClose, style, autoFocus = true, kee
   const [openSub, setOpenSub] = useState<number | null>(null);
   const [fitStyle, setFitStyle] = useState<CSSProperties>({});
 
-  // Que no se salga por abajo del editor: si no cabe, sube lo que sobre. Se
+  // Que no se salga del editor por abajo ni por la derecha: se aparta lo que sobre. Se
   // mide contra el espacio entero y no contra su padre (la barra de menús
   // mide 34 px y lo subía siempre, tapando el propio botón).
   useLayoutEffect(() => {
@@ -59,18 +59,15 @@ export function SlidesMenu({ label, items, onClose, style, autoFocus = true, kee
     const box = (el?.closest('.canvas2-slides') ?? el?.offsetParent)?.getBoundingClientRect();
     if (!el || !box) return;
     const r = el.getBoundingClientRect();
-    const overflow = r.bottom - box.bottom + 8;
-    if (overflow > 0) setFitStyle({ transform: `translateY(-${Math.min(overflow, Math.max(0, r.top - box.top - 8))}px)` });
+    const up = Math.max(0, Math.min(r.bottom - box.bottom + 8, r.top - box.top - 8));
+    const left = Math.max(0, r.right - box.right + 8);
+    if (up || left) setFitStyle({ transform: `translate(-${left}px, -${up}px)` });
   }, []);
-
-  // Al abrir (y cuando se pide): no en cada render, o el foco saltaría al primero.
-  useEffect(() => {
-    if (autoFocus || focusRequest) ref.current?.querySelector<HTMLButtonElement>(ITEMS)?.focus();
-  }, [focusRequest]);
 
   // Mientras está abierto, el editor lo sabe (las opciones de formato nativas
   // se apartan, slides.css). Al cerrar, el foco vuelve a quien lo abrió si se
   // había quedado en el menú: si no, caería en <body> y el teclado se perdería.
+  // Antes que el de enfocar: después, quien lo abrió ya sería el propio menú.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const host = ref.current?.closest<HTMLElement>('[data-canvas2]');
@@ -87,6 +84,11 @@ export function SlidesMenu({ label, items, onClose, style, autoFocus = true, kee
       if (focusLost && opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
     };
   }, []);
+
+  // Al abrir (y cuando se pide): no en cada render, o el foco saltaría al primero.
+  useEffect(() => {
+    if (autoFocus || focusRequest) ref.current?.querySelector<HTMLButtonElement>(ITEMS)?.focus();
+  }, [focusRequest]);
 
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
@@ -131,7 +133,7 @@ export function SlidesMenu({ label, items, onClose, style, autoFocus = true, kee
               onPointerEnter={() => setOpenSub(i)} onPointerLeave={() => setOpenSub((s) => (s === i ? null : s))}>
               <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={openSub === i}
                 disabled={entry.disabled}
-                onClick={() => setOpenSub((s) => (s === i ? null : i))}
+                onClick={() => setOpenSub(i)}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -174,18 +176,26 @@ function SubMenu({ label, items, onClose, onBack }: {
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [flip, setFlip] = useState(false);
+  const [up, setUp] = useState(0);
   useLayoutEffect(() => {
-    // Sin sitio a la derecha del editor, se abre a la izquierda.
+    // Sin sitio a la derecha del editor, se abre a la izquierda; y sin sitio
+    // abajo, sube lo que sobre.
     const el = ref.current;
     const box = el?.closest('.canvas2-slides')?.getBoundingClientRect();
-    if (el && box && el.getBoundingClientRect().right > box.right - 4) setFlip(true);
+    if (!el || !box) return;
+    const r = el.getBoundingClientRect();
+    setFlip(r.right > box.right - 4);
+    setUp(Math.max(0, r.bottom - box.bottom + 8));
   }, []);
   useEffect(() => {
+    const row = ref.current?.previousElementSibling as HTMLElement | null;
     ref.current?.querySelector<HTMLButtonElement>('[role^="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
+    // Al cerrarse, el foco vuelve a su fila: en <body>, ni Escape llegaba ya al menú.
+    return () => { if (document.activeElement === document.body) row?.focus({ preventScroll: true }); };
   }, []);
   return (
     <div ref={ref} className="canvas2-slides-menu canvas2-slides-submenu" role="menu" aria-label={label}
-      data-flip={flip ? '' : undefined}
+      data-flip={flip ? '' : undefined} style={up ? { transform: `translateY(-${up}px)` } : undefined}
       onKeyDown={(e) => {
         const list = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>(':scope > [role^="menuitem"]:not([disabled])') ?? []);
         const at = list.indexOf(document.activeElement as HTMLButtonElement);

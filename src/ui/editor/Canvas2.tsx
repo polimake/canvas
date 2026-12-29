@@ -9,6 +9,7 @@ import {
   getVisibleSceneBounds,
   CaptureUpdateAction,
   type ExcalidrawImperativeAPI,
+  type ExcalidrawProps,
   type SceneElement,
 } from '../../core/excal';
 import { PageNavigator } from '../navigation/PageNavigator';
@@ -33,22 +34,24 @@ import { sceneOpensInSlides, withSceneWorkspace } from '../../core/workspace';
 import { useIsNarrow } from '../hooks/narrow';
 import { EXCALIDRAW_MOBILE, isLyingPhone, lacksRoomForSlides } from '../../core/mobile';
 import { ToolbarSlot } from './ToolbarSlot';
+import { useImportSlides } from './useImportSlides';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import type { SaveFile, SaveFolder } from '../shared/exportActions';
-import { addPage, createBlankScene, goToPage, isPageFitted, listPages, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
+import { addPage, createBlankScene, goToPage, isPageFitted, listPages, onPageJump, pageInView, pageIsClear, relayoutPages, setPageInsets, type PageInsets, type PageSize } from '../../core/pages';
 import { commitElements } from '../../core/mutate';
 import { dropInvalidOrderKeys } from '../../core/orderKeys';
 import { ensurePagePapers, hasRaisedPaper, mesaDelTema, mesaGuardada } from '../../core/background';
 import { resolveBrandKit, type BrandKitInput, type Canvas2Brand } from '../../core/brand';
-import { buildFontFaceCss, dedupeFontFaces, type CustomFontFace } from '../../core/fonts';
+import { buildFontFaceCss, dedupeFontFaces, normalizeFontName, type CustomFontFace } from '../../core/fonts';
 import { fontFamilyId, registerCustomFonts } from '../../core/fontRegistry';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { copyDropEffect } from '../shared/dropEffect';
 import { imageAtScenePoint, type ImageHit } from '../../core/media';
+import { keepPastedTextInPage } from '../../core/text';
 import { palette } from '../shared/theme';
 import { PageDeleteGuard } from './pageDeleteGuard';
-import { installKeyRouting, isRetiredShortcut } from './keyRouting';
-import { installCanvaPick } from './canvaPick';
+import { installKeyRouting, installPasteRouting, isClearCanvas, isRetiredShortcut, isTypingTarget, placeZoomKey } from './keyRouting';
+import { installCanvaPick, leaveGroup } from './canvaPick';
 import { installCanvaDrag } from './canvaDrag';
 import { emptySceneGate, sceneChange, type SceneGateState } from './sceneGate';
 
@@ -160,6 +163,11 @@ export interface Canvas2EditorProps {
    * pasa por aquí; las del brand kit del proyecto se añaden aparte.
    */
   fontOverrides?: CustomFontFace[];
+  /** Se pulsa el enlace de un elemento. Con `event.preventDefault()` no se abre. */
+  onLinkOpen?: ExcalidrawProps['onLinkOpen'];
+  /** Webs y vídeos de otro sitio dentro del diseño. `false`, donde no se pueden
+   *  cargar: su dirección se pega como texto. Defaults to true. */
+  embeds?: boolean;
   /** Debounce window for `onSceneChange`, in ms. Defaults to 400. */
   changeDebounceMs?: number;
   /** Enable the fixed-size multi-page artboard model (frames-as-pages) and show
@@ -209,8 +217,12 @@ export interface Canvas2EditorProps {
    * peso que para exportar. Sin ella se usa `hydrateFiles`.
    */
   hydrateThumbnails?: () => Promise<FilesMap>;
+  /** Empieza (`true`) o acaba de exportar desde el menú, que ya está cerrado. En Presentación lo dice el lienzo. */
+  onExporting?: (busy: boolean) => void;
   /** Lo exportado desde el menú, con sus nombres, para decir que está y dónde. */
   onExported?: (files: string[]) => void;
+  /** No se ha podido exportar. El menú ya está cerrado: decirlo es cosa del host. */
+  onExportError?: (error: unknown) => void;
   /**
    * Quién guarda lo que exporta el menú. Sin ella, el navegador lo descarga.
    * Si devuelve `false`, la persona lo ha cancelado: no es un fallo.
@@ -520,6 +532,8 @@ export function Canvas2Editor({
   onReady,
   nativeImageExport = true,
   fontOverrides,
+  onLinkOpen,
+  embeds = true,
   changeDebounceMs = 400,
   pages = false,
   pageSize,
@@ -530,7 +544,9 @@ export function Canvas2Editor({
   brandKit,
   hydrateFiles,
   hydrateThumbnails,
+  onExporting,
   onExported,
+  onExportError,
   saveFile,
   saveFolder,
   dockedSidebarBreakpoint = 820,
@@ -617,23 +633,6 @@ export function Canvas2Editor({
     if (workspaceProp === undefined) setLocalWorkspace(next);
     onWorkspaceChange?.(next);
   };
-  // Importar diapositivas hace del diseño una presentación: la marca se pone en
-  // cuanto llegan las páginas, aunque se estuviera en Presentación solo por gusto.
-  const slidesHostMarked = useMemo<SlidesHostOptions | undefined>(() => {
-    const importSlides = slidesHost?.importSlides;
-    if (!importSlides) return slidesHost;
-    return {
-      ...slidesHost,
-      importSlides: {
-        ...importSlides,
-        load: async (file) => {
-          const result = await importSlides.load(file);
-          if (result) opensInSlidesRef.current = true;
-          return result;
-        },
-      },
-    };
-  }, [slidesHost]);
   const brand = useMemo(() => resolveBrandKit(brandKit), [brandKit]);
   // Los textos propios, en el idioma de Excalidraw: los de serie de `langCode`
   // con los del host encima. A los paneles va ESTE juego completo y no el
@@ -665,6 +664,11 @@ export function Canvas2Editor({
   const fuentes = useMemo(() => registerCustomFonts(dedupeFontFaces(allFontOverrides)), [
     allFontOverrides,
   ]);
+  // Las del host y la marca, también en el selector de letra: Excalidraw solo
+  // enseña las suyas. Con el nombre de verdad, no con el alias.
+  const hostFonts = useMemo(() => [...new Map(allFontOverrides.map(({ family }) =>
+    [fontFamilyId(family), normalizeFontName(family)] as const))]
+    .flatMap(([value, text]) => (value === null ? [] : [{ value, text }])), [allFontOverrides, fuentes]);
 
   // El <style> va aparte y NO se limpia entre renders: el navegador cachea la
   // fuente por familia, y quitarla y reponerla provocaría un parpadeo de texto.
@@ -760,6 +764,9 @@ export function Canvas2Editor({
     insetsReady.current = true;
     if (move) goToPage(api, id);
   }, [api, insets?.top, insets?.right, insets?.bottom, insets?.left]);
+  // Lo mismo para los encuadres propios de Excalidraw (ver todo, ver lo elegido). El
+  // mismo objeto mientras no cambie: uno nuevo en cada render lo repintaría entero.
+  const canvasOffsets = useMemo(() => insets ?? undefined, [insets?.top, insets?.right, insets?.bottom, insets?.left]);
   /**
    * Cuántos saltos a una página se han pedido (tira, acciones del rótulo,
    * RePág/AvPág). El seguimiento del encuadre decide la activa 150 ms después
@@ -775,6 +782,20 @@ export function Canvas2Editor({
     activePageIdRef.current = id;
     setActivePageId(id);
   }, []);
+  // Un salto que pide quien monta el lienzo (un enlace, un comentario) también elige.
+  useEffect(() => (pages && api ? onPageJump(api, elegirPagina) : undefined), [pages, api, elegirPagina]);
+
+  const importSlides = useImportSlides({
+    api, importer: pages && !viewMode ? slidesHost?.importSlides : undefined, labels: L, afterPageId: activePageId,
+    onImported: (first) => {
+      // En Presentación, importar hace del diseño una presentación, aunque se
+      // estuviera en ella solo por gusto.
+      if (workspace === 'slides') opensInSlidesRef.current = true;
+      if (!first || !api) return;
+      elegirPagina(first);
+      if (!slidesActiveRef.current) goToPage(api, first);
+    },
+  });
 
   /**
    * Imagen que un soltar con Mayúsculas SUSTITUIRÍA, mientras arrastras.
@@ -1107,14 +1128,29 @@ export function Canvas2Editor({
   }, [api, viewMode]);
 
   // El teclado del lienzo también con el foco en la tira o en un panel (ver
-  // keyRouting.ts): Ctrl+Z tras tocar una página, la T tras «+ página».
+  // keyRouting.ts): Ctrl+Z tras tocar una página, la T tras «+ página». Y pegar,
+  // con el ratón en ellos.
   useEffect(() => {
     if (!api || viewMode) return;
-    return installKeyRouting(
-      window,
-      () => rootRef.current?.querySelector<HTMLElement>('.excalidraw') ?? null,
-      () => rootRef.current?.closest('.canvas2-workspace') ?? rootRef.current,
-    );
+    const canvas = () => rootRef.current?.querySelector<HTMLElement>('.excalidraw') ?? null;
+    const offKeys = installKeyRouting(window, canvas, () => rootRef.current?.closest('.canvas2-workspace') ?? rootRef.current);
+    const offPaste = installPasteRouting(window, canvas, () => {
+      const { scrollX, scrollY, zoom, width, height, offsetLeft, offsetTop } = api.getAppState();
+      const page = api.getSceneElements().find((e) => e.id === activePageIdRef.current);
+      /** Lo que se ve de la página en ese sentido o, si no se ve nada, todo el lienzo. */
+      const side = (start: number, size: number, view: number) => {
+        const from = Math.max(0, start * zoom.value);
+        const to = Math.min(view, (start + size) * zoom.value);
+        return to > from ? { from, size: to - from } : { from: 0, size: view };
+      };
+      const x = side((page?.x ?? 0) + scrollX, page?.width ?? 0, width);
+      const y = side((page?.y ?? 0) + scrollY, page?.height ?? 0, height);
+      return { x: offsetLeft + x.from, y: offsetTop + y.from, width: x.size, height: y.size };
+    });
+    return () => {
+      offKeys();
+      offPaste();
+    };
   }, [api, viewMode]);
 
   /**
@@ -1130,9 +1166,40 @@ export function Canvas2Editor({
    * recoloca bajo el cursor sino al soltar. Los commits son invisibles al
    * historial: es la forma canónica de la escena, no una edición del usuario.
    */
+  /**
+   * ¿Está pulsado el botón principal, o el dedo? `cursorButton` no lo dice: con el
+   * botón derecho o con dos dedos, Excalidraw lo deja en `down` después de soltar.
+   */
+  const pressing = useRef(false);
+  useEffect(() => {
+    const down = (e: PointerEvent) => { if (e.button === 0 && e.isPrimary !== false) pressing.current = true; };
+    const up = (e: Event) => { if ((e as PointerEvent).isPrimary !== false) pressing.current = false; };
+    window.addEventListener('pointerdown', down, true);
+    const ends = ['pointerup', 'pointercancel', 'blur'];
+    for (const end of ends) window.addEventListener(end, up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      for (const end of ends) window.removeEventListener(end, up, true);
+    };
+  }, []);
+  // Las opciones de lo elegido que no caben en su fila: con la rueda de siempre
+  // también, que un ratón no tiene la de lado. (`onWheel` de React es pasivo.)
+  useEffect(() => {
+    const root = rootRef.current;
+    const wheel = (e: WheelEvent) => {
+      const row = (e.target as Element).closest?.('.selected-shape-actions .Island');
+      if (!row || row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      row.scrollLeft += e.deltaY;
+    };
+    root?.addEventListener('wheel', wheel, { passive: false });
+    return () => root?.removeEventListener('wheel', wheel);
+  }, []);
   const normalizePages = useDebouncedCallback(() => {
     const live = apiRef.current;
-    if (!live || !didInitPages.current) return;
+    // A medio gesto no: al soltar vuelve a llamarse. Un marco dibujado despacio
+    // se cambiaba por otro bajo el ratón y se quedaba de página de 0×0.
+    if (!live || !didInitPages.current || pressing.current) return;
     ensurePagePapers(live, 'never');
     relayoutPages(live, 'never', pageNames.current);
   }, 600);
@@ -1142,12 +1209,12 @@ export function Canvas2Editor({
     // de una escena antigua ya la hace la inicialización de arriba: normalizar
     // aquí solo emitiría cambios de escena en una sesión que no edita.
     if (!pages || !api || viewMode) return;
-    return api.onChange((_elements, appState) => {
+    return api.onChange(() => {
       // El papel no espera al normalizador: lo que se suelta en otra página
       // queda debajo del papel nuevo y desaparecía 600 ms (o más, si el ratón
       // seguía moviéndose). Se hunde en cuanto se suelta; mientras se arrastra
       // no, que un commit a medio gesto le cambia la escena a Excalidraw.
-      if (didInitPages.current && appState?.cursorButton !== 'down' && hasRaisedPaper(api.getSceneElements())) {
+      if (didInitPages.current && !pressing.current && hasRaisedPaper(api.getSceneElements())) {
         ensurePagePapers(api, 'never');
       }
       normalizePages();
@@ -1169,6 +1236,36 @@ export function Canvas2Editor({
       captureUpdate: CaptureUpdateAction.NEVER,
     });
   }, [pages, api, viewMode]);
+
+  // Si la página activa deja de existir (deshacer la que se acaba de añadir), se
+  // elige la que se ve y se lleva la vista a ella: se quedaba sin ninguna, en un
+  // hueco vacío. Presentación lo hace por su cuenta (`useDeck`).
+  useEffect(() => {
+    if (!pages || !api) return;
+    let seen: unknown = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const gone = () => {
+      const id = activePageIdRef.current;
+      return Boolean(id) && didInitPages.current && !slidesActiveRef.current && !api.getSceneElements().some((e) => e.id === id);
+    };
+    const unsub = api.onChange((elements) => {
+      if (elements === seen) return;
+      seen = elements;
+      if (!gone()) return;
+      // En la siguiente vuelta: quien borra una página ya elige la que sigue.
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const list = gone() ? listPages(api) : [];
+        if (!list.length) return;
+        // El papel de la que se ha ido, ya: llevar la vista retrasa el normalizador.
+        ensurePagePapers(api, 'never');
+        const next = pageInView(api.getSceneElements(), getVisibleSceneBounds(api.getAppState()), null) ?? list[list.length - 1].id;
+        elegirPagina(next);
+        goToPage(api, next);
+      });
+    });
+    return () => { unsub(); clearTimeout(timer); };
+  }, [pages, api, elegirPagina]);
 
   // Viewport-following: after a pan/zoom settles, the page occupying the most
   // visible area becomes the active page — so Exportar/Texto/Fondo/Tamaño act
@@ -1244,7 +1341,8 @@ export function Canvas2Editor({
     // se esconde o cambia de sitio.
     if (layoutWorkspace !== 'excalidraw') {
       workspacePanels.push({ id: 'elements', title: L.workspace.elements,
-        content: <InsertPanel api={api} pageId={activePageId} labels={L} tools={layoutWorkspace === 'design'} /> });
+        content: <InsertPanel api={api} pageId={activePageId} labels={L} tools={layoutWorkspace === 'design'}
+          onInsertImage={slidesHost?.onInsertImage} /> });
       workspacePanels.push({ id: 'text', title: L.workspace.text,
         content: <InsertPanel api={api} pageId={activePageId} text labels={L}
           families={{ heading: brand.headingFamily, body: brand.bodyFamily }} /> });
@@ -1255,7 +1353,7 @@ export function Canvas2Editor({
     content: <BrandGallery api={api} activePageId={activePageId} brandKit={brandKit} theme={theme} labels={L} embedded /> });
   if (!viewMode && api && pages) workspacePanels.push({ id: 'design', title: L.workspace.page,
     content: <DesignPanel api={api} activePageId={activePageId} theme={theme} brandKit={brandKit} labels={L}
-      brand={false} compact={layoutWorkspace === 'advanced' && !narrow} /> });
+      brand={false} compact={layoutWorkspace === 'advanced' && !narrow} allPages={slidesActive} /> });
   if (!viewMode && agentPanel) workspacePanels.push({ id: 'agent', title: L.dock.agent, content: agentPanel });
   if (!viewMode && api && layers && pages) workspacePanels.push({ id: 'layers', title: L.dock.layers,
     content: <LayersPanel api={api} activePageId={activePageId} theme={theme} labels={L} embedded /> });
@@ -1299,11 +1397,15 @@ export function Canvas2Editor({
       data-canvas2-narrow={narrow ? '' : undefined}
       // Al mirar o comentar el menú de arriba a la izquierda lleva solo lo que no edita.
       data-canvas2-readonly={viewMode ? '' : undefined}
+      data-canvas2-no-embeds={embeds ? undefined : ''}
+      data-canvas2-artboards={pages ? '' : undefined}
       style={{ position: 'relative', width: '100%', height: '100%' }}
       // Buscar y Ayuda no se ofrecen: su atajo no puede abrirlos por detrás. En
       // captura, antes que Excalidraw. Presentación sí tiene su buscador.
       onKeyDownCapture={(e) => {
-        if (!slidesActive && isRetiredShortcut(e.nativeEvent)) e.stopPropagation();
+        placeZoomKey(e.nativeEvent);
+        if ((!slidesActive && isRetiredShortcut(e.nativeEvent)) || (pages && isClearCanvas(e.nativeEvent))) e.stopPropagation();
+        if (e.key === 'Escape' && api && !isTypingTarget(e.target) && !api.getAppState().openPopup && leaveGroup(api)) e.stopPropagation();
       }}
       // Soltar desde la biblioteca. Se escucha en el envoltorio y no dentro de
       // Excalidraw porque su lienzo ya tiene su propio manejador de drop (para
@@ -1398,6 +1500,8 @@ export function Canvas2Editor({
         UIOptions={{
           canvasActions: { saveAsImage: nativeImageExport },
           dockedSidebarBreakpoint,
+          canvasOffsets,
+          hostFonts,
           // Opciones nuestras (vendor/EXCALIDRAW.md): fuera la Ayuda de abajo a la
           // derecha, las pistas de lienzo infinito y el botón de su Biblioteca. Su
           // barra lateral se queda: el buscador del menú se abre en ella.
@@ -1408,6 +1512,12 @@ export function Canvas2Editor({
         // También nuestra: seleccionar no es un paso de deshacer, como en Canva.
         historyIgnoresSelection
         {...(sceneTheme ? { theme: sceneTheme } : {})}
+        onLinkOpen={onLinkOpen}
+        validateEmbeddable={embeds ? undefined : false}
+        onPaste={(data) => {
+          if (pages && data.text && apiRef.current) keepPastedTextInPage(apiRef.current, activePageIdRef.current);
+          return true;
+        }}
         excalidrawAPI={(instance) => {
           apiRef.current = instance;
           setApi(instance);
@@ -1493,11 +1603,15 @@ export function Canvas2Editor({
             // pantalla, embebidas también en el SVG exportado.
             fontFaces={fuentes.faces}
             onSaveComponent={onSaveComponent}
+            onImportSlides={importSlides.open}
+            slidesTight={tightForSlides}
             themeChoice={themeChoice}
             labels={L}
             lang={langCode}
             title={slidesHost?.title}
+            onExporting={onExporting}
             onExported={onExported}
+            onExportError={onExportError}
             saveFile={saveFile}
             saveFolder={saveFolder}
           />
@@ -1617,8 +1731,10 @@ export function Canvas2Editor({
           workspaces={CANVAS_WORKSPACES}
           mesa={mesaDelTema(theme)}
           onSaveComponent={onSaveComponent}
-          host={slidesHostMarked}
+          onImportSlides={importSlides.open}
+          host={slidesHost}
           onExported={onExported}
+          onExportError={onExportError}
           saveFile={saveFile}
           saveFolder={saveFolder}
           lang={langCode}
@@ -1627,6 +1743,7 @@ export function Canvas2Editor({
           modeSwitch={modeSwitch}
         />
       ) : null}
+      {importSlides.node}
       {stageOverlay ? <div className="canvas2-stage-overlay">{stageOverlay}</div> : null}
       {slidesActive ? null : modeSwitch}
       {pages && api && !viewMode && !slidesActive && (

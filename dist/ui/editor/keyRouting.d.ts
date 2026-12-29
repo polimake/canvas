@@ -32,8 +32,29 @@ export declare function shouldForwardKey(event: KeyboardEvent, canvas: Element |
  * (Ctrl/Cmd+F) y «Ayuda» (?). Al escribir en un campo son teclas normales.
  */
 export declare function isRetiredShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'target'>): boolean;
+/**
+ * Ctrl/Cmd con + o −. Excalidraw mira el sitio de la tecla en un teclado inglés,
+ * y en el español el + está en el del ], «Traer adelante»: en vez de agrandar la
+ * vista cambiaba el orden, o metía un sangrado al escribir. Se le da el que espera.
+ */
+export declare function placeZoomKey(event: KeyboardEvent): void;
+/** Ctrl/Cmd+Supr (o Retroceso): «Vaciar el lienzo», que con páginas se las lleva todas. */
+export declare function isClearCanvas(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'target'>): boolean;
 /** Le da el foco al lienzo y le despacha una copia de `event`. */
 export declare function forwardKey(event: KeyboardEvent, canvas: HTMLElement): void;
+/**
+ * Pegar con el ratón fuera del lienzo (la tira, una barra, un panel).
+ *
+ * Excalidraw pega donde está el ratón, y si ahí no hay lienzo no pega nada ni lo
+ * dice. Se le dice entonces que está en la página activa: `getBox` es su caja en
+ * la ventana, o la del lienzo si no hay página a la vista.
+ */
+export declare function installPasteRouting(win: Window, getCanvas: () => HTMLElement | null, getBox: () => {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}): () => void;
 /**
  * Instala el reenvío en `win`. `getCanvas` y `getScope` se leen en cada tecla:
  * el contenedor de Excalidraw aparece después de montar.

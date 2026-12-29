@@ -58,7 +58,7 @@ export function workspaceChrome(s: ChromeState): Chrome {
   if (s.narrow) {
     // Tumbado no hay alto para apilar filas: vale el encuadre de `core/pages.ts`.
     if (s.lying) return { panel: 0, left: 0, right: 0, insets: null, coveredTop: MOBILE_TOOLBAR_HEIGHT };
-    const bottom = s.panelOpen ? Math.round(s.height * SHEET) + GAP : 156;
+    const bottom = s.panelOpen ? Math.round(s.height * SHEET) + GAP : s.viewMode ? 84 : 156;
     // Con la hoja abierta, la segunda fila se aparta (workspaces.css).
     const coveredTop = s.panelOpen ? MOBILE_TOOLBAR_HEIGHT : MOBILE_CHROME_HEIGHT;
     const top = s.viewMode ? 60 : coveredTop + PAGE_LABEL;

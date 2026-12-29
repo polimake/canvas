@@ -56,6 +56,10 @@ export interface CanvasMenuProps {
   fontFaces?: readonly SvgFontFace[];
   /** "Guardar página como componente" — la subida la hace el host. */
   onSaveComponent?: () => void;
+  /** «Importar diapositivas…»: solo si el host sabe hacerlo. */
+  onImportSlides?: () => void;
+  /** Presentación no cabe: su entrada lo dice en vez de no hacer nada. */
+  slidesTight?: boolean;
   /**
    * El tema del lienzo, elegido aquí y guardado por el host. Sin él, no hay
    * grupo: el tema lo manda el host por `theme` y Excalidraw no lo cambia.
@@ -63,8 +67,11 @@ export interface CanvasMenuProps {
   themeChoice?: CanvasThemeChoice;
   /** Nombre del diseño: el de los ficheros que se exportan. */
   title?: string;
+  /** Empieza o acaba de exportar: el menú ya está cerrado, y con muchas páginas tarda. */
+  onExporting?: (busy: boolean) => void;
   /** Lo exportado, con sus nombres, para que el host diga que está y dónde. */
   onExported?: (files: string[]) => void;
+  onExportError?: (error: unknown) => void;
   /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
   saveFile?: SaveFile | null;
   /** Ver `Canvas2EditorProps.saveFolder`. */
@@ -92,9 +99,13 @@ export function CanvasMenu({
   hydrateFiles,
   fontFaces,
   onSaveComponent,
+  onImportSlides,
+  slidesTight = false,
   themeChoice,
   title,
+  onExporting,
   onExported,
+  onExportError,
   saveFile,
   saveFolder,
   labels: labelsProp,
@@ -121,7 +132,7 @@ export function CanvasMenu({
     excalidraw: L.workspace.excalidrawHint,
     design: L.workspace.designHint,
     advanced: L.workspace.advancedHint,
-    slides: L.workspace.slidesHint,
+    slides: slidesTight ? L.workspace.slidesTight : L.workspace.slidesHint,
   };
   const workspaceItems = onWorkspaceChange ? (
     <MainMenu.Group title={L.workspace.label} className="canvas2-menu-group">
@@ -168,6 +179,7 @@ export function CanvasMenu({
     if (!api || exporting) return;
     setExporting(true);
     setExportError(false);
+    onExporting?.(true);
     try {
       // El mismo camino que Archivo › Descargar del espacio Presentación
       // (exportActions.ts): hidratación de imágenes, recortes y fuentes.
@@ -185,9 +197,11 @@ export function CanvasMenu({
       if (files.length) onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
+      onExportError?.(err);
       setExportError(true);
       setTimeout(() => setExportError(false), 4000);
     } finally {
+      onExporting?.(false);
       setExporting(false);
     }
   };
@@ -254,7 +268,7 @@ export function CanvasMenu({
         <MainMenu.Item
           shortcut={L.menu.toPagesHint(loose)}
           onSelect={() => {
-            const { created, total } = convertToPages(api, {
+            const { first } = convertToPages(api, {
               // Hereda el tamaño de la página activa cuando el documento ya
               // tiene alguna; si no, lo decide el grupo más grande.
               pageSize: activePage
@@ -267,10 +281,9 @@ export function CanvasMenu({
               scaleUp: Boolean(activePage),
               names: L.pages,
             });
-            // Salta a la primera página creada: si no, la conversión ocurre
+            // Salta a la primera de esas páginas: si no, la conversión ocurre
             // fuera de la pantalla y parece que no ha pasado nada.
-            const first = listPages(api)[total - created];
-            if (first) goToPage(api, first.id);
+            if (first) goToPage(api, first);
           }}
         >
           {L.menu.toPages}
@@ -284,6 +297,9 @@ export function CanvasMenu({
           Solo si el host lo cablea: sin API donde guardar, sin entrada. */}
       {!viewMode && onSaveComponent && (
         <MainMenu.Item onSelect={onSaveComponent}>{L.components.save}</MainMenu.Item>
+      )}
+      {!viewMode && onImportSlides && (
+        <MainMenu.Item onSelect={onImportSlides}>{L.slides.importSlides}</MainMenu.Item>
       )}
 
       {/* Items de fábrica que se reponen: sustituir el menú los tira todos.

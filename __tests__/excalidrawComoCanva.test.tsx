@@ -194,6 +194,29 @@ describe('Ctrl+D', () => {
   });
 });
 
+describe('pegar', () => {
+  it('lo pegado dentro de una página es de esa página, con índices en orden', async () => {
+    const l = await abrir();
+    const elegido = document.elementFromPoint;
+    // Excalidraw solo pega si el puntero está sobre su lienzo.
+    document.elementFromPoint = () => l.container.querySelector('canvas.interactive');
+    try {
+      await act(async () => {
+        fireEvent.mouseMove(document, { clientX: 300, clientY: 300 });
+        const texto = JSON.stringify({ type: 'excalidraw/clipboard', elements: [{ ...caja('z', 0, 'a1'), frameId: null }], files: {} });
+        const evento = new Event('paste', { bubbles: true, cancelable: true });
+        Object.assign(evento, { clipboardData: { types: ['text/plain'], files: [], items: [], getData: (tipo: string) => (tipo === 'text/plain' ? texto : '') } });
+        document.dispatchEvent(evento);
+      });
+      await waitFor(() => expect(l.piezas().filter((e) => e.type === 'rectangle')).toHaveLength(3));
+    } finally { document.elementFromPoint = elegido; }
+    const pegada = l.piezas().find((e) => e.type === 'rectangle' && !['a', 'b'].includes(e.id))!;
+    expect(pegada.frameId).toBe('p1');
+    const todas = l.piezas();
+    todas.slice(1).forEach((e, i) => expect(e.index > todas[i].index).toBe(true));
+  });
+});
+
 describe('lo que el lienzo apaga de la interfaz de Excalidraw', () => {
   /** Lo de la pantalla, por ancho: Excalidraw cambia de interfaz con el de su contenedor. */
   const abrirA = async (width: number) => {

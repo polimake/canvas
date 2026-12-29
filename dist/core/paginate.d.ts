@@ -46,6 +46,8 @@ export interface PaginateResult {
     created: number;
     /** Total de páginas del documento después de convertir. */
     total: number;
+    /** La primera página con lo que estaba suelto. */
+    first: string | null;
 }
 /**
  * PURA: devuelve la escena ya paginada, empaquetada y renumerada. No toca el
@@ -58,10 +60,7 @@ export declare function paginateSceneInArray(elements: readonly SceneElement[], 
  */
 export declare function convertToPages(api: ExcalidrawImperativeAPI, opts?: PaginateOptions & {
     capture?: CaptureMode;
-}): {
-    created: number;
-    total: number;
-};
+}): Omit<PaginateResult, 'elements'>;
 /**
  * Mete los elementos sueltos DENTRO de una página que ya existe, en vez de
  * crear páginas nuevas para ellos.

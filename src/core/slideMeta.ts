@@ -80,9 +80,8 @@ export function getPageNotes(api: ExcalidrawImperativeAPI, pageId: string): stri
  * Guarda las notas de una página: UNA entrada de deshacer, ninguna si el texto
  * no cambia (los espacios del final no cuentan). Devuelve si ha escrito algo.
  *
- * La caja de notas no llama a esto en cada tecla: guarda al salir de ella y al
- * cambiar de diapositiva, igual que un título se confirma al terminar de
- * escribirlo y no letra a letra en el historial.
+ * La caja de notas no llama a esto en cada tecla, sino al parar un momento, al
+ * salir de ella y al cambiar de diapositiva: el historial no va letra a letra.
  */
 export function setPageNotes(
   api: ExcalidrawImperativeAPI,

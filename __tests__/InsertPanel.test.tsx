@@ -21,12 +21,26 @@ describe('inserting from the resource panel', () => {
     expect(api.setActiveTool).toHaveBeenCalledWith({ type: 'selection' });
   });
 
+  it('Imagen la pone el host, si sabe; si no, la herramienta de Excalidraw', () => {
+    const api = { ...fakeApi([]).api, setActiveTool: vi.fn() };
+    const elegir = vi.fn();
+    const { rerender } = render(<InsertPanel api={api as never} pageId={null} tools onInsertImage={elegir} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Imagen' }));
+    expect(elegir).toHaveBeenCalledOnce();
+    expect(api.setActiveTool).not.toHaveBeenCalled();
+    rerender(<InsertPanel api={api as never} pageId={null} tools />);
+    fireEvent.click(screen.getByRole('button', { name: 'Imagen' }));
+    expect(api.setActiveTool).toHaveBeenCalledWith({ type: 'image' });
+  });
+
   it('filters shapes without changing the document', () => {
     const state = fakeApi([]);
     render(<InsertPanel api={state.api as never} pageId={null} />);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'rombo' } });
     expect(screen.getByRole('button', { name: 'Rombo' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Rectángulo' })).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'CIRC' } });
+    expect(screen.getByRole('button', { name: 'Círculo' })).toBeTruthy();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missing' } });
     expect(screen.getByText('No se encontraron elementos.')).toBeTruthy();
     expect(state.commits).toHaveLength(0);

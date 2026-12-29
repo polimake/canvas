@@ -18,7 +18,7 @@ import { FitAllIcon, LockIcon, PlusIcon } from '../shared/icons';
 import { mergeLabels, type PartialLabels } from '../shared/labels';
 import { displayPageName } from '../../core/pageNames';
 import { DragPreview, type DragGrab } from '../overlays/DragPreview';
-import { startPointerDrag } from '../shared/pointerDrag';
+import { LEJOS, startPointerDrag } from '../shared/pointerDrag';
 import { isComposing } from '../shared/composing';
 
 export interface PageNavigatorProps {
@@ -347,6 +347,7 @@ export function PageNavigator({
             onPointerDown={(e) => {
               if (viewMode || isRenaming) return;
               const chip = e.currentTarget;
+              const strip = chip.parentElement!.getBoundingClientRect();
               let over = index;
               startPointerDrag(e, {
                 onStart: (x, y) => {
@@ -381,8 +382,8 @@ export function PageNavigator({
                 },
                 // El destino se decide en el carril entero (no ficha a ficha): sirve
                 // también soltar en el hueco entre dos o más allá de la última.
-                onMove: (x) => {
-                  over = indexAt(x, index);
+                onMove: (x, y) => {
+                  over = y < strip.top - LEJOS || y > strip.bottom + LEJOS ? index : indexAt(x, index);
                   setDropIndex((prev) => (prev === over ? prev : over));
                 },
                 onDrop: () => {
@@ -438,7 +439,8 @@ export function PageNavigator({
                 : 'opacity 120ms ease',
             }}
           >
-            <div
+            {/* Al renombrar, la caja va en su lugar: las dos no caben en la ficha. */}
+            {isRenaming ? null : <div
               style={{
                 position: 'relative',
                 ...size,
@@ -481,7 +483,7 @@ export function PageNavigator({
                   <LockIcon />
                 </span>
               )}
-            </div>
+            </div>}
             {isRenaming ? (
               <input
                 autoFocus

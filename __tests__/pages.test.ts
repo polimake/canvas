@@ -166,6 +166,18 @@ describe('pages on frames', () => {
     expect(t1.fontSize).toBe(20);
   });
 
+  it('al escalar, los trazos escalan sus puntos y una flecha sigue entre sus formas', () => {
+    const { api, get } = fakeApi([
+      frame('p1', 0, 0, 1000, 1000),
+      member('trazo', 'p1', 500, 500, 100, 100, { type: 'freedraw', points: [[0, 0], [-100, 100]] }),
+      member('flecha', 'p1', 200, 100, 600, 50, { type: 'arrow', points: [[0, 0], [600, 50]] }),
+    ]);
+    resizePage(api as any, 'p1', { width: 2000, height: 500 });
+    const de = (id: string) => get().find((e) => e.id === id)!;
+    expect(de('trazo')).toMatchObject({ x: 925, y: 250, width: 50, points: [[0, 0], [-50, 50]] });
+    expect(de('flecha')).toMatchObject({ x: 400, y: 50, width: 1200, height: 25, points: [[0, 0], [1200, 25]] });
+  });
+
   it('resizePage always stretches the paper sheet to the exact new bounds', () => {
     const { api } = fakeApi([
       frame('p1', 0, 0, 1000, 1000),
@@ -234,6 +246,36 @@ describe('pages on frames', () => {
     expect(listPages(api as any)[0].locked).toBe(true);
   });
 
+  it('desbloquear una página deja fijo lo que ya lo estaba, y el papel', () => {
+    const fijos = (els: any[]) => els.filter((e) => e.locked).map((e) => e.id);
+    const { api, get, commits } = fakeApi([
+      member('papel', 'p1', 0, 0, 500, 500, { locked: true, customData: { c2: 'pageBackground' } }),
+      member('m1', 'p1', 10, 10, 20, 20),
+      member('logo', 'p1', 10, 10, 20, 20, { locked: true, customData: { mio: 1 } }),
+      frame('p1', 0, 0, 500, 500),
+    ]);
+    for (const vez of [1, 2]) {
+      setPageLocked(api as any, 'p1', true);
+      setPageLocked(api as any, 'p1', true);
+      expect(fijos(get())).toEqual(['papel', 'm1', 'logo', 'p1']);
+      setPageLocked(api as any, 'p1', false);
+      expect(fijos(get())).toEqual(['papel', 'logo']);
+      expect(commits).toHaveLength(vez * 2);
+    }
+    expect(get()[2].customData.mio).toBe(1);
+    setPageLocked(api as any, 'p1', true);
+    expect(fijos(get())).toHaveLength(4);
+    api.updateScene({ elements: get().map((e: any) => (e.id === 'logo' ? { ...e, locked: false } : e)) });
+    setPageLocked(api as any, 'p1', false);
+    expect(fijos(get())).toEqual(['papel']);
+    setPageLocked(api as any, 'p1', true);
+    // «Desbloquear todo» no sabe de esto: lo que suelta ya no vuelve a quedarse fijo.
+    api.updateScene({ elements: get().map((e: any) => ({ ...e, locked: false })) });
+    setPageLocked(api as any, 'p1', true);
+    setPageLocked(api as any, 'p1', false);
+    expect(fijos(get())).toEqual([]);
+  });
+
   it('getPageSize rounds live frame dimensions', () => {
     const { api } = fakeApi([frame('p1', 0, 0, 1080.4, 1919.6)]);
     expect(getPageSize(api as any, 'p1')).toEqual({ width: 1080, height: 1920 });
@@ -257,6 +299,13 @@ describe('single-undo + ordering guarantees', () => {
     expect(b.x).toBe(500 + GAP + 300 + GAP);
     const mb = api.getSceneElements().find((e: any) => e.id === 'mb');
     expect(mb.x - b.x).toBe(100); // member offset preserved
+  });
+
+  it('la primera página de un dibujo sin páginas no lo tapa', () => {
+    const { api, get } = fakeApi([member('dibujo', null, 0, 0, 300, 200)]);
+    addPage(api as any, { width: 1080, height: 1080 });
+    expect(get().map((e) => e.type)).toEqual(['rectangle', 'frame', 'rectangle']);
+    expect(get().at(-1)!.id).toBe('dibujo');
   });
 
   it("addPage capture 'never' is invisible to history (init-created first page)", () => {
@@ -396,6 +445,34 @@ describe('single-undo + ordering guarantees', () => {
       goToPage(api as any, 'p1');
       const opciones = (scroll.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
       expect(opciones).toEqual({ fitToViewport: true, animate: true, duration: 300, ...esperado });
+    });
+
+    /** Un lienzo escondido: mide 0 hasta que se enseña. */
+    const escondido = () => {
+      const { api } = fakeApi([frame('p1', 0, 0, 1080, 1350), frame('p2', 1200, 0, 1080, 1350)]);
+      const poner = (appState: Record<string, unknown>) => api.updateScene({ appState } as never);
+      poner({ width: 0, height: 0, scrollX: 0, scrollY: 0, zoom: { value: 1 } });
+      return { api, poner, scroll: vi.spyOn(api, 'scrollToContent') };
+    };
+
+    it('con el lienzo escondido, encaja una vez, al tener tamaño, la última que se pidió', () => {
+      const { api, poner, scroll } = escondido();
+      goToPage(api as any, 'p1');
+      goToPage(api as any, 'p2');
+      poner({ selectedElementIds: {} });
+      expect(scroll).not.toHaveBeenCalled();
+      poner({ width: 1280, height: 700 });
+      poner({ width: 1000, height: 700 });
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect((scroll.mock.calls[0] as unknown[])[0]).toMatchObject({ id: 'p2' });
+    });
+
+    it('y si entretanto la vista se ha ido a otro sitio, no la mueve', () => {
+      const { api, poner, scroll } = escondido();
+      goToPage(api as any, 'p1');
+      poner({ scrollX: 300 });
+      poner({ width: 1280, height: 700 });
+      expect(scroll).not.toHaveBeenCalled();
     });
   });
 

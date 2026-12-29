@@ -1,6 +1,6 @@
 {
   "name": "@excalidraw/excalidraw",
-  "version": "0.18.1-polimake.3",
+  "version": "0.18.1-polimake.4",
   "description": "Excalidraw as a React component — compilado por Polimake desde vendor/excalidraw",
   "license": "MIT",
   "repository": "https://github.com/polimake/canvas",
@@ -19,7 +19,7 @@
     },
     "./base": {
       "types": "./dist/types/excalidraw/base.d.ts",
-      "default": "./dist/prod/chunk-2KFOQKRO.js"
+      "default": "./dist/prod/chunk-OFAVE5PE.js"
     },
     ".": {
       "types": "./dist/types/excalidraw/index.d.ts",

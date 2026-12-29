@@ -26,7 +26,9 @@ export type CaptureMode = 'undoable' | 'transient' | 'never';
 const CAPTURE: Record<CaptureMode, (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction]> = {
   // One undo entry, immediately.
   undoable: CaptureUpdateAction.IMMEDIATELY,
-  // Folded into the NEXT undoable capture (live previews, e.g. color drag).
+  // Folded into the next step that EXCALIDRAW records by itself (a pointerup).
+  // An `undoable` commit from here does not pick it up: `updateScene` leaves out
+  // whatever already changed without being recorded.
   transient: CaptureUpdateAction.EVENTUALLY,
   // Invisible to history (load-time migrations) — does not advance the
   // snapshot, so it can never be "undone into".

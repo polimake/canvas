@@ -66,6 +66,8 @@ export interface Canvas2Labels {
         designHint: string;
         advancedHint: string;
         slidesHint: string;
+        /** En su sitio, cuando no hay ancho para ella y se ve como Canva. */
+        slidesTight: string;
         theme: string;
         themeApp: string;
         themeLight: string;
@@ -246,6 +248,8 @@ export interface Canvas2Labels {
     };
     brand: {
         title: string;
+        /** En su panel, cuando la marca no trae ni colores ni logos. */
+        empty: string;
         defaultColor: string;
         /** Recibe el color: `Aplicar {color} a la selección`. */
         applyToSelection: (color: string) => string;
@@ -385,6 +389,8 @@ export interface SlidesLabels {
     importing: string;
     imported: (count: number) => string;
     importFailed: string;
+    /** Por qué, según el `code` del error del host. */
+    importReasons: Record<string, string>;
     /** Nombres de teclas para los atajos de los menús. */
     keys: {
         shift: string;

@@ -65,6 +65,7 @@ function customFontFamilyId(name) {
 }
 function normalizeFontSrc(src) {
   const limpio = src.trim();
+  if (/^http:\/\/([\w-]+\.)*(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(limpio)) return limpio;
   return limpio.startsWith("http://") ? `https://${limpio.slice("http://".length)}` : limpio;
 }
 function fontFormatHint(src) {

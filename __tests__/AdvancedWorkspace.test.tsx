@@ -3,7 +3,18 @@ import { afterEach, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AdvancedWorkspace } from '../src/ui/workspaces/advanced/AdvancedWorkspace';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); });
+
+it('lo que se pliega sigue plegado al volver a abrir', () => {
+  const panels = [{ id: 'layers', title: 'Capas', content: <div>La lista</div> }];
+  render(<AdvancedWorkspace panels={panels} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Plegar: Capas' }));
+  cleanup();
+  render(<AdvancedWorkspace panels={panels} />);
+  expect(screen.queryByText('La lista')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Desplegar: Capas' }));
+  expect(screen.getByText('La lista')).toBeTruthy();
+});
 
 it('keeps layers mounted while switching resources and handles removed panels', () => {
   const panels = [

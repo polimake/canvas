@@ -343,7 +343,10 @@ import {
 } from "../components/hyperlink/Hyperlink";
 import { isLocalLink, normalizeLink, toValidURL } from "../data/url";
 import { shouldShowBoundingBox } from "../element/transformHandles";
-import { actionUnlockAllElements } from "../actions/actionElementLock";
+import {
+  actionUnlockAllElements,
+  isPagePaper,
+} from "../actions/actionElementLock";
 import { Fonts, getLineHeight } from "../fonts";
 import {
   getFrameChildren,
@@ -430,7 +433,6 @@ import {
   isPointHittingLink,
   isPointHittingLinkIcon,
 } from "./hyperlink/helpers";
-import { getShortcutFromShortcutName } from "../actions/shortcuts";
 import { actionTextAutoResize } from "../actions/actionTextAutoResize";
 import { getVisibleSceneBounds } from "../element/bounds";
 import { isMaybeMermaidDefinition } from "../mermaid";
@@ -1630,6 +1632,7 @@ class App extends React.Component<AppProps, AppState> {
                               updateEmbedValidationStatus={
                                 this.updateEmbedValidationStatus
                               }
+                              store={this.store}
                             />
                           )}
                         {this.props.aiEnabled !== false &&
@@ -4024,6 +4027,9 @@ class App extends React.Component<AppProps, AppState> {
   );
 
   public getEditorUIOffsets = (): Offsets => {
+    if (this.props.UIOptions.canvasOffsets) {
+      return this.props.UIOptions.canvasOffsets;
+    }
     const toolbarBottom =
       this.excalidrawContainerRef?.current
         ?.querySelector(".App-toolbar")
@@ -4236,11 +4242,7 @@ class App extends React.Component<AppProps, AppState> {
         !event.shiftKey &&
         !event.altKey
       ) {
-        this.setToast({
-          message: t("commandPalette.shortcutHint", {
-            shortcut: getShortcutFromShortcutName("commandPalette"),
-          }),
-        });
+        // no command palette here to announce; just don't print the page
         event.preventDefault();
         return;
       }
@@ -5404,7 +5406,8 @@ class App extends React.Component<AppProps, AppState> {
 
     if (selectedElements.length === 1 && isLinearElement(selectedElements[0])) {
       if (
-        event[KEYS.CTRL_OR_CMD] &&
+        // Una línea no lleva texto: sin Ctrl también, sus puntos.
+        (event[KEYS.CTRL_OR_CMD] || selectedElements[0].type === "line") &&
         (!this.state.editingLinearElement ||
           this.state.editingLinearElement.elementId !==
             selectedElements[0].id) &&
@@ -8246,7 +8249,11 @@ class App extends React.Component<AppProps, AppState> {
       ) {
         const selectedElements = this.scene.getSelectedElements(this.state);
 
-        if (selectedElements.every((element) => element.locked)) {
+        // (box-selecting with ctrl/cmd may have just emptied the selection)
+        if (
+          !pointerDownState.withCmdOrCtrl &&
+          selectedElements.every((element) => element.locked)
+        ) {
           return;
         }
 
@@ -8745,9 +8752,25 @@ class App extends React.Component<AppProps, AppState> {
               )
             : [];
 
+          // with ctrl/cmd, boxing elements of a single group drills down to them,
+          // same as ctrl/cmd-clicking one
+          const boxedGroupId =
+            pointerDownState.withCmdOrCtrl && !event.shiftKey
+              ? elementsWithinSelection[0]?.groupIds[0]
+              : undefined;
+          const drillDownGroupId =
+            boxedGroupId &&
+            elementsWithinSelection.every(
+              (element) => element.groupIds[0] === boxedGroupId,
+            )
+              ? boxedGroupId
+              : null;
+
           this.setState((prevState) => {
             const nextSelectedElementIds = {
-              ...(shouldReuseSelection && prevState.selectedElementIds),
+              ...(shouldReuseSelection &&
+                !drillDownGroupId &&
+                prevState.selectedElementIds),
               ...elementsWithinSelection.reduce(
                 (acc: Record<ExcalidrawElement["id"], true>, element) => {
                   acc[element.id] = true;
@@ -8757,7 +8780,7 @@ class App extends React.Component<AppProps, AppState> {
               ),
             };
 
-            if (pointerDownState.hit.element) {
+            if (pointerDownState.hit.element && !drillDownGroupId) {
               // if using ctrl/cmd, select the hitElement only if we
               // haven't box-selected anything else
               if (!elementsWithinSelection.length) {
@@ -8767,9 +8790,14 @@ class App extends React.Component<AppProps, AppState> {
               }
             }
 
-            prevState = !shouldReuseSelection
-              ? { ...prevState, selectedGroupIds: {}, editingGroupId: null }
-              : prevState;
+            prevState =
+              drillDownGroupId || !shouldReuseSelection
+                ? {
+                    ...prevState,
+                    selectedGroupIds: {},
+                    editingGroupId: drillDownGroupId,
+                  }
+                : prevState;
 
             return {
               ...selectGroupsForSelectedElements(
@@ -10459,10 +10487,12 @@ class App extends React.Component<AppProps, AppState> {
     }
 
     const { x, y } = viewportCoordsToSceneCoords(event, this.state);
-    const element = this.getElementAtPosition(x, y, {
+    const hit = this.getElementAtPosition(x, y, {
       preferSelected: true,
       includeLockedElements: true,
     });
+    // En el hueco de una página, el menú del lienzo y no el de su papel.
+    const element = hit && !isPagePaper(hit) ? hit : null;
 
     const selectedElements = this.scene.getSelectedElements(this.state);
     const isHittingCommonBoundBox =
@@ -10875,7 +10905,6 @@ class App extends React.Component<AppProps, AppState> {
           actionToggleGridMode,
           actionToggleZenMode,
           actionToggleViewMode,
-          actionToggleStats,
         ];
       }
 

@@ -38,6 +38,7 @@ Props, agrupadas por lo que hacen. Todas son opcionales salvo donde se diga.
 | `changeDebounceMs` | `number` | Por defecto `400`. |
 | `onReady` | `(api) => void` | Te entrega la API imperativa de Excalidraw al montar. |
 | `viewMode` | `boolean` | Solo lectura: oculta todo control que mute. |
+| `onLinkOpen` | `(element, event) => void` | Se pulsa el enlace de un elemento. Con `event.preventDefault()` no se abre. |
 | `theme` | `'light' \| 'dark'` | |
 | `langCode` | `string` | Por defecto `'es-ES'`. |
 | `className` | `string` | |
@@ -71,8 +72,9 @@ bundle de servidor (`window is not defined`). Pasando datos, eso no pasa.
 | `hydrateFiles` | `(opts?) => Promise<FilesMap>` | Trae los bytes remotos antes de exportar. Sin esto, exportar muere con canvas contaminado. |
 | `nativeImageExport` | `boolean` | Por defecto `true`. **Ponlo a `false` si la escena puede tener imágenes por URL remota.** |
 | `saveFile` | `((blob, name) => void \| boolean \| Promise<void \| boolean>) \| null` | Quién guarda lo exportado. Sin él, se descarga con el navegador. Con `null` no se ofrece exportar. Si devuelve `false`, la persona ha cancelado: no se avisa y, al exportar todas las páginas, no se siguen pidiendo. |
+| `onExportError` | `(error) => void` | No se ha podido exportar. El menú ya está cerrado: decirlo es cosa del host. |
 | `saveFolder` | `(name) => Promise<saveFile \| null \| undefined>` | Para «PNG · todas las páginas»: pregunta una vez dónde van y devuelve cómo guardar ahí cada una. `null`: cancelado. `undefined`, o sin ella: cada página pasa por `saveFile`. |
-| `slides.onInsertImage` | `() => void` | Inserta una imagen que elige el host. Sin él, el botón abre el panel `library`, si lo hay. |
+| `slides.onInsertImage` | `() => void` | Inserta una imagen que elige el host, también desde Elementos. Sin él, el botón de Presentación abre el panel `library`, si lo hay, y el de Elementos usa la herramienta de Excalidraw. |
 | `slides.presenterView` | `boolean` | Por defecto `true`. `false` esconde la vista del orador, donde no se puedan abrir ventanas. |
 
 Sobre `nativeImageExport`: el diálogo propio de Excalidraw carga las imágenes con

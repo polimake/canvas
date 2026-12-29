@@ -40,13 +40,13 @@ addEventListener("message", (e) => {
   if (e.source !== marco.contentWindow || e.origin !== "${origen}" || e.data?.polimake !== "listo") return;
   const { port1, port2 } = new MessageChannel();
   const nucleo = (window.nucleo = crearNucleoFalso(port1, {
-    manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento,medios").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es",
+    manifiesto: ${JSON.stringify(manifiesto)}, capacidades: (q.get("capacidades") ?? "documento,medios,enlaces").split(","), tema: q.get("tema") ?? "claro", idioma: q.get("idioma") ?? "es",
     faltan: q.has("hoy") ? ["documento.borrador", "documento.guardarComo"] : [],
   }));
   nucleo.conflictoSinRevision = q.has("hoy");
   nucleo.poner("ref-opaca", contenido);
   if (q.has("lectura")) nucleo.soloLectura = "fichero";
-  if (q.has("borrador")) nucleo.ponerBorrador("ref-opaca", contenido.replaceAll('"Hola"', '"Del borrador"'), q.get("borrador") || "r1");
+  if (q.has("borrador")) nucleo.ponerBorrador("ref-opaca", contenido.replaceAll('"Hola"', '"Del borrador"'), q.get("borrador") || undefined);
   nucleo.alCambiar = () => (document.querySelector("#dice").textContent = "Revisión " + nucleo.revision("ref-opaca"));
   marco.contentWindow.postMessage({ polimake: "puerto" }, "${origen}", [port2]);
   window.inicio = performance.now();

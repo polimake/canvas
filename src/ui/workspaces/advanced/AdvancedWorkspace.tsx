@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { readFolded, saveFolded } from '../preference';
 import type { WorkspaceAction, WorkspacePanel, WorkspacePanelsProps } from '../types';
 
 /** Tres grupos de pestañas, como en Photoshop: ajustes, material y capas. El
@@ -13,7 +14,8 @@ export function AdvancedWorkspace({ panels, actions = [], openPanel, onOpenPanel
   collapseLabel?: string; expandLabel?: string;
 }) {
   const [chosen, setChosen] = useState<Record<number, string>>({});
-  const [shut, setShut] = useState<Record<number, boolean>>({});
+  const [shut, setShut] = useState(readFolded);
+  useEffect(() => saveFolded(shut), [shut]);
   const known = GROUPS.flat();
   const groups: WorkspacePanel[][] = [
     ...GROUPS.map(ids => ids.map(id => panels.find(panel => panel.id === id)).filter((p): p is WorkspacePanel => Boolean(p))),

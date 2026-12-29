@@ -108,6 +108,8 @@ function sameBounds(a: SceneElement, b: SceneElement): boolean {
  * marco estirado a mano en el lienzo, que Excalidraw redimensiona sin tocar a
  * sus miembros.
  *
+ * Y fijo: desbloquear una página soltaba también el suyo, y se quedaba suelto.
+ *
  * Solo toca papeles, y solo los que tienen marco: uno suelto, o de un marco que
  * ya no existe, se queda como está, y a una página sin papel no se le inventa
  * aquí (eso es cosa de `ensurePagePapers`).
@@ -130,7 +132,7 @@ export function fitPagePapersInArray(
     const e = elements[i];
     if (!e.frameId || e.isDeleted || !isPageBackground(e)) continue;
     const frame = frames.get(e.frameId);
-    if (!frame || sameBounds(e, frame)) continue;
+    if (!frame || (e.locked && sameBounds(e, frame))) continue;
     // Un marco con medidas rotas no es referencia de nada: copiarlas al papel
     // extendería el daño en vez de arreglarlo.
     if (![frame.x, frame.y, frame.width, frame.height].every(Number.isFinite)) continue;
@@ -140,6 +142,7 @@ export function fitPagePapersInArray(
       y: frame.y,
       width: frame.width,
       height: frame.height,
+      locked: true,
     });
   }
   return next ?? elements;
@@ -183,6 +186,8 @@ export function lowerPaperInArray(
   return [...rest.slice(0, first), paper, ...rest.slice(first)];
 }
 
+const isWhite = (paper: SceneElement) => paper.backgroundColor.toLowerCase() === '#ffffff';
+
 /**
  * Garantiza el suelo de cada página: que TENGA papel, que el papel esté ABAJO y
  * que ocupe su marco.
@@ -194,9 +199,9 @@ export function lowerPaperInArray(
  * con la lista incompleta) para que la página se quedara tapada por su propio
  * fondo para siempre, porque nadie volvía a bajarlo.
  *
- * Ahora corre en cada pasada del normalizador y hace las tres cosas —crear el
- * que falte, hundir el que se haya levantado y devolver a su marco el que esté
- * descolocado (ver `fitPagePapersInArray`)— en un SOLO commit invisible al
+ * Ahora corre en cada pasada del normalizador y hace las cuatro cosas —crear el
+ * que falte, quitar el que sobre, hundir el que se haya levantado y devolver a su
+ * marco el que esté descolocado (ver `fitPagePapersInArray`)— en un SOLO commit invisible al
  * historial (`capture: 'never'`): es la forma canónica de la escena, no una
  * edición del usuario, y el primer Ctrl+Z tras abrir no debe borrar un papel.
  * Si no hay nada que corregir no commitea nada, que es lo que la hace apta para
@@ -206,14 +211,24 @@ export function ensurePagePapers(
   api: ExcalidrawImperativeAPI,
   capture: CaptureMode = 'never',
 ): void {
-  const elements = api.getSceneElements();
-  const frames = elements.filter((e): e is FrameElement => e.type === 'frame');
-  if (frames.length === 0) return;
+  const all = api.getSceneElements();
+  const frames = all.filter((e): e is FrameElement => e.type === 'frame');
 
-  const withPaper = new Set(
-    elements.filter((e) => e.frameId && isPageBackground(e)).map((e) => e.frameId as string),
-  );
-  const missing = frames.filter((f) => !withPaper.has(f.id));
+  // El papel de cada página, y fuera los que sobran: los que nacen aquí no están
+  // en el historial, así que deshacer un marco dibujado dejaba el suyo de hoja en
+  // blanco sin página, y deshacer un «Quitar fondo», dos en la misma. Se queda el
+  // que lleva color.
+  const papers = new Map<string, SceneElement | null>(frames.map((f) => [f.id, null]));
+  for (const e of all) {
+    if (!isPageBackground(e) || !e.frameId || !papers.has(e.frameId)) continue;
+    const other = papers.get(e.frameId);
+    if (!other || (isWhite(other) && !isWhite(e))) papers.set(e.frameId, e);
+  }
+  // Al abrir, Excalidraw suelta (`frameId: null`) lo de un marco que ya no está:
+  // de esos se va la hoja en blanco, y una de color se queda.
+  const elements = all.filter((e) => !isPageBackground(e)
+    || (e.frameId ? papers.get(e.frameId) === e : !(e.locked && isWhite(e))));
+  const missing = frames.filter((f) => !papers.get(f.id));
 
   // Páginas cuyo papel ya no es su miembro más bajo: el fallo silencioso que
   // esta función dejaba pasar cuando solo miraba si el papel EXISTÍA.
@@ -247,6 +262,7 @@ export function ensurePagePapers(
     missing.length === 0 &&
     sunk.length === 0 &&
     frameBeforeMembers.length === 0 &&
+    fitted.length === all.length &&
     fitted === elements
   ) {
     return;
@@ -257,10 +273,18 @@ export function ensurePagePapers(
   // página está vacía, justo antes de su marco. Puesto al final hacía falta otra
   // pasada para ordenarlo, y esa llegaba tarde: ver un diseño contaba como
   // cambiarlo, y quien guarda solo lo reescribía (polimake/desktop#819).
+  // Si se quitó uno suyo en blanco, vuelve ese: el historial puede llevar un
+  // color para él, y rehacerlo con otro papel lo perdía.
+  const known = api.getSceneElementsIncludingDeleted?.() ?? all;
   for (const frame of missing) {
+    const old = known.find((e) => e.isDeleted && e.frameId === frame.id && isPageBackground(e) && isWhite(e));
+    const { x, y, width, height } = frame;
+    const paper = old
+      ? [patchElement(old, { isDeleted: false, x, y, width, height })]
+      : buildPageBackground(frame.id, frame, '#ffffff');
     const first = combined.findIndex((e) => e.frameId === frame.id);
     const at = first < 0 ? combined.findIndex((e) => e.id === frame.id) : first;
-    combined = [...combined.slice(0, at), ...buildPageBackground(frame.id, frame, '#ffffff'), ...combined.slice(at)];
+    combined = [...combined.slice(0, at), ...paper, ...combined.slice(at)];
   }
   // Recolocar cada marco tras sus miembros, sin tocar el orden relativo de
   // nadie más: se saca el marco de su hueco y se reinserta justo después del
@@ -282,7 +306,10 @@ export function ensurePagePapers(
   // entra en el historial (`capture: 'never'`), así que un Ctrl+Z del gesto lo
   // devolvía a su página pero encima de todo lo de ella, y no donde estaba.
   for (const frame of sunk) combined = lowerPaperInArray(combined, frame.id);
-  commitElements(api, combined, capture);
+  // Borrados, y no fuera de la lista, para poder recuperarlos (ver arriba).
+  const kept = new Set(elements);
+  const gone = all.filter((e) => !kept.has(e)).map((e) => patchElement(e, { isDeleted: true }));
+  commitElements(api, [...combined, ...gone], capture);
 }
 
 /** Current background color of a page, or null if it has none. */
@@ -299,8 +326,8 @@ export function getPageBackground(
 /**
  * Set (or replace) a page's background color. Pass `null` to remove it.
  * Re-coloring PATCHES the existing paper in place — same element id, one
- * history-visible change. `capture: 'transient'` is for live previews (the
- * color-input drag); the final pick commits 'undoable'.
+ * history-visible change. The color-input drag previews with `capture: 'never'`
+ * and the final pick commits 'undoable' (see `DesignPanel`).
  * Returns the background element id, or null when removing.
  */
 export function setPageBackgroundColor(

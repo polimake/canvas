@@ -46,14 +46,16 @@ import {
 /** Alto reservado sobre el marco para que el rótulo no tape su contenido. */
 const OFFSET_Y = 30;
 /** Lo que ocupan las acciones a la derecha del rótulo de la página activa. */
-const ACTIONS_W = 160;
+const ACTIONS_W = 172;
 /** En el teléfono: ancho de cada botón con su hueco, y lo que se guarda para el nombre. */
 const ACTION_W = 28;
-const NAME_W = 92;
+const PHONE_NAME_W = 92;
 /** Lo que crece la papelera al pedir confirmación. */
 const CONFIRM_W = 52;
 /** Lo que añade el botón de tamaño cuando dice las medidas en vez de un icono. */
 const SIZE_TEXT_W = 84;
+/** Con menos sitio que esto para el nombre, las acciones suben a su propia fila. */
+const NAME_W = 64;
 /** Con la página más estrecha que esto (px en pantalla), el tamaño va en icono. */
 const ROOM_FOR_SIZE_TEXT = 340;
 /** Ancho del desplegable de tamaño y aire hasta el borde del lienzo. */
@@ -208,6 +210,9 @@ export function PageActions({
   if (placed.length === 0) return null;
   const pageCount = placed.length;
   const sizeText = Boolean(active && active.width >= ROOM_FOR_SIZE_TEXT);
+  // En una página estrecha (Ver todas) pisaban su nombre, y hasta el de la de al lado.
+  // En el teléfono no hay alto para otra fila: ahí cede el nombre (`nameEnd`).
+  const raised = Boolean(active && !narrow && active.width < ACTIONS_W + NAME_W);
 
   // En el teléfono la hoja puede ser más estrecha que sus botones, y del nombre
   // quedaba «Pá…» o iba por debajo de ellos. Si no caben los dos, el nombre se pega
@@ -217,7 +222,7 @@ export function PageActions({
     const { index, locked } = active.page;
     const buttons = (index > 0 ? 1 : 0) + (index < pageCount - 1 ? 1 : 0) + (locked ? 3 : 4);
     const actions = buttons * ACTION_W + (armedDelete ? CONFIRM_W : 0);
-    if (active.width < actions + NAME_W) nameEnd = active.left + active.width - actions - 4;
+    if (active.width < actions + PHONE_NAME_W) nameEnd = active.left + active.width - actions - 4;
   }
 
   const select = (id: string) => {
@@ -264,19 +269,20 @@ export function PageActions({
 
   return (
     <>
-      <div data-testid="canvas2-page-labels" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 90 }}>
+      {/* `zIndex` 3: encima del lienzo y debajo de las barras y menús de Excalidraw (4). */}
+      <div data-testid="canvas2-page-labels" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 3 }}>
         {visible.map(({ left, top, width, page }) => {
           const isActive = page.id === activePageId;
           const custom = !isDefaultPageName(page.name);
           const editing = renaming?.id === page.id;
           // Con poco zoom la hoja es estrecha: el rótulo no pasa de su ancho
           // (menos lo de las acciones, en la activa) y se corta con «…».
-          let maxWidth = Math.max(28, width - (isActive ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
+          let maxWidth = Math.max(28, width - (isActive && !raised ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
           const beside = isActive && nameEnd !== null;
-          if (beside) maxWidth = NAME_W;
+          if (beside) maxWidth = PHONE_NAME_W;
           else if (nameEnd !== null && left < nameEnd) {
             // La hoja de antes cede el sitio; si no le queda, su número está en la tira.
-            maxWidth = Math.min(maxWidth, nameEnd - NAME_W - 8 - left);
+            maxWidth = Math.min(maxWidth, nameEnd - PHONE_NAME_W - 8 - left);
             if (maxWidth < 48) return null;
           }
           return (
@@ -385,11 +391,11 @@ export function PageActions({
           style={{
             position: 'absolute',
             left: active.left + active.width,
-            top: active.top - 1,
+            top: active.top - (raised ? 28 : 1),
             // Anclada por su borde derecho al del marco, para que crecer o
             // encoger no la despegue de la esquina.
             transform: 'translateX(-100%)',
-            zIndex: 90,
+            zIndex: 3,
             display: 'flex',
             alignItems: 'center',
             gap: 2,

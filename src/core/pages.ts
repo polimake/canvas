@@ -6,6 +6,7 @@ import {
 } from './excal';
 import { asSceneElements, commitElements, patchElement, type CaptureMode } from './mutate';
 import { buildPageBackground, isPageBackground } from './background';
+import { elementsBounds, scaled } from './bounds';
 import { cloneSceneElements } from './components';
 import { PAGE_GAP } from './layout';
 import { isExcalidrawMobile, isLyingPhone, MOBILE_CHROME_HEIGHT, MOBILE_TOOLBAR_HEIGHT } from './mobile';
@@ -405,10 +406,9 @@ export function addPage(
   );
   const paper = buildPageBackground(id, { x, y, width: size.width, height: size.height }, PAPER_COLOR);
 
-  let combined: readonly SceneElement[] = [
-    ...elements,
-    ...pageElementsInOrder(created as readonly SceneElement[], paper),
-  ];
+  const page = pageElementsInOrder(created as readonly SceneElement[], paper);
+  // La primera de un dibujo sin páginas (uno de excalidraw.com) va debajo: encima, su papel lo taparía.
+  let combined: readonly SceneElement[] = frames.length ? [...elements, ...page] : [...page, ...elements];
   combined = packPagesInArray(combined, order);
   combined = renumberPagesInArray(combined, order);
   commitElements(api, combined, opts.capture ?? 'undoable');
@@ -587,13 +587,54 @@ export function pageIsClear(api: ExcalidrawImperativeAPI, pageId: string, insets
     && top >= insets.top - 1 && top + page.height * zoom.value <= height - insets.bottom + 1;
 }
 
+const pageChoosers = new WeakMap<object, (pageId: string) => void>();
+
+/**
+ * Quién deja elegida la página a la que se salta: el editor, que sabe cuál es la
+ * activa. Sin esto, quien monta el lienzo llevaba la vista a otra página y borrar o
+ * duplicar seguían yendo a la de antes. Devuelve cómo dejar de hacerlo.
+ */
+export function onPageJump(api: ExcalidrawImperativeAPI, choose: (pageId: string) => void): () => void {
+  pageChoosers.set(api, choose);
+  return () => {
+    if (pageChoosers.get(api) === choose) pageChoosers.delete(api);
+  };
+}
+
+/** El salto que espera a que el lienzo se vea (`goToPage`): cómo dejar de esperarlo. */
+const waitingJump = new WeakMap<object, () => void>();
+
+/**
+ * Lleva la vista a una página y, si hay un editor montado, la deja elegida.
+ *
+ * Con el lienzo escondido (mide 0) no hay hueco donde encajarla: salía al 10 % y
+ * en la esquina, y así se quedaba al enseñarlo. Se encaja en cuanto tiene tamaño,
+ * salvo que entretanto algo haya llevado la vista a otro sitio.
+ */
 export function goToPage(
   api: ExcalidrawImperativeAPI,
   pageId: string,
   opts?: { coverage?: number },
 ): void {
+  waitingJump.get(api)?.();
   const frame = api.getSceneElements().find((e) => e.id === pageId);
   if (!frame) return;
+  if (frame.type === 'frame') pageChoosers.get(api)?.(pageId);
+  const before = api.getAppState();
+  if (before.width === 0 || before.height === 0) {
+    const off = api.onChange(() => {
+      const now = api.getAppState();
+      if (now.width === 0 || now.height === 0) return;
+      stop();
+      if (now.scrollX === before.scrollX && now.scrollY === before.scrollY && now.zoom.value === before.zoom.value) goToPage(api, pageId, opts);
+    });
+    const stop = () => {
+      off();
+      waitingJump.delete(api);
+    };
+    waitingJump.set(api, stop);
+    return;
+  }
   lastJump.set(api, Date.now());
   api.scrollToContent(frame, {
     fitToViewport: true,
@@ -795,21 +836,34 @@ export function isPageLocked(api: ExcalidrawImperativeAPI, pageId: string): bool
   return Boolean(frame?.locked);
 }
 
+/** Lo que ya estaba bloqueado por su cuenta al bloquear su página. */
+const OWN_LOCK = 'c2locked';
+
 /**
  * Lock or unlock a page — the canvas2 analogue of the clone's lockPage: the
  * frame AND every member element get the flag, so nothing on the page can be
  * moved/edited until unlocked.
+ *
+ * Al desbloquear, cada cosa vuelve a como estaba: sigue fijo lo que ya lo era
+ * (`OWN_LOCK`), y el papel lo es siempre.
  */
 export function setPageLocked(
   api: ExcalidrawImperativeAPI,
   pageId: string,
   locked: boolean,
 ): void {
-  const next = api
-    .getSceneElements()
-    .map((e) =>
-      e.id === pageId || e.frameId === pageId ? patchElement(e, { locked }) : e,
-    );
+  if (isPageLocked(api, pageId) === locked) return;
+  const next = api.getSceneElements().map((e) => {
+    if ((e.id !== pageId && e.frameId !== pageId) || isPageBackground(e)) return e;
+    const mark = Boolean(e.customData?.[OWN_LOCK]);
+    // Lo que se ha soltado en Capas mientras tanto se queda suelto.
+    const own = e.locked && (locked || mark);
+    const keep = locked && own;
+    return patchElement(e, {
+      locked: locked || own,
+      ...(mark === keep ? {} : { customData: { ...e.customData, [OWN_LOCK]: keep || undefined } }),
+    });
+  });
   commitElements(api, next);
 }
 
@@ -942,23 +996,15 @@ export function resizePageInArray(
     }
     if (!scaleContent) return e;
 
-    const cx = frame.x + (e.x + e.width / 2 - frame.x) * sx;
-    const cy = frame.y + (e.y + e.height / 2 - frame.y) * sy;
-    const width = Math.max(1, e.width * k);
-    const height = Math.max(1, e.height * k);
-    const updates: Record<string, unknown> = {
-      x: cx - width / 2,
-      y: cy - height / 2,
-      width,
-      height,
-    };
-    if (e.type === 'text') {
-      const text = e as SceneElement & { fontSize?: number };
-      if (typeof text.fontSize === 'number') {
-        updates.fontSize = Math.max(4, text.fontSize * k);
-      }
-    }
-    return patchElement(e, updates as Partial<SceneElement>);
+    // Una flecha se estira con el hueco entre las formas que une; lo demás no se deforma.
+    const [kx, ky] = e.type === 'arrow' ? [sx, sy] : [k, k];
+    const [x1, y1, x2, y2] = elementsBounds([e]);
+    const [cx, cy] = [(x1 + x2) / 2, (y1 + y2) / 2];
+    return patchElement(e, {
+      ...scaled(e, kx, ky),
+      x: frame.x + (cx - frame.x) * sx + (e.x - cx) * kx,
+      y: frame.y + (cy - frame.y) * sy + (e.y - cy) * ky,
+    });
   });
 }
 

@@ -247,6 +247,8 @@ export function customFontFamilyId(name: string): number {
  */
 export function normalizeFontSrc(src: string): string {
   const limpio = src.trim();
+  // Lo que sirve este mismo equipo no es contenido mixto, y en https no contesta nadie.
+  if (/^http:\/\/([\w-]+\.)*(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(limpio)) return limpio;
   return limpio.startsWith('http://') ? `https://${limpio.slice('http://'.length)}` : limpio;
 }
 

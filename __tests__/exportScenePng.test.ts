@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { excalMock, fakeApi, frame } from './helpers';
+import { excalMock, fakeApi, frame, member } from './helpers';
 
 vi.mock('../src/core/excal', () => excalMock);
 
@@ -28,8 +28,16 @@ describe('exportScenePng', () => {
     const { api } = fakeApi([]);
     await exportScenePng(api as never, { pageId: 'a', elements: snapshot as never });
     const call = exportToBlob.mock.lastCall?.[0];
-    expect(call.elements).toBe(snapshot);
+    expect(call.elements).toEqual(snapshot);
     expect(call.exportingFrame.id).toBe('a');
+  });
+
+  it('el papel sale sin su filo gris, y en el diseño no se toca', async () => {
+    const papel = member('p', 'a', 0, 0, 1080, 1350, { strokeColor: '#d4d4d8', customData: { c2: 'pageBackground' } });
+    const { api, get } = fakeApi([frame('a', 0, 0, 1080, 1350), papel, member('b', 'a', 0, 0, 9, 9, { strokeColor: '#d4d4d8' })]);
+    await exportScenePng(api as never, { pageId: 'a' });
+    expect(exportToBlob.mock.lastCall?.[0].elements.map((e: any) => e.strokeColor)).toEqual([undefined, 'transparent', '#d4d4d8']);
+    expect((get()[1] as any).strokeColor).toBe('#d4d4d8');
   });
 
   it('una página que no está falla en vez de exportar la escena entera', async () => {

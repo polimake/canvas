@@ -3,7 +3,7 @@ import { excalMock, fakeApi, frame, member } from './helpers';
 
 vi.mock('../src/core/excal', () => excalMock);
 
-const { insertTextPreset, contrastTextColor, TEXT_PRESETS } = await import('../src/core/text.js');
+const { insertTextPreset, keepPastedTextInPage, contrastTextColor, TEXT_PRESETS } = await import('../src/core/text.js');
 const { DEFAULT_LABELS } = await import('../src/ui/shared/labels.js');
 
 describe('text presets', () => {
@@ -83,5 +83,32 @@ describe('text presets', () => {
       expect(DEFAULT_LABELS.text[preset.key], preset.key).toBe(preset.label);
       expect(DEFAULT_LABELS.text[`${preset.key}Text` as const], preset.key).toBe(preset.text);
     }
+  });
+});
+
+describe('el texto pegado entra en la página', () => {
+  const pegar = async (nuevos: any[], activa = 'p2') => {
+    const { api, get, commits } = fakeApi([frame('p1', 0, 0, 1000, 1000), frame('p2', 1100, 0, 1000, 1000)]);
+    keepPastedTextInPage(api, activa);
+    api.updateScene({ elements: [...get(), ...nuevos] });
+    await new Promise((r) => setTimeout(r));
+    return { commits: commits.slice(1), de: (id: string) => { const e = get().find((x) => x.id === id); return [e.x, e.y, e.frameId]; } };
+  };
+  const texto = (id: string, x: number, y: number, mas = {}) => ({ ...member(id, null as never, x, y, 400, 50), type: 'text', ...mas });
+
+  it('junto a un borde, sin salirse; varias líneas, juntas', async () => {
+    const { de, commits } = await pegar([texto('a', 700, 930, { frameId: 'p1' }), texto('b', 750, 990, { width: 300 })]);
+    expect([de('a'), de('b')]).toEqual([[600, 890, 'p1'], [650, 950, 'p1']]);
+    expect(commits.map((c) => c.captureUpdate)).toEqual(['NEVER']);
+  });
+
+  it('en la mesa, a la página activa', async () => {
+    const { de } = await pegar([texto('a', 300, 1500)]);
+    expect(de('a')).toEqual([1100, 950, 'p2']);
+  });
+
+  it('lo que no es texto no se mueve', async () => {
+    const { commits } = await pegar([member('e', null as never, 900, 0, 400, 400)]);
+    expect(commits).toEqual([]);
   });
 });

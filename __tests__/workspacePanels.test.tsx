@@ -21,7 +21,7 @@ function Editor({ narrow = false, start = null, workspace = 'excalidraw' }: { na
   return (
     <WorkspaceLayout workspace={workspace} panels={panels} narrow={narrow} openPanel={open} onOpenPanelChange={setOpen}
       actions={[{ id: 'resources', label: 'Recursos', onSelect: resources }]}>
-      <div />
+      <div data-testid="lienzo"><textarea /><button className="canvas2-panels-button" /></div>
     </WorkspaceLayout>
   );
 }
@@ -68,5 +68,36 @@ describe('los paneles en móvil', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
     expect(container.querySelector('[data-panel-sheet]')).toBeNull();
     expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  const pulsar = (donde: Element) => { fireEvent.pointerDown(donde); fireEvent.pointerUp(donde); };
+
+  it('la hoja se cierra con Escape, sin que la tecla llegue al lienzo', () => {
+    render(<Editor narrow start="design" />);
+    const alLienzo = vi.fn();
+    const lienzo = screen.getByTestId('lienzo');
+    lienzo.addEventListener('keydown', alLienzo);
+    fireEvent.keyDown(lienzo, { key: 'Escape' });
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(alLienzo).not.toHaveBeenCalled();
+    fireEvent.keyDown(lienzo, { key: 'Escape' });
+    expect(alLienzo).toHaveBeenCalledTimes(1);
+  });
+
+  it('y al pulsar en el lienzo, al soltar; no dentro, ni en su botón, ni fuera del editor', () => {
+    render(<><Editor narrow start="design" /><p>del host</p></>);
+    pulsar(screen.getByText('página'));
+    pulsar(screen.getByText('del host'));
+    pulsar(document.querySelector('.canvas2-panels-button')!);
+    fireEvent.pointerDown(screen.getByTestId('lienzo'));
+    expect(screen.getByRole('region')).toBeTruthy();
+    fireEvent.pointerUp(screen.getByTestId('lienzo'));
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('al escribir en un campo, Escape no la cierra', () => {
+    render(<Editor narrow start="design" />);
+    fireEvent.keyDown(document.querySelector('textarea')!, { key: 'Escape' });
+    expect(screen.getByRole('region')).toBeTruthy();
   });
 });

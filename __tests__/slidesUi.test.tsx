@@ -11,6 +11,7 @@ vi.mock('../src/core/excal', () => ({
 
 const { Filmstrip } = await import('../src/ui/workspaces/slides/Filmstrip');
 const { SlidesMenu } = await import('../src/ui/workspaces/slides/SlidesMenu');
+const { SlidesMenuBar } = await import('../src/ui/workspaces/slides/SlidesMenuBar');
 const { PresentMode } = await import('../src/ui/workspaces/slides/PresentMode');
 const { DEFAULT_LABELS } = await import('../src/ui/shared/labels');
 
@@ -55,6 +56,45 @@ describe('tira de diapositivas', () => {
     strip();
     expect(screen.getByRole('button', { name: 'Diapositiva 2' }).getAttribute('aria-current')).toBe('true');
     expect(screen.getByRole('button', { name: 'Diapositiva 3 · Se salta al presentar' })).toBeTruthy();
+  });
+
+  it('el foco pasa a la recién creada, aunque sea la activa antes de estar en la tira', () => {
+    const props = {
+      thumbs: {}, labels: DEFAULT_LABELS, onSelect: vi.fn(), onContextMenu: vi.fn(), onMove: vi.fn(), onNewAfter: vi.fn(),
+      onDuplicate: vi.fn(), onDelete: vi.fn(), onMoveBy: vi.fn(), onGrid: vi.fn(), onCollapse: vi.fn(),
+    };
+    const { rerender } = render(<Filmstrip slides={[slide('a'), slide('b')]} activeId="a" {...props} />);
+    const una = screen.getByRole('button', { name: 'Diapositiva 1' });
+    una.focus();
+    fireEvent.keyDown(una, { key: 'm', ctrlKey: true });
+    rerender(<Filmstrip slides={[slide('a'), slide('b')]} activeId="nueva" {...props} />);
+    rerender(<Filmstrip slides={[slide('a'), slide('nueva'), slide('b')]} activeId="nueva" {...props} />);
+    fireEvent.keyDown(document.activeElement!, { key: 'Backspace' });
+    expect(props.onDelete).toHaveBeenCalledWith('nueva');
+  });
+
+  it('si se crea o duplica desde su menú, el foco también pasa a la nueva', () => {
+    const props = {
+      thumbs: {}, labels: DEFAULT_LABELS, onSelect: vi.fn(), onContextMenu: vi.fn(), onMove: vi.fn(), onNewAfter: vi.fn(),
+      onDuplicate: vi.fn(), onDelete: vi.fn(), onMoveBy: vi.fn(), onGrid: vi.fn(), onCollapse: vi.fn(),
+    };
+    const { rerender } = render(<Filmstrip slides={[slide('a'), slide('b')]} activeId="a" {...props} />);
+    // El menú, al cerrarse, devuelve el foco a quien lo abrió.
+    screen.getByRole('button', { name: 'Diapositiva 1' }).focus();
+    rerender(<Filmstrip slides={[slide('a'), slide('b')]} activeId="nueva" {...props} />);
+    rerender(<Filmstrip slides={[slide('a'), slide('nueva'), slide('b')]} activeId="nueva" {...props} />);
+    fireEvent.keyDown(document.activeElement!, { key: 'Backspace' });
+    expect(props.onDelete).toHaveBeenCalledWith('nueva');
+  });
+
+  it('con el foco fuera de la tira, cambiar de diapositiva no se lo lleva', () => {
+    const props = {
+      thumbs: {}, labels: DEFAULT_LABELS, onSelect: vi.fn(), onContextMenu: vi.fn(), onMove: vi.fn(), onNewAfter: vi.fn(),
+      onDuplicate: vi.fn(), onDelete: vi.fn(), onMoveBy: vi.fn(), onGrid: vi.fn(), onCollapse: vi.fn(),
+    };
+    const { rerender } = render(<Filmstrip slides={[slide('a'), slide('b')]} activeId="a" {...props} />);
+    rerender(<Filmstrip slides={[slide('a'), slide('b')]} activeId="b" {...props} />);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('flechas para moverse; Ctrl+D, Ctrl+M, Supr y Ctrl+Mayús+flecha actúan sobre ESA diapositiva', () => {
@@ -159,6 +199,34 @@ describe('menú desplegable', () => {
     expect(document.activeElement).toBe(cuatro);
     fireEvent.keyDown(cuatro, { key: 'ArrowLeft' });
     expect(screen.queryByRole('menuitem', { name: 'Cuatro' })).toBeNull();
+  });
+
+  it('al cerrar un submenú o el menú, el foco vuelve a quien lo abrió', () => {
+    render(<SlidesMenuBar label="Menús" menus={[
+      { id: 'a', label: 'Archivo', items: items() }, { id: 'b', label: 'Editar', items: items() },
+    ]} />);
+    const name = (n: string) => screen.queryByRole('menuitem', { name: n });
+    const key = (k: string) => fireEvent.keyDown(document.activeElement!, { key: k });
+    name('Archivo')!.focus();
+    key('ArrowDown');
+    expect(document.activeElement).toBe(name('Uno'));
+    for (const back of ['ArrowLeft', 'Escape']) {
+      name('Más')!.focus();
+      key('ArrowRight');
+      expect(document.activeElement).toBe(name('Cuatro'));
+      key(back);
+      expect(name('Cuatro')).toBeNull();
+      expect(document.activeElement).toBe(name('Más'));
+    }
+    key('Escape');
+    expect(name('Uno')).toBeNull();
+    expect(document.activeElement).toBe(name('Archivo'));
+    // Saltando de un menú a otro, vuelve al último.
+    key('ArrowDown');
+    key('ArrowRight');
+    expect(document.activeElement).toBe(name('Uno'));
+    key('Escape');
+    expect(document.activeElement).toBe(name('Editar'));
   });
 
   it('pulsar fuera cierra, salvo en la barra que lo abrió', () => {

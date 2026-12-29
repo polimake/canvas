@@ -181,6 +181,19 @@ export declare const getPageInsets: (api: ExcalidrawImperativeAPI) => PageInsets
 export declare function isPageFitted(api: ExcalidrawImperativeAPI, pageId: string): boolean;
 /** ¿Se ve la página entera, sin nada que la tape a los lados? */
 export declare function pageIsClear(api: ExcalidrawImperativeAPI, pageId: string, insets: PageInsets): boolean;
+/**
+ * Quién deja elegida la página a la que se salta: el editor, que sabe cuál es la
+ * activa. Sin esto, quien monta el lienzo llevaba la vista a otra página y borrar o
+ * duplicar seguían yendo a la de antes. Devuelve cómo dejar de hacerlo.
+ */
+export declare function onPageJump(api: ExcalidrawImperativeAPI, choose: (pageId: string) => void): () => void;
+/**
+ * Lleva la vista a una página y, si hay un editor montado, la deja elegida.
+ *
+ * Con el lienzo escondido (mide 0) no hay hueco donde encajarla: salía al 10 % y
+ * en la esquina, y así se quedaba al enseñarlo. Se encaja en cuanto tiene tamaño,
+ * salvo que entretanto algo haya llevado la vista a otro sitio.
+ */
 export declare function goToPage(api: ExcalidrawImperativeAPI, pageId: string, opts?: {
     coverage?: number;
 }): void;
@@ -271,6 +284,9 @@ export declare function isPageLocked(api: ExcalidrawImperativeAPI, pageId: strin
  * Lock or unlock a page — the canvas2 analogue of the clone's lockPage: the
  * frame AND every member element get the flag, so nothing on the page can be
  * moved/edited until unlocked.
+ *
+ * Al desbloquear, cada cosa vuelve a como estaba: sigue fijo lo que ya lo era
+ * (`OWN_LOCK`), y el papel lo es siempre.
  */
 export declare function setPageLocked(api: ExcalidrawImperativeAPI, pageId: string, locked: boolean): void;
 /**

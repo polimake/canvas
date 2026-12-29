@@ -37,6 +37,10 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     nombreDeLaCopia: "Copia.excalidraw",
     /** El sitio elegido está abierto en otro marco. */
     enOtroMarco: false,
+    /** El nombre elegido no se admite: por qué, como lo dice el núcleo. */
+    noVale: "",
+    /** Si es una promesa, el diálogo de la copia o de exportar sigue abierto hasta que se cumple. */
+    dialogo: null,
     /** Las fotos del equipo, por su dirección: `{ bytes, tipo, contenido, media, cambiado, enOtraCarpeta }`. Una `enOtraCarpeta` no aparece hasta que se elige una. */
     fotos: new Map(),
     /** `medios.elegir`: la dirección de la que elige la persona, o `null` si cancela. */
@@ -46,16 +50,19 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     /** Lo exportado, por su nombre. */
     exportados: new Map(),
     cancelaAlExportar: false,
+    /** Ese nombre ya está: lo que contesta el de verdad. */
+    exportarRepetido: "",
     /** Pon un texto aquí y `medios.carpeta` falla con él. */
     falloDeCarpeta: null,
     /** Lo que tarda en contestar, en ms. */
     retardo: 0,
     alCambiar: () => {},
-    poner(ref, contenido, revision = "r1") {
-      ficheros.set(ref, { bytes: typeof contenido === "string" ? new TextEncoder().encode(contenido) : contenido, revision });
+    poner(ref, contenido) {
+      const bytes = typeof contenido === "string" ? new TextEncoder().encode(contenido) : contenido;
+      ficheros.set(ref, { bytes, revision: revisionDe(bytes) });
       falso.alCambiar();
     },
-    ponerBorrador: (ref, contenido, revision) => void borradores.set(ref, { bytes: new TextEncoder().encode(contenido), revision }),
+    ponerBorrador: (ref, contenido, revision = falso.revision(ref)) => void borradores.set(ref, { bytes: new TextEncoder().encode(contenido), revision }),
     texto: (ref) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(ficheros.get(ref).bytes),
     revision: (ref) => ficheros.get(ref).revision,
     pidio: (metodo) => pedidos.filter((p) => p.metodo === metodo),
@@ -71,12 +78,13 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     avisar: (aviso, datos) => puerto.postMessage({ aviso, datos }),
     /** Otro programa escribe el fichero, y se avisa al plugin. */
     cambiarFuera(ref, contenido, { avisar = true } = {}) {
-      falso.poner(ref, contenido, nuevaRevision());
+      falso.poner(ref, contenido);
       if (avisar) falso.avisar("alCambiarFuera", { ref, revision: falso.revision(ref) });
     },
   };
   let revisiones = 1;
-  const nuevaRevision = () => `r${++revisiones}`;
+  // Como la de verdad, sale del contenido: el mismo contenido, la misma revisión.
+  const revisionDe = (bytes) => `r${bytes.reduce((h, b) => (Math.imul(h, 31) + b) | 0, bytes.length)}`;
   const error = (codigo, mensaje = codigo) => Object.assign(new Error(mensaje), { codigo });
   const hayBytes = (bytes) => {
     if (!(bytes instanceof ArrayBuffer)) throw error("entrada");
@@ -143,6 +151,7 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
         c.dentro.add(nombre);
         nombre = `${c.nombre}/${nombre}`;
       } else if (falso.cancelaAlExportar) throw error("cancelado");
+      else if (falso.exportarRepetido) throw error("fallo", `Ya hay un «${falso.exportarRepetido}»: elige otro nombre`);
       const destino = `destino-${++revisiones}`;
       destinos.set(destino, { nombre, tamano, trozos: [], escrito: 0 });
       return { destino };
@@ -162,6 +171,10 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       return { nombre: d.nombre };
     },
     "medios.descartar": ({ destino }) => (destinoDe(destino), destinos.delete(destino), {}),
+    "enlaces.abrir": ({ url }) => {
+      if (!/^(https?|mailto):/i.test(url)) throw error("entrada");
+      return {};
+    },
     "nucleo.saludar": ({ contrato }) => {
       if (contrato !== 1) throw error("contrato");
       return { capacidades, tema, idioma };
@@ -178,12 +191,15 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       };
     },
     "documento.guardar": ({ ref, bytes, revision }) => {
-      if (falso.falloAlGuardar) throw error(falso.falloAlGuardar);
       vale(ref);
       const nuevos = hayBytes(bytes);
+      if (falso.falloAlGuardar === "conflicto") throw error("conflicto");
       if (ficheros.get(ref)?.revision !== revision) throw Object.assign(error("conflicto"), falso.conflictoSinRevision ? {} : { revision: ficheros.get(ref)?.revision });
+      // Como el de verdad: el borrador, antes de escribir. Si falla, ahí se queda.
+      borradores.set(ref, { bytes: nuevos, revision });
+      if (falso.falloAlGuardar) throw error(falso.falloAlGuardar);
       borradores.delete(ref);
-      falso.poner(ref, nuevos, nuevaRevision());
+      falso.poner(ref, nuevos);
       return { revision: falso.revision(ref) };
     },
     "documento.borrador": ({ ref, bytes, revision }) => {
@@ -196,10 +212,11 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
       if (typeof nombre !== "string") throw error("entrada");
       if (falso.nombreDeLaCopia === null) throw error("cancelado");
       if (falso.enOtroMarco) throw error("fallo");
+      if (falso.noVale) throw error("entrada", falso.noVale);
       borradores.delete(abierta);
       caducadas.add(abierta);
       const ref = `copia-${++revisiones}`;
-      falso.poner(ref, hayBytes(bytes), nuevaRevision());
+      falso.poner(ref, hayBytes(bytes));
       abierta = ref;
       return { ref, revision: falso.revision(ref), nombre: falso.nombreDeLaCopia };
     },
@@ -216,11 +233,12 @@ export function crearNucleoFalso(puerto, { manifiesto, capacidades = ["documento
     }
     if (!data.metodo) return;
     pedidos.push(data);
-    // Lo de `documento.*`, de uno en uno y en el orden en que llega.
+    // Lo de `documento.*`, de uno en uno y en el orden en que llega. La copia no hace esperar: puede tardar lo que tarde la persona en elegir.
     const turno = cola;
     let acabar = () => {};
-    if (data.metodo.startsWith("documento.")) cola = new Promise((r) => (acabar = r));
+    if (data.metodo.startsWith("documento.") && data.metodo !== "documento.guardarComo") cola = new Promise((r) => (acabar = r));
     await turno;
+    if (data.metodo === "documento.guardarComo" || data.metodo === "medios.guardar") await falso.dialogo;
     if (falso.retardo) await new Promise((r) => setTimeout(r, falso.retardo));
     try {
       const grupo = data.metodo.split(".")[0];

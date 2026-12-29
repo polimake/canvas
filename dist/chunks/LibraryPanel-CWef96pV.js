@@ -6,12 +6,14 @@ import { i as isPageBackground, B as BG_MARKER$1, g as pageOrderOf, P as PAGE_MA
 import { cloneSceneElements } from "../components.js";
 import { P as PAGE_GAP } from "./layout-BEpoNps2.js";
 import { r as resolvePageNames, a as renumberedPageName, d as displayPageName, i as isDefaultPageName } from "./pageNames-CYq2eAyB.js";
-import { fontFormatHint, buildFontFaceCss, fontFamilyAlias, fontFamilyCss, customFontFamilyId, normalizeFontSrc, dedupeFontFaces } from "../fonts.js";
+import { fontFormatHint, buildFontFaceCss, fontFamilyAlias, fontFamilyCss, customFontFamilyId, normalizeFontSrc, dedupeFontFaces, normalizeFontName } from "../fonts.js";
 import { createPortal, flushSync } from "react-dom";
 const CAPTURE = {
   // One undo entry, immediately.
   undoable: CaptureUpdateAction.IMMEDIATELY,
-  // Folded into the NEXT undoable capture (live previews, e.g. color drag).
+  // Folded into the next step that EXCALIDRAW records by itself (a pointerup).
+  // An `undoable` commit from here does not pick it up: `updateScene` leaves out
+  // whatever already changed without being recorded.
   transient: CaptureUpdateAction.EVENTUALLY,
   // Invisible to history (load-time migrations) — does not advance the
   // snapshot, so it can never be "undone into".
@@ -188,14 +190,15 @@ function fitPagePapersInArray(elements) {
     const e = elements[i];
     if (!e.frameId || e.isDeleted || !isPageBackground(e)) continue;
     const frame = frames2.get(e.frameId);
-    if (!frame || sameBounds(e, frame)) continue;
+    if (!frame || e.locked && sameBounds(e, frame)) continue;
     if (![frame.x, frame.y, frame.width, frame.height].every(Number.isFinite)) continue;
     if (!next) next = elements.slice();
     next[i] = patchElement(e, {
       x: frame.x,
       y: frame.y,
       width: frame.width,
-      height: frame.height
+      height: frame.height,
+      locked: true
     });
   }
   return next ?? elements;
@@ -220,14 +223,19 @@ function lowerPaperInArray(elements, frameId) {
   const rest = elements.filter((_, i) => i !== at);
   return [...rest.slice(0, first), paper, ...rest.slice(first)];
 }
+const isWhite = (paper) => paper.backgroundColor.toLowerCase() === "#ffffff";
 function ensurePagePapers(api, capture = "never") {
-  const elements = api.getSceneElements();
-  const frames2 = elements.filter((e) => e.type === "frame");
-  if (frames2.length === 0) return;
-  const withPaper = new Set(
-    elements.filter((e) => e.frameId && isPageBackground(e)).map((e) => e.frameId)
-  );
-  const missing = frames2.filter((f) => !withPaper.has(f.id));
+  var _a;
+  const all = api.getSceneElements();
+  const frames2 = all.filter((e) => e.type === "frame");
+  const papers = new Map(frames2.map((f) => [f.id, null]));
+  for (const e of all) {
+    if (!isPageBackground(e) || !e.frameId || !papers.has(e.frameId)) continue;
+    const other = papers.get(e.frameId);
+    if (!other || isWhite(other) && !isWhite(e)) papers.set(e.frameId, e);
+  }
+  const elements = all.filter((e) => !isPageBackground(e) || (e.frameId ? papers.get(e.frameId) === e : !(e.locked && isWhite(e))));
+  const missing = frames2.filter((f) => !papers.get(f.id));
   const sunk = frames2.filter((f) => {
     const members = elements.filter((e) => e.frameId === f.id);
     return members.length > 1 && !isPageBackground(members[0]);
@@ -238,14 +246,18 @@ function ensurePagePapers(api, capture = "never") {
     if (frameAt < 0) return false;
     return elements.some((e, i) => e.frameId === f.id && i > frameAt);
   });
-  if (missing.length === 0 && sunk.length === 0 && frameBeforeMembers.length === 0 && fitted === elements) {
+  if (missing.length === 0 && sunk.length === 0 && frameBeforeMembers.length === 0 && fitted.length === all.length && fitted === elements) {
     return;
   }
   let combined = [...fitted];
+  const known = ((_a = api.getSceneElementsIncludingDeleted) == null ? void 0 : _a.call(api)) ?? all;
   for (const frame of missing) {
+    const old = known.find((e) => e.isDeleted && e.frameId === frame.id && isPageBackground(e) && isWhite(e));
+    const { x, y, width, height } = frame;
+    const paper = old ? [patchElement(old, { isDeleted: false, x, y, width, height })] : buildPageBackground(frame.id, frame, "#ffffff");
     const first = combined.findIndex((e) => e.frameId === frame.id);
     const at = first < 0 ? combined.findIndex((e) => e.id === frame.id) : first;
-    combined = [...combined.slice(0, at), ...buildPageBackground(frame.id, frame, "#ffffff"), ...combined.slice(at)];
+    combined = [...combined.slice(0, at), ...paper, ...combined.slice(at)];
   }
   for (const frame of frameBeforeMembers) {
     const rest = combined.filter((e) => e.id !== frame.id);
@@ -258,7 +270,9 @@ function ensurePagePapers(api, capture = "never") {
     combined = [...rest.slice(0, lastMember + 1), self, ...rest.slice(lastMember + 1)];
   }
   for (const frame of sunk) combined = lowerPaperInArray(combined, frame.id);
-  commitElements(api, combined, capture);
+  const kept = new Set(elements);
+  const gone = all.filter((e) => !kept.has(e)).map((e) => patchElement(e, { isDeleted: true }));
+  commitElements(api, [...combined, ...gone], capture);
 }
 function getPageBackground(api, pageId) {
   const bg = api.getSceneElements().find((e) => e.frameId === pageId && isPageBackground(e));
@@ -294,6 +308,40 @@ function setPageBackgroundColor(api, pageId, color2, opts = {}) {
   const reordered = id ? reorderMembersInArray(appended, pageId, [id]) : appended;
   commitElements(api, reordered, capture);
   return id;
+}
+function elementsBounds(elements) {
+  let x1 = Infinity;
+  let y1 = Infinity;
+  let x2 = -Infinity;
+  let y2 = -Infinity;
+  for (const e of elements) {
+    const points = e.points;
+    const xs = (points == null ? void 0 : points.length) ? points.map((p) => p[0]) : [0, e.width];
+    const ys = (points == null ? void 0 : points.length) ? points.map((p) => p[1]) : [0, e.height];
+    const [l, r, t, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const cx = e.x + (l + r) / 2;
+    const cy = e.y + (t + b) / 2;
+    const cos = Math.abs(Math.cos(e.angle || 0));
+    const sin = Math.abs(Math.sin(e.angle || 0));
+    const hw = ((r - l) * cos + (b - t) * sin) / 2;
+    const hh = ((r - l) * sin + (b - t) * cos) / 2;
+    x1 = Math.min(x1, cx - hw);
+    x2 = Math.max(x2, cx + hw);
+    y1 = Math.min(y1, cy - hh);
+    y2 = Math.max(y2, cy + hh);
+  }
+  return [x1, y1, x2, y2];
+}
+function scaled(e, kx, ky = kx) {
+  const { points, fixedSegments, fontSize } = e;
+  const by = (p) => [p[0] * kx, p[1] * ky];
+  return {
+    width: e.width * kx,
+    height: e.height * ky,
+    ...points ? { points: points.map(by) } : {},
+    ...fixedSegments ? { fixedSegments: fixedSegments.map((s) => ({ ...s, start: by(s.start), end: by(s.end) })) } : {},
+    ...typeof fontSize === "number" ? { fontSize: Math.max(4, fontSize * ky) } : {}
+  };
 }
 const EXCALIDRAW_MOBILE = { width: 730, landscapeWidth: 1e3, landscapeHeight: 500 };
 const isExcalidrawMobile = (width, height) => width < EXCALIDRAW_MOBILE.width || height < EXCALIDRAW_MOBILE.landscapeHeight && width < EXCALIDRAW_MOBILE.landscapeWidth;
@@ -475,10 +523,8 @@ function addPage(api, pageSize = DEFAULT_PAGE_SIZE, opts = {}) {
     (el) => el.type === "frame" ? { ...el, x, y, width: size.width, height: size.height } : el
   );
   const paper = buildPageBackground(id, { x, y, width: size.width, height: size.height }, PAPER_COLOR$1);
-  let combined = [
-    ...elements,
-    ...pageElementsInOrder(created, paper)
-  ];
+  const page = pageElementsInOrder(created, paper);
+  let combined = frames2.length ? [...elements, ...page] : [...page, ...elements];
   combined = packPagesInArray(combined, order);
   combined = renumberPagesInArray(combined, order);
   commitElements(api, combined, opts.capture ?? "undoable");
@@ -575,9 +621,35 @@ function pageIsClear(api, pageId, insets) {
   const top = (page.y + scrollY) * zoom.value;
   return left >= insets.left - 1 && left + page.width * zoom.value <= width - insets.right + 1 && top >= insets.top - 1 && top + page.height * zoom.value <= height - insets.bottom + 1;
 }
+const pageChoosers = /* @__PURE__ */ new WeakMap();
+function onPageJump(api, choose) {
+  pageChoosers.set(api, choose);
+  return () => {
+    if (pageChoosers.get(api) === choose) pageChoosers.delete(api);
+  };
+}
+const waitingJump = /* @__PURE__ */ new WeakMap();
 function goToPage(api, pageId, opts) {
+  var _a, _b;
+  (_a = waitingJump.get(api)) == null ? void 0 : _a();
   const frame = api.getSceneElements().find((e) => e.id === pageId);
   if (!frame) return;
+  if (frame.type === "frame") (_b = pageChoosers.get(api)) == null ? void 0 : _b(pageId);
+  const before = api.getAppState();
+  if (before.width === 0 || before.height === 0) {
+    const off = api.onChange(() => {
+      const now = api.getAppState();
+      if (now.width === 0 || now.height === 0) return;
+      stop();
+      if (now.scrollX === before.scrollX && now.scrollY === before.scrollY && now.zoom.value === before.zoom.value) goToPage(api, pageId, opts);
+    });
+    const stop = () => {
+      off();
+      waitingJump.delete(api);
+    };
+    waitingJump.set(api, stop);
+    return;
+  }
   lastJump.set(api, Date.now());
   api.scrollToContent(frame, {
     fitToViewport: true,
@@ -672,10 +744,20 @@ function isPageLocked(api, pageId) {
   const frame = getFrames(api).find((f) => f.id === pageId);
   return Boolean(frame == null ? void 0 : frame.locked);
 }
+const OWN_LOCK = "c2locked";
 function setPageLocked(api, pageId, locked) {
-  const next = api.getSceneElements().map(
-    (e) => e.id === pageId || e.frameId === pageId ? patchElement(e, { locked }) : e
-  );
+  if (isPageLocked(api, pageId) === locked) return;
+  const next = api.getSceneElements().map((e) => {
+    var _a;
+    if (e.id !== pageId && e.frameId !== pageId || isPageBackground(e)) return e;
+    const mark = Boolean((_a = e.customData) == null ? void 0 : _a[OWN_LOCK]);
+    const own = e.locked && (locked || mark);
+    const keep = locked && own;
+    return patchElement(e, {
+      locked: locked || own,
+      ...mark === keep ? {} : { customData: { ...e.customData, [OWN_LOCK]: keep || void 0 } }
+    });
+  });
   commitElements(api, next);
 }
 function movePageTo(api, pageId, targetIndex) {
@@ -737,23 +819,14 @@ function resizePageInArray(elements, pageId, size, opts = {}) {
       });
     }
     if (!scaleContent) return e;
-    const cx = frame.x + (e.x + e.width / 2 - frame.x) * sx;
-    const cy = frame.y + (e.y + e.height / 2 - frame.y) * sy;
-    const width = Math.max(1, e.width * k);
-    const height = Math.max(1, e.height * k);
-    const updates = {
-      x: cx - width / 2,
-      y: cy - height / 2,
-      width,
-      height
-    };
-    if (e.type === "text") {
-      const text = e;
-      if (typeof text.fontSize === "number") {
-        updates.fontSize = Math.max(4, text.fontSize * k);
-      }
-    }
-    return patchElement(e, updates);
+    const [kx, ky] = e.type === "arrow" ? [sx, sy] : [k, k];
+    const [x1, y1, x2, y2] = elementsBounds([e]);
+    const [cx, cy] = [(x1 + x2) / 2, (y1 + y2) / 2];
+    return patchElement(e, {
+      ...scaled(e, kx, ky),
+      x: frame.x + (cx - frame.x) * sx + (e.x - cx) * kx,
+      y: frame.y + (cy - frame.y) * sy + (e.y - cy) * ky
+    });
   });
 }
 function duplicatePage(api, pageId, names) {
@@ -905,6 +978,7 @@ function findFrame(api, pageId) {
   if (!pageId) return null;
   return frames$2(api).find((f) => f.id === pageId) ?? null;
 }
+const sinFilo = (elements) => elements.map((e) => isPageBackground(e) ? { ...e, strokeColor: "transparent" } : e);
 function exportAppState(api, opts) {
   return {
     exportBackground: (opts == null ? void 0 : opts.background) ?? true,
@@ -920,7 +994,7 @@ function exportScenePng(api, opts) {
     return Promise.reject(new Error(`exportScenePng: la página ${opts.pageId} no está en la escena`));
   }
   return exportToBlob({
-    elements,
+    elements: sinFilo(elements),
     appState: exportAppState(api, opts),
     files: (opts == null ? void 0 : opts.files) ?? api.getFiles(),
     exportingFrame: frame,
@@ -932,7 +1006,7 @@ function exportScenePng(api, opts) {
 async function exportSceneSvg(api, opts) {
   const svg = await sinRuidoDeFuentes(
     () => exportToSvg({
-      elements: (opts == null ? void 0 : opts.elements) ?? api.getSceneElements(),
+      elements: sinFilo((opts == null ? void 0 : opts.elements) ?? api.getSceneElements()),
       appState: exportAppState(api, opts),
       files: (opts == null ? void 0 : opts.files) ?? api.getFiles(),
       exportingFrame: findFrame(api, opts == null ? void 0 : opts.pageId)
@@ -1038,7 +1112,7 @@ function downloadBlob(blob, filename) {
 }
 async function exportScenePdf(api, opts) {
   const { jsPDF } = await import("jspdf");
-  const elements = (opts == null ? void 0 : opts.elements) ?? api.getSceneElements();
+  const elements = sinFilo((opts == null ? void 0 : opts.elements) ?? api.getSceneElements());
   const files = (opts == null ? void 0 : opts.files) ?? api.getFiles();
   const appState = exportAppState(api, opts);
   const targets = frames$2(api).length ? frames$2(api) : [null];
@@ -1149,6 +1223,7 @@ function usePageThumbnails(api, opts) {
         }
       }
       for (const page of pages) {
+        if (!page.width || !page.height) continue;
         const stamp = `${pageFingerprint(api, page.id)}|${filesToken}`;
         if (stampsRef.current[page.id] === stamp) continue;
         let files2;
@@ -1463,6 +1538,14 @@ const SLIDES_ES = {
   importing: "Importando…",
   imported: (n) => n === 1 ? "1 diapositiva importada" : `${n} diapositivas importadas`,
   importFailed: "No se pudo importar el archivo",
+  importReasons: {
+    empty: "está vacío",
+    "too-large": "pesa demasiado",
+    protected: "está protegido con contraseña",
+    unsupported: "tiene que ser PDF o PowerPoint (.pptx)",
+    "read-failed": "no se puede leer, puede que esté dañado",
+    "no-media-library": "el proyecto no tiene biblioteca donde guardar sus imágenes"
+  },
   keys: { shift: "Mayús", enter: "Intro", del: "Supr" }
 };
 const SLIDES_EN = {
@@ -1564,6 +1647,14 @@ const SLIDES_EN = {
   importing: "Importing…",
   imported: (n) => n === 1 ? "1 slide imported" : `${n} slides imported`,
   importFailed: "The file could not be imported",
+  importReasons: {
+    empty: "it is empty",
+    "too-large": "it is too large",
+    protected: "it is password protected",
+    unsupported: "it has to be a PDF or PowerPoint (.pptx) file",
+    "read-failed": "it cannot be read, it may be damaged",
+    "no-media-library": "the project has no library to keep its images in"
+  },
   keys: { shift: "Shift", enter: "Enter", del: "Del" }
 };
 const DEFAULT_LABELS = {
@@ -1610,6 +1701,7 @@ const DEFAULT_LABELS = {
     designHint: "Paneles con nombre a la izquierda, opciones arriba.",
     advancedHint: "Todo acoplado, con las capas siempre a mano.",
     slidesHint: "Diapositivas en fila, notas y botón Presentar.",
+    slidesTight: "Necesita más ancho: agranda la ventana.",
     theme: "Tema del lienzo",
     themeApp: "Como la app",
     themeLight: "Claro",
@@ -1743,6 +1835,7 @@ const DEFAULT_LABELS = {
   },
   brand: {
     title: "Marca",
+    empty: "La marca de este proyecto aún no tiene colores ni logos.",
     defaultColor: "color por defecto",
     applyToSelection: (color2) => `Aplicar ${color2} a la selección`,
     applied: (count) => `${count} elemento${count === 1 ? "" : "s"}`,
@@ -1818,6 +1911,7 @@ const EN_LABELS = {
     designHint: "Named panels on the left, options on top.",
     advancedHint: "Everything docked, layers always at hand.",
     slidesHint: "Slides in a row, notes and a Present button.",
+    slidesTight: "Needs more width: enlarge the window.",
     theme: "Canvas theme",
     themeApp: "Same as the app",
     themeLight: "Light",
@@ -1953,6 +2047,7 @@ const EN_LABELS = {
   },
   brand: {
     title: "Brand",
+    empty: "This project’s brand has no colours or logos yet.",
     defaultColor: "default colour",
     applyToSelection: (color2) => `Apply ${color2} to selection`,
     applied: (count) => `${count} element${count === 1 ? "" : "s"}`,
@@ -2068,14 +2163,31 @@ function DragPreview({ active, grab, children, radius = 8 }) {
   );
 }
 const UMBRAL = 5;
+const UMBRAL_DEL_DEDO = 10;
+const PULSACION_LARGA = 300;
+const LEJOS = 60;
 function startPointerDrag(e, handlers) {
   if (e.button !== 0 || typeof window === "undefined") return;
   const pointerId = e.pointerId;
   const x0 = e.clientX;
   const y0 = e.clientY;
+  const touch = e.pointerType === "touch";
   let started = false;
   let userSelect = "";
+  const start = () => {
+    started = true;
+    userSelect = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
+    handlers.onStart(x0, y0);
+  };
+  const hold = touch ? window.setTimeout(start, PULSACION_LARGA) : 0;
+  const keep = (ev) => {
+    if (started) ev.preventDefault();
+  };
   const finish = () => {
+    window.clearTimeout(hold);
+    window.removeEventListener("touchmove", keep, true);
+    window.removeEventListener("contextmenu", keep, true);
     window.removeEventListener("pointermove", move, true);
     window.removeEventListener("pointerup", up, true);
     window.removeEventListener("pointercancel", cancel, true);
@@ -2085,11 +2197,9 @@ function startPointerDrag(e, handlers) {
   const move = (ev) => {
     if (ev.pointerId !== pointerId) return;
     if (!started) {
-      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < UMBRAL) return;
-      started = true;
-      userSelect = document.body.style.userSelect;
-      document.body.style.userSelect = "none";
-      handlers.onStart(x0, y0);
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < (touch ? UMBRAL_DEL_DEDO : UMBRAL)) return;
+      if (touch) return finish();
+      start();
     }
     ev.preventDefault();
     handlers.onMove(ev.clientX, ev.clientY);
@@ -2120,6 +2230,10 @@ function startPointerDrag(e, handlers) {
     finish();
     handlers.onCancel();
   };
+  if (touch) {
+    window.addEventListener("touchmove", keep, { capture: true, passive: false });
+    window.addEventListener("contextmenu", keep, true);
+  }
   window.addEventListener("pointermove", move, true);
   window.addEventListener("pointerup", up, true);
   window.addEventListener("pointercancel", cancel, true);
@@ -2348,7 +2462,7 @@ function PageNavigator({
                 )
               ) : null;
               const size = thumbSize(page);
-              const shift = shiftFor(index);
+              const shift2 = shiftFor(index);
               return /* @__PURE__ */ jsxs(Fragment, { children: [
                 gap,
                 /* @__PURE__ */ jsxs(
@@ -2365,6 +2479,7 @@ function PageNavigator({
                     onPointerDown: (e) => {
                       if (viewMode || isRenaming) return;
                       const chip = e.currentTarget;
+                      const strip = chip.parentElement.getBoundingClientRect();
                       let over = index;
                       startPointerDrag(e, {
                         onStart: (x, y) => {
@@ -2395,8 +2510,8 @@ function PageNavigator({
                         },
                         // El destino se decide en el carril entero (no ficha a ficha): sirve
                         // también soltar en el hueco entre dos o más allá de la última.
-                        onMove: (x) => {
-                          over = indexAt(x, index);
+                        onMove: (x, y) => {
+                          over = y < strip.top - LEJOS || y > strip.bottom + LEJOS ? index : indexAt(x, index);
                           setDropIndex((prev) => prev === over ? prev : over);
                         },
                         onDrop: () => {
@@ -2445,11 +2560,11 @@ function PageNavigator({
                       // quedaría al soltar: se ve el orden antes de soltar. El destino
                       // sale de las posiciones del principio (`slotsRef`), así que
                       // deslizarse no cambia a dónde apuntas y la tira no baila.
-                      transform: shift ? `translateX(${shift}px)` : void 0,
+                      transform: shift2 ? `translateX(${shift2}px)` : void 0,
                       transition: draggingId ? "transform 180ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease" : "opacity 120ms ease"
                     },
                     children: [
-                      /* @__PURE__ */ jsxs(
+                      isRenaming ? null : /* @__PURE__ */ jsxs(
                         "div",
                         {
                           style: {
@@ -3090,10 +3205,9 @@ function VideoFramePicker({
     "div",
     {
       "data-testid": "canvas2-video-frame",
+      className: "canvas2-video-frame",
       style: {
         position: "absolute",
-        left: 12,
-        bottom: 96,
         zIndex: 7,
         width: abierto ? 280 : void 0,
         padding: abierto ? 10 : "6px 10px",
@@ -3201,14 +3315,8 @@ function VideoFramePicker({
   );
 }
 function boxOf$1(el) {
-  const width = Math.abs(el.width);
-  const height = Math.abs(el.height);
-  return {
-    x: el.width < 0 ? el.x + el.width : el.x,
-    y: el.height < 0 ? el.y + el.height : el.y,
-    width,
-    height
-  };
+  const [x, y, right, bottom] = elementsBounds([el]);
+  return { x, y, width: right - x, height: bottom - y };
 }
 function unionBox(boxes) {
   const x = Math.min(...boxes.map((b) => b.x));
@@ -3219,6 +3327,11 @@ function unionBox(boxes) {
 }
 function overlaps(a, b) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+function gapBetween(a, b) {
+  const x = Math.max(0, a.x - b.x - b.width, b.x - a.x - a.width);
+  const y = Math.max(0, a.y - b.y - b.height, b.y - a.y - a.height);
+  return Math.hypot(x, y);
 }
 function looseElements(elements) {
   return elements.filter((e) => e.type !== "frame" && !e.frameId);
@@ -3259,6 +3372,53 @@ function absorbSatellites(groups, boxes) {
     if (!elegido) continue;
     elegido.indices.push(...satelite.indices);
     groups.delete(satelite.root);
+  }
+}
+const isStroke = (e) => e.type === "arrow" || e.type === "line" || e.type === "freedraw";
+const SLIDE_PIECES = 3;
+function joinDrawings(groups, boxes, loose, find) {
+  const boxOfGroup = (root) => unionBox(groups.get(root).map((i) => boxes[i]));
+  const slides = new Set([...groups].filter(
+    ([, indices]) => indices.filter((i) => !isStroke(loose[i]) && !loose[i].containerId).length >= SLIDE_PIECES
+  ).map(([root]) => root));
+  const joined = /* @__PURE__ */ new Map();
+  const home = (root) => joined.has(root) ? home(joined.get(root)) : root;
+  const join = (from, to) => {
+    groups.get(to).push(...groups.get(from));
+    groups.delete(from);
+    joined.set(from, to);
+    if (slides.has(from)) slides.add(to);
+  };
+  const indexById = new Map(loose.map((e, i) => [e.id, i]));
+  const diagrams = /* @__PURE__ */ new Set();
+  loose.forEach((el, i) => {
+    const { startBinding, endBinding } = el;
+    for (const end of [startBinding, endBinding]) {
+      const j = end ? indexById.get(end.elementId) : void 0;
+      if (j === void 0) continue;
+      const [a, b] = [home(find(i)), home(find(j))];
+      if (a === b || slides.has(a) && slides.has(b)) continue;
+      join(a, b);
+      if (diagrams.delete(a) || !isStroke(loose[a])) diagrams.add(b);
+    }
+  });
+  for (const root of [...groups.keys()]) {
+    if (!groups.has(root) || !groups.get(root).every((i) => isStroke(loose[i]))) continue;
+    const box = boxOfGroup(root);
+    const others = [...groups.keys()].filter((r) => r !== root);
+    if (others.length) join(root, others.reduce((x, y) => gapBetween(box, boxOfGroup(y)) < gapBetween(box, boxOfGroup(x)) ? y : x));
+  }
+  for (const diagram of diagrams) {
+    for (let more = groups.has(diagram); more; ) {
+      const box = boxOfGroup(diagram);
+      const near = [...groups.keys()].filter((r) => {
+        if (r === diagram || slides.has(r)) return false;
+        const other = boxOfGroup(r);
+        return other.width * other.height <= box.width * box.height && gapBetween(box, other) <= Math.max(box.width, box.height) / 2;
+      });
+      near.forEach((r) => join(r, diagram));
+      more = near.length > 0;
+    }
   }
 }
 function clusterLooseElements(loose) {
@@ -3310,6 +3470,7 @@ function clusterLooseElements(loose) {
     if (bucket) bucket.push(i);
     else groups.set(root, [i]);
   });
+  joinDrawings(groups, boxes, loose, find);
   absorbSatellites(groups, boxes);
   const clusters = [...groups.values()].map((indices) => ({
     elements: indices.map((i) => loose[i]),
@@ -3340,7 +3501,7 @@ function paginateSceneInArray(elements, opts = {}) {
     const order2 = existingFrames.map((f) => f.id);
     let next2 = packPagesInArray(elements, order2);
     next2 = renumberPagesInArray(next2, order2);
-    return { elements: next2, created: 0, total: existingFrames.length };
+    return { elements: next2, created: 0, total: existingFrames.length, first: null };
   }
   const boxes = clusters.map((c) => unionBox(c.map(boxOf$1)));
   const pageSize = opts.pageSize ?? {
@@ -3353,14 +3514,32 @@ function paginateSceneInArray(elements, opts = {}) {
   const out = elements.filter((e) => !looseIds.has(e.id));
   const newFrameIds = [];
   const { defaultName } = resolvePageNames(opts.names);
+  const [only] = existingFrames;
+  const inOnly = existingFrames.length === 1 ? elements.filter((e) => e.frameId === only.id) : [];
+  const blank = inOnly.length > 0 && inOnly.every((e) => {
+    var _a2;
+    return ((_a2 = e.customData) == null ? void 0 : _a2.c2) === "pageBackground";
+  }) && only.width === pageSize.width && only.height === pageSize.height ? only : null;
   clusters.forEach((cluster, index) => {
     const box = boxes[index];
+    const encaje = Math.min(pageSize.width / Math.max(1, box.width), pageSize.height / Math.max(1, box.height));
+    const k = opts.scaleUp ? encaje : Math.min(1, encaje);
+    const placedIn = (page) => cluster.map((el) => patchElement(el, {
+      ...k !== 1 ? scaled(el, k) : {},
+      frameId: page.id,
+      x: page.x + (pageSize.width - box.width * k) / 2 + (el.x - box.x) * k,
+      y: page.y + (pageSize.height - box.height * k) / 2 + (el.y - box.y) * k
+    }));
+    if (index === 0 && blank) {
+      out.push(...placedIn(blank));
+      return;
+    }
     const x = cursor;
     cursor += pageSize.width + PAGE_GAP;
     const skeleton = [
       {
         type: "frame",
-        name: defaultName(existingFrames.length + index + 1),
+        name: defaultName(existingFrames.length + newFrameIds.length + 1),
         x,
         y,
         width: pageSize.width,
@@ -3373,45 +3552,22 @@ function paginateSceneInArray(elements, opts = {}) {
     });
     const frame = { ...creado, x, y, width: pageSize.width, height: pageSize.height };
     newFrameIds.push(frame.id);
-    const encaje = Math.min(pageSize.width / box.width, pageSize.height / box.height);
-    const k = opts.scaleUp ? encaje : Math.min(1, encaje);
-    const offsetX = x + (pageSize.width - box.width * k) / 2;
-    const offsetY = y + (pageSize.height - box.height * k) / 2;
-    const members = cluster.map((el) => {
-      const elBox = boxOf$1(el);
-      const updates = {
-        frameId: frame.id,
-        x: offsetX + (elBox.x - box.x) * k,
-        y: offsetY + (elBox.y - box.y) * k
-      };
-      if (k !== 1) {
-        updates.width = Math.max(1, elBox.width * k);
-        updates.height = Math.max(1, elBox.height * k);
-        const fontSize = el.fontSize;
-        if (el.type === "text" && typeof fontSize === "number") {
-          updates.fontSize = Math.max(4, fontSize * k);
-        }
-      }
-      return patchElement(el, updates);
-    });
     out.push(
       frame,
       ...buildPageBackground(frame.id, { x, y, ...pageSize }, opts.paperColor ?? PAPER_COLOR),
-      ...members
+      ...placedIn(frame)
     );
   });
   const order = [...existingFrames.map((f) => f.id), ...newFrameIds];
   let next = packPagesInArray(out, order);
   next = renumberPagesInArray(next, order);
-  return { elements: next, created: clusters.length, total: order.length };
+  return { elements: next, created: newFrameIds.length, total: order.length, first: (blank == null ? void 0 : blank.id) ?? newFrameIds[0] };
 }
 function convertToPages(api, opts = {}) {
   const elements = api.getSceneElements();
-  const result = paginateSceneInArray(elements, opts);
-  if (result.elements !== elements) {
-    commitElements(api, result.elements, opts.capture ?? "undoable");
-  }
-  return { created: result.created, total: result.total };
+  const { elements: next, ...result } = paginateSceneInArray(elements, opts);
+  if (next !== elements) commitElements(api, next, opts.capture ?? "undoable");
+  return result;
 }
 function adoptLooseIntoPage(api, pageId, opts = {}) {
   const elements = api.getSceneElements();
@@ -3683,9 +3839,13 @@ function CanvasMenu({
   hydrateFiles,
   fontFaces,
   onSaveComponent,
+  onImportSlides,
+  slidesTight = false,
   themeChoice,
   title,
+  onExporting,
   onExported,
+  onExportError,
   saveFile,
   saveFolder,
   labels: labelsProp,
@@ -3704,7 +3864,7 @@ function CanvasMenu({
     excalidraw: L.workspace.excalidrawHint,
     design: L.workspace.designHint,
     advanced: L.workspace.advancedHint,
-    slides: L.workspace.slidesHint
+    slides: slidesTight ? L.workspace.slidesTight : L.workspace.slidesHint
   };
   const workspaceItems = onWorkspaceChange ? /* @__PURE__ */ jsx(MainMenu.Group, { title: L.workspace.label, className: "canvas2-menu-group", children: CANVAS_WORKSPACES.map((value) => /* @__PURE__ */ jsxs(
     MainMenu.Item,
@@ -3747,6 +3907,7 @@ function CanvasMenu({
     if (!api || exporting) return;
     setExporting(true);
     setExportError(false);
+    onExporting == null ? void 0 : onExporting(true);
     try {
       const files = await runCanvasExport(api, kind, {
         activePageId,
@@ -3762,9 +3923,11 @@ function CanvasMenu({
       if (files.length) onExported == null ? void 0 : onExported(files);
     } catch (err) {
       console.error("[canvas2] export failed", err);
+      onExportError == null ? void 0 : onExportError(err);
       setExportError(true);
       setTimeout(() => setExportError(false), 4e3);
     } finally {
+      onExporting == null ? void 0 : onExporting(false);
       setExporting(false);
     }
   };
@@ -3815,7 +3978,7 @@ function CanvasMenu({
       {
         shortcut: L.menu.toPagesHint(loose),
         onSelect: () => {
-          const { created, total } = convertToPages(api, {
+          const { first } = convertToPages(api, {
             // Hereda el tamaño de la página activa cuando el documento ya
             // tiene alguna; si no, lo decide el grupo más grande.
             pageSize: activePage ? { width: activePage.width, height: activePage.height } : void 0,
@@ -3826,13 +3989,13 @@ function CanvasMenu({
             scaleUp: Boolean(activePage),
             names: L.pages
           });
-          const first = listPages(api)[total - created];
-          if (first) goToPage(api, first.id);
+          if (first) goToPage(api, first);
         },
         children: L.menu.toPages
       }
     ),
     !viewMode && onSaveComponent && /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: onSaveComponent, children: L.components.save }),
+    !viewMode && onImportSlides && /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: onImportSlides, children: L.slides.importSlides }),
     workspaceItems,
     themeItems,
     /* @__PURE__ */ jsx(MainMenu.DefaultItems.ToggleTheme, {})
@@ -3847,6 +4010,7 @@ function PageSizePicker({
   theme = "light",
   labels: L,
   compact = false,
+  allPages = false,
   onResized
 }) {
   var _a;
@@ -3859,7 +4023,7 @@ function PageSizePicker({
     setCustomH(String(page.height));
   }, [page.id, page.width, page.height]);
   const apply = (size) => {
-    resizePage(api, page.id, size, { scaleContent });
+    resizePages(api, allPages ? listPages(api).map((p) => p.id) : [page.id], size, { scaleContent });
     onResized == null ? void 0 : onResized(size);
   };
   const customSize = (() => {
@@ -3968,11 +4132,12 @@ function PageSizePicker({
   );
 }
 const OFFSET_Y = 30;
-const ACTIONS_W = 160;
+const ACTIONS_W = 172;
 const ACTION_W = 28;
-const NAME_W = 92;
+const PHONE_NAME_W = 92;
 const CONFIRM_W = 52;
 const SIZE_TEXT_W = 84;
+const NAME_W = 64;
 const ROOM_FOR_SIZE_TEXT = 340;
 const POPOVER_W = 296;
 const POPOVER_GAP = 12;
@@ -4073,12 +4238,13 @@ function PageActions({
   if (placed.length === 0) return null;
   const pageCount = placed.length;
   const sizeText = Boolean(active && active.width >= ROOM_FOR_SIZE_TEXT);
+  const raised = Boolean(active && !narrow && active.width < ACTIONS_W + NAME_W);
   let nameEnd = null;
   if (narrow && active) {
     const { index, locked } = active.page;
     const buttons = (index > 0 ? 1 : 0) + (index < pageCount - 1 ? 1 : 0) + (locked ? 3 : 4);
     const actions = buttons * ACTION_W + (armedDelete ? CONFIRM_W : 0);
-    if (active.width < actions + NAME_W) nameEnd = active.left + active.width - actions - 4;
+    if (active.width < actions + PHONE_NAME_W) nameEnd = active.left + active.width - actions - 4;
   }
   const select = (id) => {
     onActiveChange == null ? void 0 : onActiveChange(id);
@@ -4119,15 +4285,15 @@ function PageActions({
     }
   );
   return /* @__PURE__ */ jsxs(Fragment$1, { children: [
-    /* @__PURE__ */ jsx("div", { "data-testid": "canvas2-page-labels", style: { position: "absolute", inset: 0, pointerEvents: "none", zIndex: 90 }, children: visible.map(({ left, top, width, page }) => {
+    /* @__PURE__ */ jsx("div", { "data-testid": "canvas2-page-labels", style: { position: "absolute", inset: 0, pointerEvents: "none", zIndex: 3 }, children: visible.map(({ left, top, width, page }) => {
       const isActive = page.id === activePageId;
       const custom = !isDefaultPageName(page.name);
       const editing = (renaming == null ? void 0 : renaming.id) === page.id;
-      let maxWidth = Math.max(28, width - (isActive ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
+      let maxWidth = Math.max(28, width - (isActive && !raised ? ACTIONS_W + (sizeText ? SIZE_TEXT_W : 0) : 0));
       const beside = isActive && nameEnd !== null;
-      if (beside) maxWidth = NAME_W;
+      if (beside) maxWidth = PHONE_NAME_W;
       else if (nameEnd !== null && left < nameEnd) {
-        maxWidth = Math.min(maxWidth, nameEnd - NAME_W - 8 - left);
+        maxWidth = Math.min(maxWidth, nameEnd - PHONE_NAME_W - 8 - left);
         if (maxWidth < 48) return null;
       }
       return /* @__PURE__ */ jsxs(
@@ -4240,11 +4406,11 @@ function PageActions({
         style: {
           position: "absolute",
           left: active.left + active.width,
-          top: active.top - 1,
+          top: active.top - (raised ? 28 : 1),
           // Anclada por su borde derecho al del marco, para que crecer o
           // encoger no la despegue de la esquina.
           transform: "translateX(-100%)",
-          zIndex: 90,
+          zIndex: 3,
           display: "flex",
           alignItems: "center",
           gap: 2,
@@ -4366,29 +4532,6 @@ function PageActions({
     )
   ] });
 }
-function elementsBounds(elements) {
-  let x1 = Infinity;
-  let y1 = Infinity;
-  let x2 = -Infinity;
-  let y2 = -Infinity;
-  for (const e of elements) {
-    const points = e.points;
-    const xs = (points == null ? void 0 : points.length) ? points.map((p) => p[0]) : [0, e.width];
-    const ys = (points == null ? void 0 : points.length) ? points.map((p) => p[1]) : [0, e.height];
-    const [l, r, t, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const cx = e.x + (l + r) / 2;
-    const cy = e.y + (t + b) / 2;
-    const cos = Math.abs(Math.cos(e.angle || 0));
-    const sin = Math.abs(Math.sin(e.angle || 0));
-    const hw = ((r - l) * cos + (b - t) * sin) / 2;
-    const hh = ((r - l) * sin + (b - t) * cos) / 2;
-    x1 = Math.min(x1, cx - hw);
-    x2 = Math.max(x2, cx + hw);
-    y1 = Math.min(y1, cy - hh);
-    y2 = Math.max(y2, cy + hh);
-  }
-  return [x1, y1, x2, y2];
-}
 function frameIn(elements, pageId) {
   return elements.find((e) => e.id === pageId && e.type === "frame");
 }
@@ -4488,6 +4631,14 @@ function isRetiredShortcut(event) {
   if (command) return !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f";
   return event.key === "?";
 }
+function placeZoomKey(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.code.startsWith("Numpad")) return;
+  const code = event.key === "+" ? "Equal" : event.key === "-" ? "Minus" : null;
+  if (code) Object.defineProperty(event, "code", { value: code });
+}
+function isClearCanvas(event) {
+  return (event.ctrlKey || event.metaKey) && (event.key === "Delete" || event.key === "Backspace") && !isTypingTarget(event.target);
+}
 function forwardKey(event, canvas) {
   var _a;
   const doc = canvas.ownerDocument;
@@ -4516,6 +4667,32 @@ function forwardKey(event, canvas) {
     body == null ? void 0 : body.removeEventListener("keydown", stop);
   }
   if (copy.defaultPrevented) event.preventDefault();
+}
+function installPasteRouting(win, getCanvas, getBox) {
+  let last = { x: 0, y: 0 };
+  const onMove = (event) => {
+    last = { x: event.clientX, y: event.clientY };
+  };
+  const onPaste = (event) => {
+    const canvas = getCanvas();
+    if (!(canvas == null ? void 0 : canvas.contains(event.target)) || isTypingTarget(event.target)) return;
+    const doc = canvas.ownerDocument;
+    const onCanvas = (x2, y2) => {
+      var _a;
+      return ((_a = doc.elementFromPoint(x2, y2)) == null ? void 0 : _a.tagName) === "CANVAS";
+    };
+    if (onCanvas(last.x, last.y)) return;
+    const box = getBox();
+    const x = box.x + box.width / 2;
+    const y = [0.5, 0.35, 0.65, 0.2, 0.8].map((f) => box.y + box.height * f).find((y2) => onCanvas(x, y2));
+    if (y !== void 0) doc.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y }));
+  };
+  win.addEventListener("pointermove", onMove, { capture: true, passive: true });
+  win.addEventListener("paste", onPaste, true);
+  return () => {
+    win.removeEventListener("pointermove", onMove, true);
+    win.removeEventListener("paste", onPaste, true);
+  };
 }
 function installKeyRouting(win, getCanvas, getScope) {
   const onKey = (event) => {
@@ -4618,16 +4795,16 @@ function runCanvasKey(root, name) {
 }
 function shortcutLabel(name, words) {
   const ctrl = IS_MAC ? "⌘" : "Ctrl+";
-  const shift = IS_MAC ? "⇧" : `${words.shift}+`;
+  const shift2 = IS_MAC ? "⇧" : `${words.shift}+`;
   const alt = IS_MAC ? "⌥" : "Alt+";
   if (name === "newSlide") return `${ctrl}M`;
   if (name === "selectAll") return `${ctrl}A`;
   if (name === "present") return `${ctrl}${IS_MAC ? "↩" : words.enter}`;
-  if (name === "moveUp") return `${ctrl}${shift}↑`;
-  if (name === "moveDown") return `${ctrl}${shift}↓`;
+  if (name === "moveUp") return `${ctrl}${shift2}↑`;
+  if (name === "moveDown") return `${ctrl}${shift2}↓`;
   const [key, mods] = CANVAS_KEYS[name];
   const shown = key === "Delete" ? words.del : key.length === 1 ? key.toUpperCase() : key;
-  return `${mods.ctrl ? ctrl : ""}${mods.alt ? alt : ""}${mods.shift ? shift : ""}${shown}`;
+  return `${mods.ctrl ? ctrl : ""}${mods.alt ? alt : ""}${mods.shift ? shift2 : ""}${shown}`;
 }
 const stroke = (d) => /* @__PURE__ */ jsx(
   "svg",
@@ -4958,7 +5135,9 @@ function BrandGallery({
     { url: brand.logos.black, label: L.brand.black },
     { url: brand.logos.white, label: L.brand.white }
   ].filter((l) => Boolean(l.url));
-  if (viewMode || !api || !brand.palette.length && !logos.length) return null;
+  if (viewMode || !api) return null;
+  if (!brand.palette.length && !logos.length)
+    return embedded ? /* @__PURE__ */ jsx("p", { style: { margin: 0, color: c.sub, font: `12px ${PANEL_FONT}` }, children: L.brand.empty }) : null;
   return /* @__PURE__ */ jsxs(
     "div",
     {
@@ -5104,12 +5283,27 @@ function DesignPanel({
   brandKit,
   brand = true,
   compact = false,
+  allPages = false,
   labels: labelsProp
 }) {
   const L = mergeLabels(labelsProp);
   const c = palette[theme];
   const [pages, setPages] = useState(() => listPages(api));
   const activePage = pages.find((p) => p.id === activePageId) ?? null;
+  const colorInput = useRef(null);
+  const colorBefore = useRef(null);
+  useEffect(() => {
+    const input = colorInput.current;
+    if (!input || !activePageId) return;
+    const commit = () => {
+      if (!colorBefore.current) return;
+      setPageBackgroundColor(api, activePageId, colorBefore.current, { capture: "never" });
+      colorBefore.current = null;
+      setPageBackgroundColor(api, activePageId, input.value);
+    };
+    input.addEventListener("change", commit);
+    return () => input.removeEventListener("change", commit);
+  });
   const bgSwatches = useMemo(() => {
     const out = [];
     for (const color2 of [...resolveBrandKit(brandKit).palette, ...BG_NEUTROS]) {
@@ -5166,6 +5360,7 @@ function DesignPanel({
               theme,
               labels: L,
               compact,
+              allPages,
               onResized: () => goToPage(api, activePage.id)
             }
           ),
@@ -5185,6 +5380,8 @@ function DesignPanel({
                   height: 20,
                   borderRadius: 999,
                   background: color2,
+                  // Con el contraste alto de Windows, el color sigue siendo el que es.
+                  forcedColorAdjust: "none",
                   // Filo interior en vez de borde: el blanco sigue viéndose.
                   boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.1)"
                 }
@@ -5194,18 +5391,15 @@ function DesignPanel({
             /* @__PURE__ */ jsx(
               "input",
               {
+                ref: colorInput,
                 type: "color",
                 "aria-label": L.menu.backgroundOther,
                 title: L.menu.backgroundOther,
                 value: getPageBackground(api, activePage.id) || "#ffffff",
-                onChange: (e) => (
-                  // Vista previa mientras se arrastra el selector; se pliega en el
-                  // commit final deshacible (capture 'transient').
-                  setPageBackgroundColor(api, activePage.id, e.target.value, {
-                    capture: "transient"
-                  })
-                ),
-                onBlur: (e) => setPageBackgroundColor(api, activePage.id, e.target.value),
+                onChange: (e) => {
+                  colorBefore.current ?? (colorBefore.current = getPageBackground(api, activePage.id) || "#ffffff");
+                  setPageBackgroundColor(api, activePage.id, e.target.value, { capture: "never" });
+                },
                 style: {
                   width: 24,
                   height: 20,
@@ -5303,7 +5497,28 @@ function insertTextPreset(api, preset, opts) {
   );
   return id;
 }
-function InsertPanel({ api, pageId, text = false, tools = false, labels, families }) {
+function keepPastedTextInPage(api, pageId) {
+  const before = new Set(api.getSceneElements().map((e) => e.id));
+  setTimeout(() => {
+    const elements = api.getSceneElements();
+    const pasted = elements.filter((e) => e.type === "text" && !before.has(e.id));
+    if (!pasted.length) return;
+    const [x1, y1, x2, y2] = elementsBounds(pasted);
+    const at = { x: (x1 + x2) / 2, y: y1 + pasted[0].height / 2 };
+    const target = resolveInsertPageId(api, { at, pageId: pageId ?? void 0 });
+    const page = elements.find((e) => e.id === target);
+    if (!page) return;
+    const dx = clamp(x1, page.x, page.x + page.width - (x2 - x1)) - x1;
+    const dy = clamp(y1, page.y, page.y + page.height - (y2 - y1)) - y1;
+    const moved = new Set(pasted);
+    commitElements(
+      api,
+      elements.map((e) => moved.has(e) ? patchElement(e, { x: e.x + dx, y: e.y + dy, frameId: page.id }) : e),
+      "never"
+    );
+  });
+}
+function InsertPanel({ api, pageId, text = false, tools = false, onInsertImage, labels, families }) {
   const [query, setQuery] = useState("");
   const L = mergeLabels(labels);
   const shapes = [
@@ -5348,7 +5563,8 @@ function InsertPanel({ api, pageId, text = false, tools = false, labels, familie
     },
     preset.key
   )) });
-  const matches = (label) => label.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+  const plain = (text2) => text2.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLocaleLowerCase();
+  const matches = (label) => plain(label).includes(plain(query.trim()));
   const visible = shapes.filter((shape) => matches(shape.label));
   const drawing = !tools ? [] : [
     { title: L.workspace.lines, items: [
@@ -5382,10 +5598,18 @@ function InsertPanel({ api, pageId, text = false, tools = false, labels, familie
     !visible.length && !drawing.some((group) => group.items.length) && /* @__PURE__ */ jsx("p", { className: "canvas2-resource-empty", children: L.workspace.noResults }),
     tools ? drawing.filter((group) => group.items.length).map((group) => /* @__PURE__ */ jsxs("div", { children: [
       /* @__PURE__ */ jsx("h4", { className: "canvas2-resource-title", children: group.title }),
-      /* @__PURE__ */ jsx("div", { className: "canvas2-element-grid", children: group.items.map((item) => /* @__PURE__ */ jsxs("button", { type: "button", onClick: () => api.setActiveTool({ type: item.type }), children: [
-        /* @__PURE__ */ jsx(item.icon, {}),
-        /* @__PURE__ */ jsx("span", { children: item.label })
-      ] }, item.type)) })
+      /* @__PURE__ */ jsx("div", { className: "canvas2-element-grid", children: group.items.map((item) => /* @__PURE__ */ jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: () => item.type === "image" && onInsertImage ? onInsertImage() : api.setActiveTool({ type: item.type }),
+          children: [
+            /* @__PURE__ */ jsx(item.icon, {}),
+            /* @__PURE__ */ jsx("span", { children: item.label })
+          ]
+        },
+        item.type
+      )) })
     ] }, group.title)) : /* @__PURE__ */ jsxs("div", { className: "canvas2-drawing-tools", children: [
       /* @__PURE__ */ jsx("button", { type: "button", onClick: () => api.setActiveTool({ type: "arrow" }), children: L.workspace.arrow }),
       /* @__PURE__ */ jsx("button", { type: "button", onClick: () => api.setActiveTool({ type: "freedraw" }), children: L.workspace.draw })
@@ -5472,42 +5696,49 @@ const PAGE_ALIGNMENTS = [
   { key: "centerY", label: "Centrar verticalmente", glyph: "⇳" },
   { key: "bottom", label: "Alinear abajo", glyph: "⤓" }
 ];
-function alignedPosition(frame, el, alignment) {
+function shift(frame, box, alignment) {
+  const [x1, y1, x2, y2] = box;
   switch (alignment) {
     case "left":
-      return { x: frame.x, y: el.y };
+      return { dx: frame.x - x1, dy: 0 };
     case "centerX":
-      return { x: frame.x + (frame.width - el.width) / 2, y: el.y };
+      return { dx: frame.x + (frame.width - x1 - x2) / 2, dy: 0 };
     case "right":
-      return { x: frame.x + frame.width - el.width, y: el.y };
+      return { dx: frame.x + frame.width - x2, dy: 0 };
     case "top":
-      return { x: el.x, y: frame.y };
+      return { dx: 0, dy: frame.y - y1 };
     case "centerY":
-      return { x: el.x, y: frame.y + (frame.height - el.height) / 2 };
+      return { dx: 0, dy: frame.y + (frame.height - y1 - y2) / 2 };
     case "bottom":
-      return { x: el.x, y: frame.y + frame.height - el.height };
+      return { dx: 0, dy: frame.y + frame.height - y2 };
   }
 }
 function alignToPage(api, pageId, alignment, elementIds) {
+  var _a;
   const elements = api.getSceneElements();
   const frame = elements.find(
     (e) => e.id === pageId && e.type === "frame"
   );
   if (!frame) return 0;
-  const selected = api.getAppState().selectedElementIds;
+  const { selectedElementIds: selected, selectedGroupIds: groups } = api.getAppState();
   const targets = new Set(
     elementIds ?? Object.keys(selected).filter((id) => selected[id])
   );
-  if (targets.size === 0) return 0;
-  let moved = 0;
-  const next = elements.map((e) => {
-    if (!targets.has(e.id) || e.frameId !== pageId || e.locked) return e;
-    moved += 1;
-    return patchElement(e, alignedPosition(frame, e, alignment));
-  });
-  if (moved === 0) return 0;
-  commitElements(api, next);
-  return moved;
+  const pieces = /* @__PURE__ */ new Map();
+  for (const e of elements) {
+    const container = e.containerId ?? e.id;
+    if (!(targets.has(e.id) || targets.has(container)) || e.frameId !== pageId || e.locked) continue;
+    const key = ((_a = e.groupIds) == null ? void 0 : _a.find((g) => groups == null ? void 0 : groups[g])) ?? container;
+    pieces.set(key, [...pieces.get(key) ?? [], e]);
+  }
+  if (pieces.size === 0) return 0;
+  const moved = /* @__PURE__ */ new Map();
+  for (const piece of pieces.values()) {
+    const { dx, dy } = shift(frame, elementsBounds(piece), alignment);
+    for (const e of piece) moved.set(e.id, patchElement(e, { x: e.x + dx, y: e.y + dy }));
+  }
+  commitElements(api, elements.map((e) => moved.get(e.id) ?? e));
+  return moved.size;
 }
 const TYPE_ICON = {
   image: ImageIcon,
@@ -6082,10 +6313,40 @@ function DesignWorkspace({ panels, actions = [], openPanel, onOpenPanelChange, c
     active && /* @__PURE__ */ jsx(PanelFrame, { id, panel: active, closeLabel, onClose: () => onOpenPanelChange(null) })
   ] });
 }
+const WORKSPACE_STORAGE_KEY = "pm-canvas-workspace-v2";
+function readWorkspace(fallback = "excalidraw") {
+  try {
+    const saved = localStorage.getItem(WORKSPACE_STORAGE_KEY);
+    if (CANVAS_WORKSPACES.includes(saved ?? "")) return saved;
+  } catch {
+  }
+  return fallback;
+}
+const FOLDED_STORAGE_KEY = "pm-canvas-dock-plegado";
+function readFolded() {
+  try {
+    return JSON.parse(localStorage.getItem(FOLDED_STORAGE_KEY) ?? "") || {};
+  } catch {
+    return {};
+  }
+}
+function saveFolded(folded) {
+  try {
+    localStorage.setItem(FOLDED_STORAGE_KEY, JSON.stringify(folded));
+  } catch {
+  }
+}
+function saveWorkspace(workspace) {
+  try {
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, workspace);
+  } catch {
+  }
+}
 const GROUPS = [["design", "brand", "text"], ["components", "library", "elements"]];
 function AdvancedWorkspace({ panels, actions = [], openPanel, onOpenPanelChange, collapseLabel = "Plegar", expandLabel = "Desplegar" }) {
   const [chosen, setChosen] = useState({});
-  const [shut, setShut] = useState({});
+  const [shut, setShut] = useState(readFolded);
+  useEffect(() => saveFolded(shut), [shut]);
   const known = GROUPS.flat();
   const groups = [
     ...GROUPS.map((ids) => ids.map((id) => panels.find((panel) => panel.id === id)).filter((p) => Boolean(p))),
@@ -6251,8 +6512,42 @@ function ExcalidrawWorkspace({ panels, actions = [], openPanel, onOpenPanelChang
 function MobilePanels({ panels, actions = [], openPanel, onOpenPanelChange, closeLabel = "Cerrar" }) {
   const id = useId();
   const active = panels.find((panel) => panel.id === openPanel);
+  const sheet = useRef(null);
+  const close = useRef(onOpenPanelChange);
+  close.current = onOpenPanelChange;
+  const open = Boolean(active);
+  useEffect(() => {
+    const el = sheet.current;
+    const canvas = el == null ? void 0 : el.closest(".canvas2-workspace");
+    if (!open || !el || !canvas) return;
+    const hidden = () => getComputedStyle(el).visibility === "hidden";
+    const onKey = (e) => {
+      const target = e.target;
+      if (e.key !== "Escape" || isTypingTarget(e.target) || hidden()) return;
+      if (target !== document.body && !canvas.contains(target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close.current(null);
+    };
+    let outside = false;
+    const onDown = (e) => {
+      const target = e.target;
+      outside = canvas.contains(target) && !el.contains(target) && !target.closest(".canvas2-panels-button") && !hidden();
+    };
+    const onUp = () => {
+      if (outside) close.current(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [open]);
   if (!active) return null;
-  return /* @__PURE__ */ jsxs("section", { className: "canvas2-mobile-sheet", role: "region", "aria-label": active.title, children: [
+  return /* @__PURE__ */ jsxs("section", { ref: sheet, className: "canvas2-mobile-sheet", role: "region", "aria-label": active.title, children: [
     /* @__PURE__ */ jsxs("header", { children: [
       /* @__PURE__ */ jsxs("div", { className: "canvas2-mobile-tabs", children: [
         panels.map((panel) => /* @__PURE__ */ jsx(
@@ -6483,15 +6778,14 @@ function AdvancedChrome({ api, root, labels, pages: withPages, pageSize, activeP
         }
       ),
       button(L.slides.zoomIn, "M12 6v12M6 12h12", () => runCanvasKey(root.current, "zoomIn")),
-      active && /* @__PURE__ */ jsxs(Fragment$1, { children: [
-        /* @__PURE__ */ jsxs("span", { children: [
-          Math.round(active.width),
-          " × ",
-          Math.round(active.height),
-          " px"
-        ] }),
-        /* @__PURE__ */ jsx("span", { children: L.workspace.pageOf(index + 1, pages.length) })
-      ] }),
+      active && /* @__PURE__ */ jsx(Fragment$1, { children: /* @__PURE__ */ jsxs("span", { children: [
+        L.workspace.pageOf(index + 1, pages.length),
+        ": ",
+        Math.round(active.width),
+        " × ",
+        Math.round(active.height),
+        " px"
+      ] }) }),
       pages.length > 1 && /* @__PURE__ */ jsxs("button", { type: "button", className: "canvas2-adv-all", onClick: () => fitAllPages(api), children: [
         /* @__PURE__ */ jsx(FitAllIcon, {}),
         L.pages.fitAll
@@ -6512,7 +6806,7 @@ const SHEET = 0.46;
 function workspaceChrome(s) {
   if (s.narrow) {
     if (s.lying) return { panel: 0, left: 0, right: 0, insets: null, coveredTop: MOBILE_TOOLBAR_HEIGHT };
-    const bottom = s.panelOpen ? Math.round(s.height * SHEET) + GAP : 156;
+    const bottom = s.panelOpen ? Math.round(s.height * SHEET) + GAP : s.viewMode ? 84 : 156;
     const coveredTop2 = s.panelOpen ? MOBILE_TOOLBAR_HEIGHT : MOBILE_CHROME_HEIGHT;
     const top = s.viewMode ? 60 : coveredTop2 + PAGE_LABEL;
     return { panel: 0, left: 0, right: 0, insets: { top, right: GAP, bottom, left: GAP }, coveredTop: coveredTop2 };
@@ -6546,67 +6840,6 @@ function workspaceChrome(s) {
     coveredTop,
     insets: { top: 60 + label, right: right + 16, bottom: strip, left: s.viewMode ? 16 : 76 }
   };
-}
-function insertPagesIntoScene(api, incoming, { afterPageId } = {}) {
-  var _a;
-  const current = api.getSceneElements();
-  const taken = new Set((((_a = api.getSceneElementsIncludingDeleted) == null ? void 0 : _a.call(api)) ?? current).map((e) => e.id));
-  const rename = /* @__PURE__ */ new Map();
-  const fresh = (id) => {
-    if (!taken.has(id)) return id;
-    let n = 2;
-    while (taken.has(`${id}-${n}`)) n += 1;
-    return `${id}-${n}`;
-  };
-  const source = incoming.elements;
-  for (const el of source) {
-    const id = fresh(el.id);
-    taken.add(id);
-    if (id !== el.id) rename.set(el.id, id);
-  }
-  const remap = (id) => typeof id === "string" ? rename.get(id) ?? id : id;
-  const groupsTaken = new Set(current.flatMap((e) => e.groupIds ?? []));
-  const groupRename = /* @__PURE__ */ new Map();
-  const regroup = (ids) => Array.isArray(ids) ? ids.map((g) => {
-    if (!groupsTaken.has(g)) return g;
-    let renamed = groupRename.get(g);
-    if (!renamed) {
-      let n = 2;
-      while (groupsTaken.has(`${g}-${n}`)) n += 1;
-      renamed = `${g}-${n}`;
-      groupRename.set(g, renamed);
-    }
-    return renamed;
-  }) : ids;
-  const existing = framesInDocumentOrder(current);
-  const anchor = afterPageId && existing.find((f) => f.id === afterPageId) || existing[existing.length - 1] || null;
-  const newFrames = source.filter((e) => e.type === "frame");
-  if (!newFrames.length) return [];
-  const minX = Math.min(...newFrames.map((f) => f.x));
-  const minY = Math.min(...newFrames.map((f) => f.y));
-  const dx = (anchor ? anchor.x + anchor.width + 1 : 0) - minX;
-  const dy = (anchor ? anchor.y : 0) - minY;
-  const moved = source.map((el) => ({
-    ...el,
-    id: remap(el.id),
-    x: el.x + dx,
-    y: el.y + dy,
-    frameId: remap(el.frameId) ?? null,
-    groupIds: regroup(el.groupIds) ?? [],
-    containerId: el.containerId == null ? el.containerId : remap(el.containerId),
-    boundElements: Array.isArray(el.boundElements) ? el.boundElements.map((b) => ({ ...b, id: remap(b.id) })) : el.boundElements
-  }));
-  const files = Object.values(incoming.files ?? {});
-  if (files.length) api.addFiles(files);
-  const newIds = framesInDocumentOrder(moved).map((f) => f.id);
-  const order = existing.map((f) => f.id);
-  const at = anchor ? order.indexOf(anchor.id) + 1 : order.length;
-  order.splice(at, 0, ...newIds);
-  let combined = [...current, ...moved];
-  combined = packPagesInArray(combined, order);
-  combined = renumberPagesInArray(combined, order);
-  commitElements(api, combined);
-  return newIds;
 }
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 30;
@@ -6884,13 +7117,18 @@ function Filmstrip({
     (_b = (_a = listRef.current) == null ? void 0 : _a.querySelector(slideSelector(activeId))) == null ? void 0 : _b.scrollIntoView({ block: "nearest" });
   }, [activeId]);
   const focusSlide = (id) => {
-    var _a, _b;
-    return (_b = (_a = listRef.current) == null ? void 0 : _a.querySelector(`${slideSelector(id)} button`)) == null ? void 0 : _b.focus({ preventScroll: true });
+    var _a;
+    const thumb = (_a = listRef.current) == null ? void 0 : _a.querySelector(`${slideSelector(id)} button`);
+    thumb == null ? void 0 : thumb.focus({ preventScroll: true });
+    return Boolean(thumb);
   };
   useEffect(() => {
+    var _a;
+    if ((_a = listRef.current) == null ? void 0 : _a.contains(document.activeElement)) followUntil.current = Date.now() + 600;
+  }, [activeId]);
+  useEffect(() => {
     if (!activeId || Date.now() > followUntil.current) return;
-    followUntil.current = 0;
-    focusSlide(activeId);
+    if (focusSlide(activeId)) followUntil.current = 0;
   }, [activeId, slides]);
   const onKeyDown = (e, slide, index) => {
     const ctrl = e.ctrlKey || e.metaKey;
@@ -6978,10 +7216,11 @@ function Filmstrip({
                 onPointerDown: (e) => {
                   if (viewMode) return;
                   let over = index;
+                  const strip = listRef.current.getBoundingClientRect();
                   startPointerDrag(e, {
                     onStart: () => setDrag({ id: slide.id, over }),
-                    onMove: (_x, y) => {
-                      over = dropIndexAt(y);
+                    onMove: (x, y) => {
+                      over = x < strip.left - LEJOS || x > strip.right + LEJOS ? index : dropIndexAt(y);
                       setDrag((d) => d && d.over !== over ? { ...d, over } : d);
                     },
                     onDrop: () => {
@@ -7029,13 +7268,10 @@ function SlidesMenu({ label, items, onClose, style, autoFocus = true, keepOpenWi
     const box = (_a = (el == null ? void 0 : el.closest(".canvas2-slides")) ?? (el == null ? void 0 : el.offsetParent)) == null ? void 0 : _a.getBoundingClientRect();
     if (!el || !box) return;
     const r = el.getBoundingClientRect();
-    const overflow = r.bottom - box.bottom + 8;
-    if (overflow > 0) setFitStyle({ transform: `translateY(-${Math.min(overflow, Math.max(0, r.top - box.top - 8))}px)` });
+    const up = Math.max(0, Math.min(r.bottom - box.bottom + 8, r.top - box.top - 8));
+    const left = Math.max(0, r.right - box.right + 8);
+    if (up || left) setFitStyle({ transform: `translate(-${left}px, -${up}px)` });
   }, []);
-  useEffect(() => {
-    var _a, _b;
-    if (autoFocus || focusRequest) (_b = (_a = ref.current) == null ? void 0 : _a.querySelector(ITEMS)) == null ? void 0 : _b.focus();
-  }, [focusRequest]);
   useEffect(() => {
     var _a;
     const opener = document.activeElement;
@@ -7053,6 +7289,10 @@ function SlidesMenu({ label, items, onClose, style, autoFocus = true, keepOpenWi
       if (focusLost && (opener == null ? void 0 : opener.isConnected) && opener !== document.body) opener.focus({ preventScroll: true });
     };
   }, []);
+  useEffect(() => {
+    var _a, _b;
+    if (autoFocus || focusRequest) (_b = (_a = ref.current) == null ? void 0 : _a.querySelector(ITEMS)) == null ? void 0 : _b.focus();
+  }, [focusRequest]);
   useEffect(() => {
     const onDown = (e) => {
       var _a;
@@ -7110,7 +7350,7 @@ function SlidesMenu({ label, items, onClose, style, autoFocus = true, keepOpenWi
                     "aria-haspopup": "menu",
                     "aria-expanded": openSub === i,
                     disabled: entry.disabled,
-                    onClick: () => setOpenSub((s) => s === i ? null : i),
+                    onClick: () => setOpenSub(i),
                     onKeyDown: (e) => {
                       if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
@@ -7167,15 +7407,23 @@ function MenuItem({ entry, onClose }) {
 function SubMenu({ label, items, onClose, onBack }) {
   const ref = useRef(null);
   const [flip, setFlip] = useState(false);
+  const [up, setUp] = useState(0);
   useLayoutEffect(() => {
     var _a;
     const el = ref.current;
     const box = (_a = el == null ? void 0 : el.closest(".canvas2-slides")) == null ? void 0 : _a.getBoundingClientRect();
-    if (el && box && el.getBoundingClientRect().right > box.right - 4) setFlip(true);
+    if (!el || !box) return;
+    const r = el.getBoundingClientRect();
+    setFlip(r.right > box.right - 4);
+    setUp(Math.max(0, r.bottom - box.bottom + 8));
   }, []);
   useEffect(() => {
-    var _a, _b;
-    (_b = (_a = ref.current) == null ? void 0 : _a.querySelector('[role^="menuitem"]:not([disabled])')) == null ? void 0 : _b.focus({ preventScroll: true });
+    var _a, _b, _c;
+    const row = (_a = ref.current) == null ? void 0 : _a.previousElementSibling;
+    (_c = (_b = ref.current) == null ? void 0 : _b.querySelector('[role^="menuitem"]:not([disabled])')) == null ? void 0 : _c.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body) row == null ? void 0 : row.focus({ preventScroll: true });
+    };
   }, []);
   return /* @__PURE__ */ jsx(
     "div",
@@ -7185,6 +7433,7 @@ function SubMenu({ label, items, onClose, onBack }) {
       role: "menu",
       "aria-label": label,
       "data-flip": flip ? "" : void 0,
+      style: up ? { transform: `translateY(-${up}px)` } : void 0,
       onKeyDown: (e) => {
         var _a, _b;
         const list = Array.from(((_a = ref.current) == null ? void 0 : _a.querySelectorAll(':scope > [role^="menuitem"]:not([disabled])')) ?? []);
@@ -7477,8 +7726,10 @@ function SlidesMenuBar({ title, menus, label, status, end }) {
     setOpen((prev) => ({ id, left: r && bar ? r.left - bar.left : 0, byKey, focus: byKey ? ((prev == null ? void 0 : prev.focus) ?? 0) + 1 : 0 }));
   };
   const step = (from, dir) => {
+    var _a, _b;
     const i = menus.findIndex((m) => m.id === from);
     const next = menus[(i + dir + menus.length) % menus.length];
+    (_b = (_a = barRef.current) == null ? void 0 : _a.querySelector(`[data-menu-id="${next.id}"]`)) == null ? void 0 : _b.focus();
     openAt(next.id, true);
   };
   const current = open ? menus.find((m) => m.id === open.id) : null;
@@ -7496,7 +7747,7 @@ function SlidesMenuBar({ title, menus, label, status, end }) {
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           step(open.id, e.key === "ArrowRight" ? 1 : -1);
-        }
+        } else if (e.key === "Escape") closeMenu();
       },
       children: [
         title && /* @__PURE__ */ jsx("span", { className: "canvas2-slides-title", children: title }),
@@ -7712,7 +7963,9 @@ function SpeakerNotes({ api, pageId, label, placeholder, readOnly, style }) {
   const [text, setText] = useState(() => pageId ? getPageNotes(api, pageId) : "");
   const focused = useRef(false);
   const dirty = useRef(null);
+  const timer = useRef(void 0);
   const flush = () => {
+    clearTimeout(timer.current);
     const pending = dirty.current;
     dirty.current = null;
     if (pending) setPageNotes(api, pending.pageId, pending.text);
@@ -7751,6 +8004,8 @@ function SpeakerNotes({ api, pageId, label, placeholder, readOnly, style }) {
         onChange: (e) => {
           setText(e.target.value);
           if (pageId) dirty.current = { pageId, text: e.target.value };
+          clearTimeout(timer.current);
+          timer.current = setTimeout(flush, 500);
         },
         onKeyDown: (e) => {
           if (e.key === "Escape") e.currentTarget.blur();
@@ -8362,6 +8617,10 @@ function SlidesWorkspace(props) {
     setTransitionOpen(value === "transition");
     (_a = props.onOpenPanelChange) == null ? void 0 : _a.call(props, value === "transition" ? null : value);
   };
+  useEffect(() => {
+    var _a;
+    if (openPanel) (_a = api.toggleSidebar) == null ? void 0 : _a.call(api, { name: "default", force: false });
+  }, [api, openPanel]);
   const [view, setView] = useState("slide");
   const [menusHidden, setMenusHidden] = useState(false);
   const [filmstripHidden, setFilmstripHidden] = useState(false);
@@ -8377,14 +8636,13 @@ function SlidesWorkspace(props) {
     if (text && ms) noticeTimer.current = setTimeout(() => setNotice(null), ms);
   }, []);
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
-  const fileInput = useRef(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [fixedWidth, setFixedWidth] = useState(0);
   const activeIndex = deck.slides.findIndex((s) => s.id === activePageId);
   const active = deck.slides[activeIndex] ?? null;
   const lastIndex = useRef(0);
   if (activeIndex >= 0) lastIndex.current = activeIndex;
-  const activate = useCallback((id) => onActiveChange(id), [onActiveChange]);
+  const activate = (id) => id === activePageId ? fitRef.current() : onActiveChange(id);
   useEffect(() => {
     if (!deck.slides.length || activeIndex >= 0) return;
     if (activePageId && pageBox(api, activePageId)) return;
@@ -8395,6 +8653,14 @@ function SlidesWorkspace(props) {
     const next = selectionWithoutFrames(api.getAppState().selectedElementIds ?? {}, api.getSceneElements());
     if (next) api.updateScene({ appState: { selectedElementIds: next }, captureUpdate: CaptureUpdateAction.NEVER });
   }), [api]);
+  useEffect(() => {
+    const { selectedElementIds: ids } = api.getAppState();
+    if (!api.getSceneElements().some((e) => ids[e.id] && e.frameId !== activePageId)) return;
+    api.updateScene({
+      appState: { selectedElementIds: {}, selectedGroupIds: {}, editingGroupId: null, selectedLinearElement: null },
+      captureUpdate: CaptureUpdateAction.NEVER
+    });
+  }, [api, activePageId]);
   const newSize = active ? { width: active.width, height: active.height } : pageSize ?? DEFAULT_PAGE_SIZE;
   const root = () => rootRef.current;
   useLayoutEffect(() => {
@@ -8436,6 +8702,29 @@ function SlidesWorkspace(props) {
     const later = setTimeout(() => fitRef.current(), 360);
     return () => clearTimeout(later);
   }, [deck.slides]);
+  useEffect(() => {
+    let found = -1;
+    let later;
+    const stop = api.onChange(() => {
+      var _a;
+      const matches = api.getAppState().searchMatches ?? [];
+      const at = matches.findIndex((match) => match.focus);
+      if (at === found) return;
+      found = at;
+      const slide = (_a = api.getSceneElements().find((e) => {
+        var _a2;
+        return e.id === ((_a2 = matches[at]) == null ? void 0 : _a2.id);
+      })) == null ? void 0 : _a.frameId;
+      if (!slide) return;
+      onActiveChange(slide);
+      clearTimeout(later);
+      later = setTimeout(() => fitRef.current(), 360);
+    });
+    return () => {
+      stop();
+      clearTimeout(later);
+    };
+  }, [api, onActiveChange]);
   useEffect(() => {
     var _a;
     const el = rootRef.current;
@@ -8485,7 +8774,7 @@ function SlidesWorkspace(props) {
     });
   };
   const doExport = async (kind) => {
-    var _a;
+    var _a, _b;
     if (busy.current) return;
     busy.current = true;
     say(labels.menu.exporting);
@@ -8505,28 +8794,8 @@ function SlidesWorkspace(props) {
       if (files.length) (_a = props.onExported) == null ? void 0 : _a.call(props, files);
     } catch (err) {
       console.error("[canvas2] export failed", err);
+      (_b = props.onExportError) == null ? void 0 : _b.call(props, err);
       say(labels.menu.exportFailed, 4e3);
-    } finally {
-      busy.current = false;
-    }
-  };
-  const doImport = async (file) => {
-    const importer = host == null ? void 0 : host.importSlides;
-    if (!importer || busy.current) return;
-    busy.current = true;
-    say(L.importing);
-    try {
-      const pages = await importer.load(file);
-      if (!pages) {
-        say(null);
-        return;
-      }
-      const ids = insertPagesIntoScene(api, pages, { afterPageId: activePageId });
-      if (ids[0]) onActiveChange(ids[0]);
-      say(L.imported(ids.length), 4e3);
-    } catch (err) {
-      console.error("[canvas2] import failed", err);
-      say(L.importFailed, 6e3);
     } finally {
       busy.current = false;
     }
@@ -8591,10 +8860,7 @@ function SlidesWorkspace(props) {
       label: L.file,
       items: [
         { label: L.newSlide, icon: /* @__PURE__ */ jsx(SlidesIcon.plus, {}), shortcut: shortcutLabel("newSlide", keyWords), onSelect: () => newSlide(api, activePageId, newSize, labels.pages, activate) },
-        ...(host == null ? void 0 : host.importSlides) ? [{ label: L.importSlides, icon: /* @__PURE__ */ jsx(SlidesIcon.upload, {}), onSelect: () => {
-          var _a;
-          return (_a = fileInput.current) == null ? void 0 : _a.click();
-        } }] : [],
+        ...props.onImportSlides ? [{ label: L.importSlides, icon: /* @__PURE__ */ jsx(SlidesIcon.upload, {}), onSelect: props.onImportSlides }] : [],
         ...exportEntries.length ? [{ kind: "separator" }, ...exportEntries] : [],
         ...onSaveComponent ? [{ kind: "separator" }, { label: labels.components.save, onSelect: onSaveComponent }] : [],
         { kind: "separator" },
@@ -8799,21 +9065,6 @@ function SlidesWorkspace(props) {
             limits: { top: topH, bottom: size.h }
           }
         ),
-        (host == null ? void 0 : host.importSlides) && !viewMode && /* @__PURE__ */ jsx(
-          "input",
-          {
-            ref: fileInput,
-            type: "file",
-            hidden: true,
-            accept: host.importSlides.accept,
-            onChange: (e) => {
-              var _a;
-              const file = (_a = e.currentTarget.files) == null ? void 0 : _a[0];
-              e.currentTarget.value = "";
-              if (file) void doImport(file);
-            }
-          }
-        ),
         !menusHidden && /* @__PURE__ */ jsx(
           SlidesMenuBar,
           {
@@ -8854,7 +9105,10 @@ function SlidesWorkspace(props) {
             },
             menusHidden,
             viewMode,
-            onSearch: () => api.toggleSidebar({ name: "default", tab: "search" }),
+            onSearch: () => {
+              setOpenPanel(null);
+              api.toggleSidebar({ name: "default", tab: "search" });
+            },
             onNewSlide: () => newSlide(api, activePageId, newSize, labels.pages, activate),
             onUndo: () => runCanvasKey(root(), "undo"),
             onRedo: () => runCanvasKey(root(), "redo"),
@@ -8983,21 +9237,6 @@ function SlidesWorkspace(props) {
 function lockEntry(entry) {
   return entry.kind === "separator" ? entry : { ...entry, disabled: true };
 }
-const WORKSPACE_STORAGE_KEY = "pm-canvas-workspace-v2";
-function readWorkspace(fallback = "excalidraw") {
-  try {
-    const saved = localStorage.getItem(WORKSPACE_STORAGE_KEY);
-    if (CANVAS_WORKSPACES.includes(saved ?? "")) return saved;
-  } catch {
-  }
-  return fallback;
-}
-function saveWorkspace(workspace) {
-  try {
-    localStorage.setItem(WORKSPACE_STORAGE_KEY, workspace);
-  } catch {
-  }
-}
 const SLIDES_WORKSPACE = "slides";
 function sceneOpensInSlides(scene) {
   if (!scene || typeof scene !== "object") return false;
@@ -9037,6 +9276,123 @@ function ToolbarSlot({ root, selector, children }) {
     return () => observer.disconnect();
   }, [root, selector]);
   return slot ? createPortal(children, slot) : null;
+}
+function insertPagesIntoScene(api, incoming, { afterPageId } = {}) {
+  var _a;
+  const current = api.getSceneElements();
+  const taken = new Set((((_a = api.getSceneElementsIncludingDeleted) == null ? void 0 : _a.call(api)) ?? current).map((e) => e.id));
+  const rename = /* @__PURE__ */ new Map();
+  const fresh = (id) => {
+    if (!taken.has(id)) return id;
+    let n = 2;
+    while (taken.has(`${id}-${n}`)) n += 1;
+    return `${id}-${n}`;
+  };
+  const source = incoming.elements;
+  for (const el of source) {
+    const id = fresh(el.id);
+    taken.add(id);
+    if (id !== el.id) rename.set(el.id, id);
+  }
+  const remap = (id) => typeof id === "string" ? rename.get(id) ?? id : id;
+  const groupsTaken = new Set(current.flatMap((e) => e.groupIds ?? []));
+  const groupRename = /* @__PURE__ */ new Map();
+  const regroup = (ids) => Array.isArray(ids) ? ids.map((g) => {
+    if (!groupsTaken.has(g)) return g;
+    let renamed = groupRename.get(g);
+    if (!renamed) {
+      let n = 2;
+      while (groupsTaken.has(`${g}-${n}`)) n += 1;
+      renamed = `${g}-${n}`;
+      groupRename.set(g, renamed);
+    }
+    return renamed;
+  }) : ids;
+  const existing = framesInDocumentOrder(current);
+  const anchor = afterPageId && existing.find((f) => f.id === afterPageId) || existing[existing.length - 1] || null;
+  const newFrames = source.filter((e) => e.type === "frame");
+  if (!newFrames.length) return [];
+  const minX = Math.min(...newFrames.map((f) => f.x));
+  const minY = Math.min(...newFrames.map((f) => f.y));
+  const dx = (anchor ? anchor.x + anchor.width + 1 : 0) - minX;
+  const dy = (anchor ? anchor.y : 0) - minY;
+  const moved = source.map((el) => ({
+    ...el,
+    id: remap(el.id),
+    x: el.x + dx,
+    y: el.y + dy,
+    frameId: remap(el.frameId) ?? null,
+    groupIds: regroup(el.groupIds) ?? [],
+    containerId: el.containerId == null ? el.containerId : remap(el.containerId),
+    boundElements: Array.isArray(el.boundElements) ? el.boundElements.map((b) => ({ ...b, id: remap(b.id) })) : el.boundElements
+  }));
+  const files = Object.values(incoming.files ?? {});
+  if (files.length) api.addFiles(files);
+  const newIds = framesInDocumentOrder(moved).map((f) => f.id);
+  const order = existing.map((f) => f.id);
+  const at = anchor ? order.indexOf(anchor.id) + 1 : order.length;
+  order.splice(at, 0, ...newIds);
+  let combined = [...current, ...moved];
+  combined = packPagesInArray(combined, order);
+  combined = renumberPagesInArray(combined, order);
+  commitElements(api, combined, "undoable", { selectedElementIds: {} });
+  return newIds;
+}
+function useImportSlides({ api, importer, labels, afterPageId, onImported }) {
+  const L = labels.slides;
+  const input = useRef(null);
+  const busy = useRef(false);
+  const [notice, setNotice] = useState(null);
+  useEffect(() => {
+    if (!notice || busy.current) return;
+    const timer = setTimeout(() => setNotice(null), notice.error ? 1e4 : 4e3);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  if (!api || !importer) return { open: void 0, node: null };
+  const run = async (file) => {
+    if (busy.current) return;
+    busy.current = true;
+    setNotice({ text: L.importing });
+    let result = null;
+    try {
+      const pages = await importer.load(file);
+      if (pages) {
+        const ids = insertPagesIntoScene(api, pages, { afterPageId });
+        onImported(ids[0]);
+        result = { text: L.imported(ids.length) };
+      }
+    } catch (err) {
+      console.error("[canvas2] import failed", err);
+      const reason = L.importReasons[(err == null ? void 0 : err.code) ?? ""];
+      result = { text: reason ? `${L.importFailed}: ${reason}` : L.importFailed, error: true };
+    }
+    busy.current = false;
+    setNotice(result);
+  };
+  return {
+    open: () => {
+      var _a;
+      return (_a = input.current) == null ? void 0 : _a.click();
+    },
+    node: /* @__PURE__ */ jsxs(Fragment$1, { children: [
+      /* @__PURE__ */ jsx(
+        "input",
+        {
+          ref: input,
+          type: "file",
+          hidden: true,
+          accept: importer.accept,
+          onChange: (e) => {
+            var _a;
+            const file = (_a = e.currentTarget.files) == null ? void 0 : _a[0];
+            e.currentTarget.value = "";
+            if (file) void run(file);
+          }
+        }
+      ),
+      notice && /* @__PURE__ */ jsx("p", { className: "canvas2-import-notice", role: notice.error ? "alert" : "status", children: notice.text })
+    ] })
+  };
 }
 function copyDropEffect(effectAllowed) {
   return effectAllowed === "move" || effectAllowed === "linkMove" ? "move" : "copy";
@@ -9326,6 +9682,21 @@ function pickOverPageEdge(elements, selectedElementIds, point, zoom) {
   const top = topAt(elements, point, zoom);
   if (!top || selectedElementIds[top.id]) return null;
   return top.id;
+}
+function leaveGroup(api) {
+  const { editingGroupId: group } = api.getAppState();
+  const inside2 = group ? api.getSceneElements().filter((e) => e.groupIds.includes(group)) : [];
+  if (!group || !inside2.length) return false;
+  const { groupIds } = inside2[0];
+  api.updateScene({
+    appState: {
+      editingGroupId: groupIds[groupIds.indexOf(group) + 1] ?? null,
+      selectedGroupIds: { [group]: true },
+      selectedElementIds: Object.fromEntries(inside2.map((e) => [e.id, true]))
+    },
+    captureUpdate: CaptureUpdateAction.EVENTUALLY
+  });
+  return true;
 }
 function installCanvaPick(root, api, win = window) {
   let disarm = null;
@@ -9743,6 +10114,8 @@ function Canvas2Editor({
   onReady,
   nativeImageExport = true,
   fontOverrides,
+  onLinkOpen,
+  embeds = true,
   changeDebounceMs = 400,
   pages = false,
   pageSize,
@@ -9753,7 +10126,9 @@ function Canvas2Editor({
   brandKit,
   hydrateFiles,
   hydrateThumbnails,
+  onExporting,
   onExported,
+  onExportError,
   saveFile,
   saveFolder,
   dockedSidebarBreakpoint = 820,
@@ -9811,21 +10186,6 @@ function Canvas2Editor({
     if (workspaceProp === void 0) setLocalWorkspace(next);
     onWorkspaceChange == null ? void 0 : onWorkspaceChange(next);
   };
-  const slidesHostMarked = useMemo(() => {
-    const importSlides = slidesHost == null ? void 0 : slidesHost.importSlides;
-    if (!importSlides) return slidesHost;
-    return {
-      ...slidesHost,
-      importSlides: {
-        ...importSlides,
-        load: async (file) => {
-          const result = await importSlides.load(file);
-          if (result) opensInSlidesRef.current = true;
-          return result;
-        }
-      }
-    };
-  }, [slidesHost]);
   const brand = useMemo(() => resolveBrandKit(brandKit), [brandKit]);
   const L = useMemo(() => mergeLabels(labels, langCode), [labels, langCode]);
   const pageNames = useRef(L.pages);
@@ -9837,6 +10197,7 @@ function Canvas2Editor({
   const fuentes = useMemo(() => registerCustomFonts(dedupeFontFaces(allFontOverrides)), [
     allFontOverrides
   ]);
+  const hostFonts = useMemo(() => [...new Map(allFontOverrides.map(({ family }) => [fontFamilyId(family), normalizeFontName(family)]))].flatMap(([value, text]) => value === null ? [] : [{ value, text }]), [allFontOverrides, fuentes]);
   useEffect(() => {
     var _a2;
     if (!fuentes.faces.length) return;
@@ -9921,12 +10282,26 @@ ${css}` : css;
     insetsReady.current = true;
     if (move) goToPage(api, id);
   }, [api, insets == null ? void 0 : insets.top, insets == null ? void 0 : insets.right, insets == null ? void 0 : insets.bottom, insets == null ? void 0 : insets.left]);
+  const canvasOffsets = useMemo(() => insets ?? void 0, [insets == null ? void 0 : insets.top, insets == null ? void 0 : insets.right, insets == null ? void 0 : insets.bottom, insets == null ? void 0 : insets.left]);
   const saltosRef = useRef(0);
   const elegirPagina = useCallback((id) => {
     saltosRef.current += 1;
     activePageIdRef.current = id;
     setActivePageId(id);
   }, []);
+  useEffect(() => pages && api ? onPageJump(api, elegirPagina) : void 0, [pages, api, elegirPagina]);
+  const importSlides = useImportSlides({
+    api,
+    importer: pages && !viewMode ? slidesHost == null ? void 0 : slidesHost.importSlides : void 0,
+    labels: L,
+    afterPageId: activePageId,
+    onImported: (first) => {
+      if (workspace === "slides") opensInSlidesRef.current = true;
+      if (!first || !api) return;
+      elegirPagina(first);
+      if (!slidesActiveRef.current) goToPage(api, first);
+    }
+  });
   const [swapTarget, setSwapTarget] = useState(null);
   const scenePointOf = useCallback(
     (e) => {
@@ -10126,28 +10501,69 @@ ${css}` : css;
   }, [api, viewMode]);
   useEffect(() => {
     if (!api || viewMode) return;
-    return installKeyRouting(
-      window,
-      () => {
-        var _a2;
-        return ((_a2 = rootRef.current) == null ? void 0 : _a2.querySelector(".excalidraw")) ?? null;
-      },
-      () => {
-        var _a2;
-        return ((_a2 = rootRef.current) == null ? void 0 : _a2.closest(".canvas2-workspace")) ?? rootRef.current;
-      }
-    );
+    const canvas = () => {
+      var _a2;
+      return ((_a2 = rootRef.current) == null ? void 0 : _a2.querySelector(".excalidraw")) ?? null;
+    };
+    const offKeys = installKeyRouting(window, canvas, () => {
+      var _a2;
+      return ((_a2 = rootRef.current) == null ? void 0 : _a2.closest(".canvas2-workspace")) ?? rootRef.current;
+    });
+    const offPaste = installPasteRouting(window, canvas, () => {
+      const { scrollX, scrollY, zoom, width, height, offsetLeft, offsetTop } = api.getAppState();
+      const page = api.getSceneElements().find((e) => e.id === activePageIdRef.current);
+      const side = (start, size, view) => {
+        const from = Math.max(0, start * zoom.value);
+        const to = Math.min(view, (start + size) * zoom.value);
+        return to > from ? { from, size: to - from } : { from: 0, size: view };
+      };
+      const x = side(((page == null ? void 0 : page.x) ?? 0) + scrollX, (page == null ? void 0 : page.width) ?? 0, width);
+      const y = side(((page == null ? void 0 : page.y) ?? 0) + scrollY, (page == null ? void 0 : page.height) ?? 0, height);
+      return { x: offsetLeft + x.from, y: offsetTop + y.from, width: x.size, height: y.size };
+    });
+    return () => {
+      offKeys();
+      offPaste();
+    };
   }, [api, viewMode]);
+  const pressing = useRef(false);
+  useEffect(() => {
+    const down = (e) => {
+      if (e.button === 0 && e.isPrimary !== false) pressing.current = true;
+    };
+    const up = (e) => {
+      if (e.isPrimary !== false) pressing.current = false;
+    };
+    window.addEventListener("pointerdown", down, true);
+    const ends = ["pointerup", "pointercancel", "blur"];
+    for (const end of ends) window.addEventListener(end, up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      for (const end of ends) window.removeEventListener(end, up, true);
+    };
+  }, []);
+  useEffect(() => {
+    const root = rootRef.current;
+    const wheel = (e) => {
+      var _a2, _b;
+      const row = (_b = (_a2 = e.target).closest) == null ? void 0 : _b.call(_a2, ".selected-shape-actions .Island");
+      if (!row || row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      row.scrollLeft += e.deltaY;
+    };
+    root == null ? void 0 : root.addEventListener("wheel", wheel, { passive: false });
+    return () => root == null ? void 0 : root.removeEventListener("wheel", wheel);
+  }, []);
   const normalizePages = useDebouncedCallback(() => {
     const live = apiRef.current;
-    if (!live || !didInitPages.current) return;
+    if (!live || !didInitPages.current || pressing.current) return;
     ensurePagePapers(live, "never");
     relayoutPages(live, "never", pageNames.current);
   }, 600);
   useEffect(() => {
     if (!pages || !api || viewMode) return;
-    return api.onChange((_elements, appState) => {
-      if (didInitPages.current && (appState == null ? void 0 : appState.cursorButton) !== "down" && hasRaisedPaper(api.getSceneElements())) {
+    return api.onChange(() => {
+      if (didInitPages.current && !pressing.current && hasRaisedPaper(api.getSceneElements())) {
         ensurePagePapers(api, "never");
       }
       normalizePages();
@@ -10163,6 +10579,33 @@ ${css}` : css;
       captureUpdate: CaptureUpdateAction.NEVER
     });
   }, [pages, api, viewMode]);
+  useEffect(() => {
+    if (!pages || !api) return;
+    let seen = null;
+    let timer;
+    const gone = () => {
+      const id = activePageIdRef.current;
+      return Boolean(id) && didInitPages.current && !slidesActiveRef.current && !api.getSceneElements().some((e) => e.id === id);
+    };
+    const unsub = api.onChange((elements) => {
+      if (elements === seen) return;
+      seen = elements;
+      if (!gone()) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const list = gone() ? listPages(api) : [];
+        if (!list.length) return;
+        ensurePagePapers(api, "never");
+        const next = pageInView(api.getSceneElements(), getVisibleSceneBounds(api.getAppState()), null) ?? list[list.length - 1].id;
+        elegirPagina(next);
+        goToPage(api, next);
+      });
+    });
+    return () => {
+      unsub();
+      clearTimeout(timer);
+    };
+  }, [pages, api, elegirPagina]);
   useEffect(() => {
     if (!pages || !api) return;
     let timer = null;
@@ -10214,7 +10657,16 @@ ${css}` : css;
       workspacePanels.push({
         id: "elements",
         title: L.workspace.elements,
-        content: /* @__PURE__ */ jsx(InsertPanel, { api, pageId: activePageId, labels: L, tools: layoutWorkspace === "design" })
+        content: /* @__PURE__ */ jsx(
+          InsertPanel,
+          {
+            api,
+            pageId: activePageId,
+            labels: L,
+            tools: layoutWorkspace === "design",
+            onInsertImage: slidesHost == null ? void 0 : slidesHost.onInsertImage
+          }
+        )
       });
       workspacePanels.push({
         id: "text",
@@ -10250,7 +10702,8 @@ ${css}` : css;
         brandKit,
         labels: L,
         brand: false,
-        compact: layoutWorkspace === "advanced" && !narrow
+        compact: layoutWorkspace === "advanced" && !narrow,
+        allPages: slidesActive
       }
     )
   });
@@ -10299,9 +10752,13 @@ ${css}` : css;
           "data-canvas2-theme": theme,
           "data-canvas2-narrow": narrow ? "" : void 0,
           "data-canvas2-readonly": viewMode ? "" : void 0,
+          "data-canvas2-no-embeds": embeds ? void 0 : "",
+          "data-canvas2-artboards": pages ? "" : void 0,
           style: { position: "relative", width: "100%", height: "100%" },
           onKeyDownCapture: (e) => {
-            if (!slidesActive && isRetiredShortcut(e.nativeEvent)) e.stopPropagation();
+            placeZoomKey(e.nativeEvent);
+            if (!slidesActive && isRetiredShortcut(e.nativeEvent) || pages && isClearCanvas(e.nativeEvent)) e.stopPropagation();
+            if (e.key === "Escape" && api && !isTypingTarget(e.target) && !api.getAppState().openPopup && leaveGroup(api)) e.stopPropagation();
           },
           onDragOverCapture: (e) => {
             if (!onFilesDrop || viewMode) return;
@@ -10366,6 +10823,8 @@ ${css}` : css;
                 UIOptions: {
                   canvasActions: { saveAsImage: nativeImageExport },
                   dockedSidebarBreakpoint,
+                  canvasOffsets,
+                  hostFonts,
                   // Opciones nuestras (vendor/EXCALIDRAW.md): fuera la Ayuda de abajo a la
                   // derecha, las pistas de lienzo infinito y el botón de su Biblioteca. Su
                   // barra lateral se queda: el buscador del menú se abre en ella.
@@ -10375,6 +10834,12 @@ ${css}` : css;
                 },
                 historyIgnoresSelection: true,
                 ...sceneTheme ? { theme: sceneTheme } : {},
+                onLinkOpen,
+                validateEmbeddable: embeds ? void 0 : false,
+                onPaste: (data) => {
+                  if (pages && data.text && apiRef.current) keepPastedTextInPage(apiRef.current, activePageIdRef.current);
+                  return true;
+                },
                 excalidrawAPI: (instance) => {
                   apiRef.current = instance;
                   setApi(instance);
@@ -10435,11 +10900,15 @@ ${css}` : css;
                       hydrateFiles,
                       fontFaces: fuentes.faces,
                       onSaveComponent,
+                      onImportSlides: importSlides.open,
+                      slidesTight: tightForSlides,
                       themeChoice,
                       labels: L,
                       lang: langCode,
                       title: slidesHost == null ? void 0 : slidesHost.title,
+                      onExporting,
                       onExported,
+                      onExportError,
                       saveFile,
                       saveFolder
                     }
@@ -10570,8 +11039,10 @@ ${css}` : css;
                 workspaces: CANVAS_WORKSPACES,
                 mesa: mesaDelTema(theme),
                 onSaveComponent,
-                host: slidesHostMarked,
+                onImportSlides: importSlides.open,
+                host: slidesHost,
                 onExported,
+                onExportError,
                 saveFile,
                 saveFolder,
                 lang: langCode,
@@ -10580,6 +11051,7 @@ ${css}` : css;
                 modeSwitch
               }
             ) : null,
+            importSlides.node,
             stageOverlay ? /* @__PURE__ */ jsx("div", { className: "canvas2-stage-overlay", children: stageOverlay }) : null,
             slidesActive ? null : modeSwitch,
             pages && api && !viewMode && !slidesActive && /* @__PURE__ */ jsx(
@@ -10830,4 +11302,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-8UlAUXR_.js.map
+//# sourceMappingURL=LibraryPanel-CWef96pV.js.map

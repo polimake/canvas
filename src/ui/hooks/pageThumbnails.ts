@@ -174,6 +174,8 @@ export function usePageThumbnails(
       }
 
       for (const page of pages) {
+        // Un marco que se está dibujando empieza sin tamaño.
+        if (!page.width || !page.height) continue;
         const stamp = `${pageFingerprint(api, page.id)}|${filesToken}`;
         if (stampsRef.current[page.id] === stamp) continue;
         let files: FilesMap | undefined;

@@ -38,6 +38,12 @@ describe('BrandGallery', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('en su panel, sin colores ni logos lo dice en vez de quedarse en blanco', () => {
+    const { api } = escena();
+    render(<BrandGallery api={api as never} brandKit={{}} embedded />);
+    expect(screen.getByText('La marca de este proyecto aún no tiene colores ni logos.')).toBeTruthy();
+  });
+
   it('no se dibuja en modo lectura: todo lo que hace es mutar', () => {
     const { api } = escena();
     const { container } = render(<BrandGallery api={api as never} brandKit={KIT} viewMode />);

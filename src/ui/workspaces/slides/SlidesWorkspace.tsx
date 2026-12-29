@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { CaptureUpdateAction, type ExcalidrawImperativeAPI } from '../../../core/excal';
-import { insertPagesIntoScene } from '../../../core/insertPages';
 import { DEFAULT_PAGE_SIZE, movePageTo, PAGE_SIZE_PRESETS, type PageSize } from '../../../core/pages';
 import { alignToPage, PAGE_ALIGNMENTS } from '../../../core/align';
 import { boxOnScreen, currentViewport, fitBoxInRect, fitPageInRect, pageBox, type ScreenRect } from '../../../core/slideView';
@@ -63,6 +62,7 @@ export interface SlidesImport {
 export interface SlidesWorkspaceProps {
   /** Lo exportado, con sus nombres (ver `CanvasMenu`). */
   onExported?: (files: string[]) => void;
+  onExportError?: (error: unknown) => void;
   /** Quién guarda lo exportado; `null` esconde Exportar. Ver `Canvas2EditorProps`. */
   saveFile?: SaveFile | null;
   /** Ver `Canvas2EditorProps.saveFolder`. */
@@ -87,6 +87,8 @@ export interface SlidesWorkspaceProps {
   onWorkspaceChange?: (workspace: CanvasWorkspace) => void;
   workspaces: readonly CanvasWorkspace[];
   onSaveComponent?: () => void;
+  /** Archivo › Importar diapositivas (`useImportSlides`). */
+  onImportSlides?: () => void;
   host?: SlidesHostOptions;
   /** Idioma de los textos al exportar a PowerPoint (`es-ES`). */
   lang?: string;
@@ -155,13 +157,15 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     setTransitionOpen(value === 'transition');
     props.onOpenPanelChange?.(value === 'transition' ? null : value);
   };
+  // El buscador de Excalidraw se abre en el sitio de los paneles: uno u otro.
+  useEffect(() => { if (openPanel) api.toggleSidebar?.({ name: 'default', force: false }); }, [api, openPanel]);
   const [view, setView] = useState<'slide' | 'grid'>('slide');
   const [menusHidden, setMenusHidden] = useState(false);
   const [filmstripHidden, setFilmstripHidden] = useState(false);
   const [showNotes, setShowNotes] = useState(true);
   const [presenting, setPresenting] = useState<{ startId: string | null; presenter: boolean } | null>(null);
   const [ctx, setCtx] = useState<{ id: string; left: number; top: number } | null>(null);
-  /** Lo que dice la fila de menús a la derecha (exportar, importar), sin avisos flotantes. */
+  /** Lo que dice la fila de menús a la derecha al exportar, sin avisos flotantes. */
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busy = useRef(false);
@@ -171,7 +175,6 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     if (text && ms) noticeTimer.current = setTimeout(() => setNotice(null), ms);
   }, []);
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
-  const fileInput = useRef<HTMLInputElement | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [fixedWidth, setFixedWidth] = useState(0);
 
@@ -180,7 +183,8 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
   /** Dónde estaba la activa: si desaparece (borrar, deshacer), se queda la de su sitio. */
   const lastIndex = useRef(0);
   if (activeIndex >= 0) lastIndex.current = activeIndex;
-  const activate = useCallback((id: string) => onActiveChange(id), [onActiveChange]);
+  // Volver a pulsar la activa la encaja otra vez: es como se recupera si se ha ido de la vista.
+  const activate = (id: string) => (id === activePageId ? fitRef.current() : onActiveChange(id));
 
   // Siempre hay una diapositiva activa que existe. En los otros espacios eso lo
   // arregla seguir la vista; aquí la vista sigue a la activa, así que si esta
@@ -201,6 +205,16 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     const next = selectionWithoutFrames(api.getAppState().selectedElementIds ?? {}, api.getSceneElements());
     if (next) api.updateScene({ appState: { selectedElementIds: next }, captureUpdate: CaptureUpdateAction.NEVER });
   }), [api]);
+  // Y al pasar a otra se suelta lo elegido en la de antes: está tapado, y Supr o
+  // la barra del objeto lo borraban sin verlo.
+  useEffect(() => {
+    const { selectedElementIds: ids } = api.getAppState();
+    if (!api.getSceneElements().some((e) => ids[e.id] && e.frameId !== activePageId)) return;
+    api.updateScene({
+      appState: { selectedElementIds: {}, selectedGroupIds: {}, editingGroupId: null, selectedLinearElement: null },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  }, [api, activePageId]);
   // Una presentación tiene un solo tamaño: la diapositiva nueva sale como la activa.
   const newSize: PageSize = active ? { width: active.width, height: active.height } : pageSize ?? DEFAULT_PAGE_SIZE;
   const root = () => rootRef.current;
@@ -252,6 +266,25 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     const later = setTimeout(() => fitRef.current(), 360);
     return () => clearTimeout(later);
   }, [deck.slides]);
+
+  // El buscador de Excalidraw lleva la vista (300 ms) al texto que encuentra, y
+  // las otras diapositivas están tapadas: se pasa a la suya y se vuelve a encajar.
+  useEffect(() => {
+    let found = -1;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const stop = api.onChange(() => {
+      const matches = api.getAppState().searchMatches ?? [];
+      const at = matches.findIndex((match) => match.focus);
+      if (at === found) return;
+      found = at;
+      const slide = api.getSceneElements().find((e) => e.id === matches[at]?.id)?.frameId;
+      if (!slide) return;
+      onActiveChange(slide);
+      clearTimeout(later);
+      later = setTimeout(() => fitRef.current(), 360);
+    });
+    return () => { stop(); clearTimeout(later); };
+  }, [api, onActiveChange]);
 
   // Las opciones de formato de Excalidraw, dentro de la píldora (slides.css).
   // Se colocan respecto a su contenedor (`FixedSideContainer`), que Excalidraw
@@ -312,25 +345,8 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
       if (files.length) props.onExported?.(files);
     } catch (err) {
       console.error('[canvas2] export failed', err);
+      props.onExportError?.(err);
       say(labels.menu.exportFailed, 4000);
-    } finally {
-      busy.current = false;
-    }
-  };
-  const doImport = async (file: File) => {
-    const importer = host?.importSlides;
-    if (!importer || busy.current) return;
-    busy.current = true;
-    say(L.importing);
-    try {
-      const pages = await importer.load(file);
-      if (!pages) { say(null); return; }
-      const ids = insertPagesIntoScene(api, pages, { afterPageId: activePageId });
-      if (ids[0]) onActiveChange(ids[0]);
-      say(L.imported(ids.length), 4000);
-    } catch (err) {
-      console.error('[canvas2] import failed', err);
-      say(L.importFailed, 6000);
     } finally {
       busy.current = false;
     }
@@ -395,7 +411,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
     {
       id: 'file', label: L.file, items: [
         { label: L.newSlide, icon: <SlidesIcon.plus />, shortcut: shortcutLabel('newSlide', keyWords), onSelect: () => newSlide(api, activePageId, newSize, labels.pages, activate) },
-        ...(host?.importSlides ? [{ label: L.importSlides, icon: <SlidesIcon.upload />, onSelect: () => fileInput.current?.click() }] : []),
+        ...(props.onImportSlides ? [{ label: L.importSlides, icon: <SlidesIcon.upload />, onSelect: props.onImportSlides }] : []),
         ...(exportEntries.length ? [{ kind: 'separator' } as MenuEntry, ...exportEntries] : []),
         ...(onSaveComponent ? [{ kind: 'separator' } as MenuEntry, { label: labels.components.save, onSelect: onSaveComponent }] : []),
         { kind: 'separator' },
@@ -581,15 +597,6 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
           limits={{ top: topH, bottom: size.h }} />
       )}
 
-      {host?.importSlides && !viewMode && (
-        <input ref={fileInput} type="file" hidden accept={host.importSlides.accept}
-          onChange={(e) => {
-            const file = e.currentTarget.files?.[0];
-            e.currentTarget.value = '';
-            if (file) void doImport(file);
-          }} />
-      )}
-
       {!menusHidden && (
         <SlidesMenuBar title={host?.title} menus={menus} label={L.menubar} status={status}
           end={<>{props.modeSwitch}<PresentButton labels={labels} shortcut={shortcutLabel('present', keyWords)}
@@ -608,7 +615,7 @@ export function SlidesWorkspace(props: SlidesWorkspaceProps) {
         }}
         menusHidden={menusHidden}
         viewMode={viewMode}
-        onSearch={() => api.toggleSidebar({ name: 'default', tab: 'search' })}
+        onSearch={() => { setOpenPanel(null); api.toggleSidebar({ name: 'default', tab: 'search' }); }}
         onNewSlide={() => newSlide(api, activePageId, newSize, labels.pages, activate)}
         onUndo={() => runCanvasKey(root(), 'undo')}
         onRedo={() => runCanvasKey(root(), 'redo')}

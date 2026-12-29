@@ -5,7 +5,7 @@
 import "./entorno";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { Button } from "@polimake/ui";
+import { Button, Toaster, toast } from "@polimake/ui";
 import { Canvas2Editor, registerCustomFont, type Canvas2Api, type Canvas2Controls, type Canvas2Scene } from "../src/index";
 import { ensurePagePapers } from "../src/core/background";
 import { CaptureUpdateAction, restore, viewportCoordsToSceneCoords } from "../src/core/excal";
@@ -29,10 +29,21 @@ const Mensaje = ({ children }: { children: React.ReactNode }) => (
 
 const Aviso = ({ urgente = false, texto, children }: { urgente?: boolean; texto: string; children?: React.ReactNode }) => (
   <div role={urgente ? "alert" : "status"} className="flex shrink-0 flex-wrap items-center gap-2 bg-muted px-4 py-2 text-sm">
-    <span className="mr-auto">{texto}</span>
-    {children}
+    <span className="grow basis-64">{texto}</span>
+    <div className="ml-auto flex flex-wrap justify-end gap-2">{children}</div>
   </div>
 );
+
+/** Lleva un rato guardando: el disco o la red no contestan. */
+function useTarda(guardando: boolean): boolean {
+  const [tarda, setTarda] = React.useState(false);
+  React.useEffect(() => {
+    if (!guardando) return;
+    const reloj = setTimeout(() => setTarda(true), 10_000);
+    return () => (clearTimeout(reloj), setTarda(false));
+  }, [guardando]);
+  return tarda;
+}
 
 type Preferencias = Pick<Saludo, "tema" | "idioma">;
 
@@ -65,6 +76,15 @@ function recargarEscena(api: Canvas2Api, abierta: Abierta, langCode: string) {
   api.history.clear();
 }
 
+/** A donde lleva «Copiar el enlace al objeto». Con uno que no es de un objeto no hace nada. */
+function irAlObjeto(api: Canvas2Api, enlace: string) {
+  const id = /[?&]element=([^&#]+)/.exec(enlace)?.[1] ?? "";
+  const suyos = api.getSceneElements().filter((e) => e.id === id || e.groupIds.includes(id));
+  // Señalado, su página pasa a ser la que se ve: en Presentación, las demás están tapadas.
+  if (suyos.length) api.updateScene({ appState: { selectedElementIds: Object.fromEntries(suyos.map((e) => [e.id, true as const])) }, captureUpdate: CaptureUpdateAction.NEVER });
+  api.scrollToContent(enlace);
+}
+
 /** Lo de las fotos que necesita la sesión. `pagina`: la que se está viendo. */
 const lasFotosDe = (api: Canvas2Api, pagina: () => string | null): Pick<LienzoMontado, "pintar" | "insertar" | "ensenar"> => ({
   pintar: (fotos) => api.addFiles(fotos as never),
@@ -87,7 +107,17 @@ const lasFotosDe = (api: Canvas2Api, pagina: () => string | null): Pick<LienzoMo
   },
 });
 
-function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; clave: number; nombre: string; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
+function porQueNoSeExporto(e: unknown, t: (typeof TEXTOS_DEL_PLUGIN)[Idioma]): string {
+  if (!(e instanceof ErrorDelNucleo)) return t.sinExportar;
+  const motivo = t.porqueNoSeExporta[e.codigo as keyof typeof t.porqueNoSeExporta];
+  if (motivo) return `${t.exportarFallido} ${motivo}`;
+  // Ese nombre ya está o se está usando: el núcleo dice cuál es, y viene como un fallo más.
+  return e.message.endsWith("elige otro nombre") ? `${t.exportarFallido} ${e.message}.` : t.sinExportar;
+}
+
+type AbrirEnlace = (url: string) => Promise<unknown>;
+
+function Lienzo({ sesion, abrirEnlace, clave, nombre, abierta, tema, idioma, viendo, quieto }: { sesion: Sesion; abrirEnlace: AbrirEnlace; clave: number; nombre: string; abierta: Abierta; tema: "light" | "dark"; idioma: Idioma; viendo: boolean; quieto: boolean }) {
   const [inicial] = React.useState(() => {
     darDeAlta(abierta);
     // Excalidraw la carga más tarde, y si entonces falla se queda en «Abriendo…» para siempre: que falle aquí.
@@ -98,10 +128,18 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
   const lienzo = React.useRef<Canvas2Api | null>(null);
   const pagina = React.useRef<string | null>(null);
   const langCode = idioma === "es" ? "es-ES" : "en";
+  const t = TEXTOS_DEL_PLUGIN[idioma];
   // Sin vista del orador: abre otra ventana, y el marco no deja.
   const slides = React.useMemo(() => ({ presenterView: false, title: nombre, onInsertImage: () => void sesion.elegirFoto() }), [nombre, sesion]);
   const caja = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => () => sesion.ponerLienzo(clave, null), [sesion, clave]);
+  /** La carpeta a la que se están exportando todas las páginas. */
+  const carpeta = React.useRef<string | null>(null);
+  const avisarDeLoExportado = (nombre: string) => {
+    const faltan = sesion.vista.fotosQueFaltan.length;
+    if (faltan) toast.warning(t.exportado(nombre), { description: t.exportadoSinFotos(faltan) });
+    else toast.success(t.exportado(nombre));
+  };
+  React.useEffect(() => () => ((sesion.exportando = false), sesion.ponerLienzo(clave, null)), [sesion, clave]);
   // Mientras la escena entra no se puede tocar: lo dibujado entonces se tomaría por
   // parte del fichero. Al acabar, el teclado vuelve al lienzo, si nadie más lo tiene.
   React.useEffect(() => {
@@ -120,15 +158,40 @@ function Lienzo({ sesion, clave, nombre, abierta, tema, idioma, viendo, quieto }
         // Elegir o dejar Presentación cambia el diseño, y el lienzo no lo da hasta el siguiente cambio.
         onWorkspaceChange={() => mandos.current && sesion.cambiaLaMarca(clave, mandos.current.withWorkspace)}
         changeDebounceMs={150}
+        // El marco no puede abrir ventanas: los de fuera los abre Polimake. Los que Excalidraw abriría en esta misma página (`isLocalLink`) se llevarían el editor.
+        onLinkOpen={({ link }, evento) => {
+          evento.preventDefault();
+          if (!link) return;
+          if (!link.startsWith("/") && !link.includes(location.origin)) abrirEnlace(link).catch(() => toast.error(t.enlaceSinAbrir));
+          else if (lienzo.current) irAlObjeto(lienzo.current, link);
+        }}
         fontOverrides={abierta.letras}
         theme={tema}
         langCode={langCode}
         viewMode={viendo}
         nativeImageExport={false}
+        embeds={false}
         onActivePageChange={(id) => (pagina.current = id)}
         hydrateFiles={(opciones) => sesion.paraExportar(lienzo.current?.getFiles() ?? {}, opciones?.output === "dataurl")}
-        saveFile={sesion.guardarExportado}
-        saveFolder={sesion.elegirCarpeta}
+        saveFile={async (fichero, propuesto) => {
+          carpeta.current = null;
+          const nombre = await sesion.guardarExportado(fichero, propuesto);
+          if (nombre) avisarDeLoExportado(nombre);
+          return nombre !== null;
+        }}
+        saveFolder={async (propuesto) => {
+          const elegida = await sesion.elegirCarpeta(propuesto);
+          if (!elegida) return elegida;
+          carpeta.current = elegida.nombre;
+          return async (fichero, nombre) => (await elegida.guardar(fichero, nombre)) !== null;
+        }}
+        // Lo que va a una carpeta se dice una vez, al acabar.
+        onExported={() => carpeta.current && avisarDeLoExportado(carpeta.current)}
+        onExporting={(empieza) => {
+          sesion.exportando = empieza;
+          void (empieza ? toast.loading(t.exportando, { id: "exportar" }) : toast.dismiss("exportar"));
+        }}
+        onExportError={(e) => toast.error(porQueNoSeExporto(e, t), { duration: 10000 })}
         slides={slides}
         pageThumbnails
         pages
@@ -148,11 +211,12 @@ class SiSeCae extends React.Component<{ mensaje: string; alCaer: () => void; chi
   render = () => (this.state.caido ? <Mensaje>{this.props.mensaje}</Mensaje> : this.props.children);
 }
 
-function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Preferencias }) {
+function Diseno({ sesion, abrirEnlace, preferencias }: { sesion: Sesion; abrirEnlace: AbrirEnlace; preferencias: Preferencias }) {
   const vista = React.useSyncExternalStore(sesion.suscribir, () => sesion.vista);
   const idioma = idiomaDe(preferencias);
   const t = TEXTOS_DEL_PLUGIN[idioma];
-  const { clave, abierta, asentada, soloLectura, guardado, borrador, sinCopias, copiaFallida, fotosQueFaltan, fotoFallida, exportarFallido } = vista;
+  const { clave, abierta, asentada, soloLectura, guardado, borrador, otraRota, sinCopias, copiaFallida, fotosQueFaltan, fotoFallida } = vista;
+  const tarda = useTarda(guardado === "guardando");
   /** Lo que faltaba al pulsar «Entendido»: si falta algo más, se vuelve a decir. */
   const [visto, setVisto] = React.useState("");
   React.useEffect(
@@ -186,7 +250,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
           {!asentada ? (vista.errorAlAbrir ? "" : t.abriendo) : soloLectura ? t.soloLectura : t[guardado]}
         </span>
       </header>
-      {soloLectura ? <Aviso texto={t[soloLectura]}>{copia}</Aviso> : null}
+      {soloLectura ? <Aviso texto={t[soloLectura]}>{soloLectura === "tamano" ? null : copia}</Aviso> : null}
       {borrador ? (
         <Aviso urgente texto={borrador === "igual" ? t.borradorIgual : t.borradorOtro}>
           <Button size="sm" variant="outline" onClick={() => sesion.descartarBorrador()}>
@@ -198,14 +262,18 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
         </Aviso>
       ) : null}
       {guardado === "conflicto" ? (
-        <Aviso urgente texto={t.avisoDeConflicto}>
+        <Aviso urgente texto={otraRota ? t.otraRota : t.avisoDeConflicto}>
           {copia}
-          <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
-            {t.recargar}
-          </Button>
-          <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
-            {t.quedarse}
-          </Button>
+          {otraRota ? null : (
+            <Button size="sm" variant="outline" title={t.recargarDetalle} onClick={() => void sesion.recargar()}>
+              {t.recargar}
+            </Button>
+          )}
+          {soloLectura ? null : (
+            <Button size="sm" title={t.quedarseDetalle} onClick={() => void sesion.quedarseConLoSuyo()}>
+              {t.quedarse}
+            </Button>
+          )}
         </Aviso>
       ) : null}
       {guardado === "error" ? (
@@ -216,8 +284,9 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
           </Button>
         </Aviso>
       ) : null}
+      {tarda ? <Aviso texto={t.tarda} /> : null}
       {sinCopias ? <Aviso texto={t.sinCopias} /> : null}
-      {copiaFallida ? <Aviso urgente texto={t.copiaFallida} /> : null}
+      {copiaFallida ? <Aviso urgente texto={copiaFallida === true ? t.copiaFallida : copiaFallida} /> : null}
       {faltan.length && visto !== loQueFalta && !vista.errorAlAbrir ? (
         <Aviso texto={[...faltan, t.siguenEnElFichero(fotosQueFaltan.length + abierta.letrasQueFaltan.length)].join(" ")}>
           <Button size="sm" variant="outline" onClick={() => setVisto(loQueFalta)}>
@@ -237,17 +306,11 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
           </Button>
         </Aviso>
       ) : null}
-      {exportarFallido ? (
-        <Aviso urgente texto={`${t.exportarFallido} ${t.porqueNoSeExporta[exportarFallido.codigo as keyof typeof t.porqueNoSeExporta] ?? exportarFallido.mensaje}`.trim()}>
-          <Button size="sm" variant="outline" onClick={() => sesion.avisarDeLoExportado(null)}>
-            {t.entendido}
-          </Button>
-        </Aviso>
-      ) : null}
       <div className="relative min-h-0 flex-1">
         <SiSeCae key={clave} mensaje={t.pintar} alCaer={() => sesion.noSePinta(clave)}>
           <Lienzo
             sesion={sesion}
+            abrirEnlace={abrirEnlace}
             clave={clave}
             nombre={vista.nombre}
             abierta={abierta}
@@ -258,6 +321,7 @@ function Diseno({ sesion, preferencias }: { sesion: Sesion; preferencias: Prefer
           />
         </SiSeCae>
       </div>
+      <Toaster theme={preferencias.tema === "oscuro" ? "dark" : "light"} />
     </div>
   );
 }
@@ -266,6 +330,7 @@ async function arrancar() {
   const raiz = createRoot(document.getElementById("raiz")!);
   const nucleo = await conectar();
   const sesion = new Sesion(nucleo);
+  const abrirEnlace: AbrirEnlace = (url) => nucleo.pedir("enlaces.abrir", { url });
 
   // Todo puesto antes de saludar: con la primera petición empieza a llegar lo del núcleo.
   let saludado = () => {};
@@ -274,7 +339,11 @@ async function arrancar() {
     await trasElSaludo;
     await sesion.abrir(datos);
   });
-  nucleo.atender("alCerrar", () => sesion.cerrar());
+  nucleo.atender("alCerrar", () => {
+    // Lo que se está escribiendo en una caja pasa al diseño al salir de ella.
+    (document.activeElement as HTMLElement | null)?.blur();
+    return sesion.cerrar();
+  });
   nucleo.atender("herramienta", ({ nombre }: { nombre: string }) => {
     throw new ErrorDelNucleo("no_existe", `Diseños no tiene la herramienta «${nombre}»`);
   });
@@ -315,7 +384,7 @@ async function arrancar() {
   alCambiarlas = (nuevas) => {
     ahora = { ...ahora, ...nuevas };
     vestir(ahora);
-    raiz.render(<Diseno sesion={sesion} preferencias={ahora} />);
+    raiz.render(<Diseno sesion={sesion} abrirEnlace={abrirEnlace} preferencias={ahora} />);
   };
   alCambiarlas({ tema: saludo.tema, idioma: saludo.idioma, ...cambiadas });
   saludado();

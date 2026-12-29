@@ -215,6 +215,7 @@ export function IconPicker<T>({
           name={group}
           type="button"
           aria-label={label}
+          title={label}
           onClick={() => setActive(!isActive)}
           ref={rPickerButton}
           className={isActive ? "active" : ""}

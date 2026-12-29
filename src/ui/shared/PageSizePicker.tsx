@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { ExcalidrawImperativeAPI } from '../../core/excal';
-import { PAGE_SIZE_PRESETS, resizePage, type PageInfo, type PageSize } from '../../core/pages';
+import { listPages, PAGE_SIZE_PRESETS, resizePages, type PageInfo, type PageSize } from '../../core/pages';
 import { PANEL_FONT, palette } from './theme';
 import type { Canvas2Labels } from './labels';
 
@@ -29,6 +29,7 @@ export function PageSizePicker({
   theme = 'light',
   labels: L,
   compact = false,
+  allPages = false,
   onResized,
 }: {
   api: ExcalidrawImperativeAPI;
@@ -37,6 +38,8 @@ export function PageSizePicker({
   labels: Canvas2Labels;
   /** En el dock de Experta: los formatos en un desplegable, sin explicación. */
   compact?: boolean;
+  /** Una presentación tiene un solo tamaño: el cambio es de todas. */
+  allPages?: boolean;
   /** Tras cambiar el tamaño (para llevar la vista a la página, cerrar…). */
   onResized?: (size: PageSize) => void;
 }) {
@@ -53,7 +56,7 @@ export function PageSizePicker({
   }, [page.id, page.width, page.height]);
 
   const apply = (size: PageSize) => {
-    resizePage(api, page.id, size, { scaleContent });
+    resizePages(api, allPages ? listPages(api).map((p) => p.id) : [page.id], size, { scaleContent });
     onResized?.(size);
   };
 

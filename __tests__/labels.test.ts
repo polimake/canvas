@@ -9,6 +9,11 @@ import {
 } from '../src/ui/shared/labels';
 import { DEFAULT_PAGE_NAMES, isDefaultPageName } from '../src/core/pageNames';
 
+it('Presentación, cuando no cabe, no nombra otro espacio: el nombre lo pone quien monta el lienzo', () => {
+  expect(DEFAULT_LABELS.workspace.slidesTight).toBe('Necesita más ancho: agranda la ventana.');
+  expect(EN_LABELS.workspace.slidesTight).toBe('Needs more width: enlarge the window.');
+});
+
 describe('mergeLabels', () => {
   it('sin etiquetas del host devuelve las de serie tal cual', () => {
     expect(mergeLabels()).toBe(DEFAULT_LABELS);

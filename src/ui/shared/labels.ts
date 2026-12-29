@@ -67,6 +67,8 @@ export interface Canvas2Labels {
     designHint: string;
     advancedHint: string;
     slidesHint: string;
+    /** En su sitio, cuando no hay ancho para ella y se ve como Canva. */
+    slidesTight: string;
     theme: string;
     themeApp: string;
     themeLight: string;
@@ -251,6 +253,8 @@ export interface Canvas2Labels {
   };
   brand: {
     title: string;
+    /** En su panel, cuando la marca no trae ni colores ni logos. */
+    empty: string;
     defaultColor: string;
     /** Recibe el color: `Aplicar {color} a la selección`. */
     applyToSelection: (color: string) => string;
@@ -393,6 +397,8 @@ export interface SlidesLabels {
   importing: string;
   imported: (count: number) => string;
   importFailed: string;
+  /** Por qué, según el `code` del error del host. */
+  importReasons: Record<string, string>;
   /** Nombres de teclas para los atajos de los menús. */
   keys: { shift: string; enter: string; del: string };
 }
@@ -496,6 +502,14 @@ export const SLIDES_ES: SlidesLabels = {
   importing: 'Importando…',
   imported: (n) => (n === 1 ? '1 diapositiva importada' : `${n} diapositivas importadas`),
   importFailed: 'No se pudo importar el archivo',
+  importReasons: {
+    empty: 'está vacío',
+    'too-large': 'pesa demasiado',
+    protected: 'está protegido con contraseña',
+    unsupported: 'tiene que ser PDF o PowerPoint (.pptx)',
+    'read-failed': 'no se puede leer, puede que esté dañado',
+    'no-media-library': 'el proyecto no tiene biblioteca donde guardar sus imágenes',
+  },
   keys: { shift: 'Mayús', enter: 'Intro', del: 'Supr' },
 };
 
@@ -598,6 +612,14 @@ export const SLIDES_EN: SlidesLabels = {
   importing: 'Importing…',
   imported: (n) => (n === 1 ? '1 slide imported' : `${n} slides imported`),
   importFailed: 'The file could not be imported',
+  importReasons: {
+    empty: 'it is empty',
+    'too-large': 'it is too large',
+    protected: 'it is password protected',
+    unsupported: 'it has to be a PDF or PowerPoint (.pptx) file',
+    'read-failed': 'it cannot be read, it may be damaged',
+    'no-media-library': 'the project has no library to keep its images in',
+  },
   keys: { shift: 'Shift', enter: 'Enter', del: 'Del' },
 };
 
@@ -645,6 +667,7 @@ export const DEFAULT_LABELS: Canvas2Labels = {
     designHint: 'Paneles con nombre a la izquierda, opciones arriba.',
     advancedHint: 'Todo acoplado, con las capas siempre a mano.',
     slidesHint: 'Diapositivas en fila, notas y botón Presentar.',
+    slidesTight: 'Necesita más ancho: agranda la ventana.',
     theme: 'Tema del lienzo',
     themeApp: 'Como la app',
     themeLight: 'Claro',
@@ -781,6 +804,7 @@ export const DEFAULT_LABELS: Canvas2Labels = {
   },
   brand: {
     title: 'Marca',
+    empty: 'La marca de este proyecto aún no tiene colores ni logos.',
     defaultColor: 'color por defecto',
     applyToSelection: (color) => `Aplicar ${color} a la selección`,
     applied: (count) => `${count} elemento${count === 1 ? '' : 's'}`,
@@ -862,6 +886,7 @@ export const EN_LABELS: Canvas2Labels = {
     designHint: 'Named panels on the left, options on top.',
     advancedHint: 'Everything docked, layers always at hand.',
     slidesHint: 'Slides in a row, notes and a Present button.',
+    slidesTight: 'Needs more width: enlarge the window.',
     theme: 'Canvas theme',
     themeApp: 'Same as the app',
     themeLight: 'Light',
@@ -1000,6 +1025,7 @@ export const EN_LABELS: Canvas2Labels = {
   },
   brand: {
     title: 'Brand',
+    empty: 'This project’s brand has no colours or logos yet.',
     defaultColor: 'default colour',
     applyToSelection: (color) => `Apply ${color} to selection`,
     applied: (count) => `${count} element${count === 1 ? '' : 's'}`,

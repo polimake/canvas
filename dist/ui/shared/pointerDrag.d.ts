@@ -11,7 +11,12 @@
  * el puntero se mueve `UMBRAL` px: un clic sigue siendo un clic. Al soltar tras
  * arrastrar, se traga el clic que el navegador manda después, para que soltar
  * no seleccione también. Escape cancela.
+ *
+ * Con el dedo hay que mantener pulsado: moverlo enseguida es desplazar la tira, y
+ * el navegador se queda ese gesto (`pointercancel`).
  */
+/** Tan lejos de la tira, soltar es arrepentirse: la pieza se queda donde estaba. */
+export declare const LEJOS = 60;
 export interface PointerDragHandlers {
     /** El puntero ya se ha movido lo bastante: empieza el arrastre. */
     onStart: (x: number, y: number) => void;
