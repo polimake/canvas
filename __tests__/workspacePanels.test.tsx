@@ -60,6 +60,18 @@ describe('los paneles de la vista Libre (escritorio)', () => {
 });
 
 describe('los paneles en móvil', () => {
+  it('lo del host va encima del panel, y al pulsarlo la hoja se cierra; en Comentarios no sale', () => {
+    resources.mockClear();
+    render(<Editor narrow start="design" />);
+    const hoja = screen.getByRole('region', { name: 'Página' });
+    fireEvent.click(within(hoja).getByRole('button', { name: 'Comentarios' }));
+    expect(within(hoja).queryByRole('button', { name: 'Recursos' })).toBeNull();
+    fireEvent.click(within(hoja).getByRole('button', { name: 'Página' }));
+    fireEvent.click(within(hoja).getByRole('button', { name: 'Recursos' }));
+    expect(resources).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
   it.each(['excalidraw', 'design', 'advanced'] as const)('van en una hoja con pestañas (%s); cerrada no ocupa nada', (workspace) => {
     const { container } = render(<Editor narrow workspace={workspace} start="design" />);
     expect(container.querySelector('[data-panel-sheet]')).toBeTruthy();

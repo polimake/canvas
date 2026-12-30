@@ -1,7 +1,8 @@
 /**
  * Cuándo pasa EXCALIDRAW a su distribución de móvil: barra de herramientas
  * arriba y una isla de botones pegada abajo (`.App-bottom-bar`), más la columna
- * de utilidades en el borde derecho (`mobile-misc-tools-container`).
+ * de utilidades en el borde derecho (`mobile-misc-tools-container`), de la que solo
+ * dejamos el modo lápiz: el candado y la mano van en el menú ☰.
  *
  * Es su `isMobileBreakpoint` (`MQ_MAX_*` de su `constants.ts`): un lienzo
  * estrecho, o uno apaisado y bajo (un teléfono tumbado). Nuestro cromo tiene que
@@ -21,8 +22,8 @@ export const isExcalidrawMobile = (width: number, height: number): boolean =>
 export const MOBILE_TOOLBAR_HEIGHT = 62;
 
 /**
- * De pie hay una segunda fila bajo esa barra: el modo (Ver · Comentar · Editar) a la
- * izquierda, y el candado y la mano de Excalidraw a la derecha. Llega hasta aquí.
+ * De pie hay una segunda fila bajo esa barra: el modo (Ver · Comentar · Editar). Llega
+ * hasta aquí.
  */
 export const MOBILE_CHROME_HEIGHT = 114;
 

@@ -55,10 +55,15 @@ export function MobilePanels({ panels, actions = [], openPanel, onOpenPanelChang
         {panels.map(panel => <button key={panel.id} type="button" aria-pressed={panel.id === active.id}
           aria-controls={id} ref={el => { if (el && panel.id === active.id) el.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }}
           onClick={() => onOpenPanelChange(panel.id)}>{panel.title}</button>)}
-        {actions.map(action => <button key={action.id} type="button" onClick={() => { onOpenPanelChange(null); action.onSelect(); }}>{action.label}</button>)}
       </div>
       <CloseButton label={closeLabel} onClick={() => onOpenPanelChange(null)} />
     </header>
-    <div id={id} className="canvas2-workspace-panel" data-bleed={active.bleed ? '' : undefined}>{active.content}</div>
+    <div id={id} className="canvas2-workspace-panel" data-bleed={active.bleed ? '' : undefined}>
+      {/* Lo que abre algo del host, encima del panel: entre las pestañas quedaba fuera de la vista.
+          No en Comentarios ni en la IA, que ocupan la hoja entera. */}
+      {active.bleed ? null : actions.map(action => <button key={action.id} type="button" className="canvas2-mobile-action"
+        onClick={() => { onOpenPanelChange(null); action.onSelect(); }}>{action.icon}{action.label}</button>)}
+      {active.content}
+    </div>
   </section>;
 }

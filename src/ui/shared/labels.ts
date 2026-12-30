@@ -38,6 +38,8 @@ export interface Canvas2Labels {
     more: string;
     done: string;
     hand: string;
+    /** El candado de Excalidraw, en el menú ☰ del móvil. */
+    keepTool: string;
     insertGroup: string;
     designGroup: string;
     panelsButton: string;
@@ -645,6 +647,7 @@ export const DEFAULT_LABELS: Canvas2Labels = {
     more: 'Más',
     done: 'Listo',
     hand: 'Mover el lienzo',
+    keepTool: 'Fijar herramienta',
     insertGroup: 'Insertar',
     designGroup: 'Diseño',
     panelsButton: 'Paneles',
@@ -864,6 +867,7 @@ export const EN_LABELS: Canvas2Labels = {
     more: 'More',
     done: 'Done',
     hand: 'Move the canvas',
+    keepTool: 'Keep tool selected',
     insertGroup: 'Insert',
     designGroup: 'Design',
     panelsButton: 'Panels',
