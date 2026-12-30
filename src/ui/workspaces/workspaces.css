@@ -206,3 +206,5 @@
    dejan los paneles; en Presentación, el de entre sus tiras (slides.css). Por debajo
    de la interfaz de Excalidraw (4): el menú ☰ abierto quedaba tapado por él. */
 .canvas2-stage-overlay { position: absolute; inset: 0 var(--c2-right, 0px) 0 var(--c2-left, 0px); z-index: 3; pointer-events: none; }
+/* En Libre, además, al lado de su barra de herramientas: en una ventana baja llega hasta abajo. */
+.canvas2-workspace[data-workspace="excalidraw"] .canvas2-stage-overlay { left: calc(var(--c2-left, 0px) + 60px); }
