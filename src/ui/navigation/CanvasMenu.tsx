@@ -7,7 +7,7 @@ import { convertToPages, looseElements } from '../../core/paginate';
 import { runCanvasExport, type ExportKind, type SaveFile, type SaveFolder } from '../shared/exportActions';
 import type { FilesMap } from '../hooks/pageThumbnails';
 import type { SvgFontFace } from '../../core/svgFonts';
-import { mergeLabels, type PartialLabels } from '../shared/labels';
+import { mergeLabels, type Canvas2Labels, type PartialLabels } from '../shared/labels';
 import { CANVAS_WORKSPACES, type CanvasWorkspace } from '../workspaces/types';
 import { WorkspaceThumb } from '../workspaces/WorkspaceThumb';
 
@@ -35,6 +35,8 @@ export interface CanvasMenuProps {
   activePageId?: string | null;
   /** En modo lectura solo queda exportar: nada que mute el documento. */
   viewMode?: boolean;
+  /** En móvil lleva también la mano y el candado, que no caben a la vista. */
+  narrow?: boolean;
   /**
    * Trae el mapa de ficheros hidratado justo antes de exportar.
    *
@@ -96,6 +98,7 @@ export function CanvasMenu({
   api,
   activePageId,
   viewMode = false,
+  narrow = false,
   hydrateFiles,
   fontFaces,
   onSaveComponent,
@@ -309,9 +312,29 @@ export function CanvasMenu({
           remotas — su sitio lo ocupa el grupo Exportar de arriba. `SearchMenu` y `Help`
           salieron el 22/12 (Oliver): el editor se tiene que entender sin ellos;
           sus atajos también se apagan (`isRetiredShortcut`). */}
+      {narrow && !viewMode && <ToolItems api={api} labels={L} />}
       {workspaceItems}
       {themeItems}
       <MainMenu.DefaultItems.ToggleTheme />
     </MainMenu>
   );
+}
+
+/** La mano y el candado de Excalidraw, en el menú del móvil: a la vista estorbaban. */
+function ToolItems({ api, labels }: { api: ExcalidrawImperativeAPI; labels: Canvas2Labels }) {
+  const read = () => api.getAppState().activeTool;
+  const [tool, setTool] = useState(read);
+  useEffect(() => api.onChange(() => setTool(api.getAppState().activeTool)), [api]);
+  const hand = tool?.type === 'hand';
+  const locked = Boolean(tool?.locked);
+  return <div className="canvas2-menu-tools">
+    <MainMenu.Item className="canvas2-menu-tool" role="menuitemcheckbox" aria-checked={hand} selected={hand}
+      onSelect={() => api.setActiveTool({ type: hand ? 'selection' : 'hand' })}>{labels.workspace.hand}</MainMenu.Item>
+    <MainMenu.Item className="canvas2-menu-tool" role="menuitemcheckbox" aria-checked={locked} selected={locked}
+      onSelect={() => {
+        const { type } = read();
+        // Volver a poner «imagen» abriría otra vez el selector de ficheros.
+        api.setActiveTool({ type: type === 'image' || type === 'custom' ? 'selection' : type, locked: !locked });
+      }}>{labels.workspace.keepTool}</MainMenu.Item>
+  </div>;
 }

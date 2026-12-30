@@ -170,6 +170,14 @@
    lo que flota: quedaría a medias por debajo o por encima. */
 .canvas2-workspace[data-narrow]:is([data-panel-sheet], :has(.App-mobile-menu .panelColumn, .dropdown-menu--mobile))
   :is([data-canvas2-pages], .canvas2-mode-tools, .mobile-misc-tools-container) { visibility: hidden; }
+/* Lo del host en la hoja (Studio: «Trae tu material»): un botón, no una pestaña. */
+.canvas2-mobile-action {
+  width: 100%; min-height: 44px; margin: 0 0 12px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: 0; border-radius: 14px; background: var(--workspace-hover); color: var(--workspace-fg); cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 600;
+}
+.canvas2-mobile-action svg { width: 18px; height: 18px; flex: none; }
+.canvas2-mobile-action:focus-visible { outline: 2px solid var(--workspace-fg); outline-offset: -2px; }
 .canvas2-workspace[data-narrow]:has(.App-mobile-menu .panelColumn, .dropdown-menu--mobile)
   :is(.canvas2-workspace-sidebar, [data-testid="canvas2-page-actions"], [data-testid="canvas2-page-labels"]) { visibility: hidden; }
 
@@ -195,5 +203,8 @@
 @media (hover: none) { .canvas2-workspace .canvas2-layer-actions { opacity: 1; pointer-events: auto; } }
 
 /* Contenido del host centrado sobre el escenario (`stageOverlay`): el hueco que
-   dejan los paneles; en Presentación, el de entre sus tiras (slides.css). */
-.canvas2-stage-overlay { position: absolute; inset: 0 var(--c2-right, 0px) 0 var(--c2-left, 0px); z-index: 4; pointer-events: none; }
+   dejan los paneles; en Presentación, el de entre sus tiras (slides.css). Por debajo
+   de la interfaz de Excalidraw (4): el menú ☰ abierto quedaba tapado por él. */
+.canvas2-stage-overlay { position: absolute; inset: 0 var(--c2-right, 0px) 0 var(--c2-left, 0px); z-index: 3; pointer-events: none; }
+/* En Libre, además, al lado de su barra de herramientas: en una ventana baja llega hasta abajo. */
+.canvas2-workspace[data-workspace="excalidraw"] .canvas2-stage-overlay { left: calc(var(--c2-left, 0px) + 60px); }

@@ -289,6 +289,9 @@ export interface Canvas2EditorProps {
    * Diseño o las tiras de Presentación, el host no. Para avisos sobre un diseño
    * vacío («Trae tu material»). No bloquea el lienzo: solo lo que el contenido
    * marque con `pointer-events: auto` recibe clics.
+   *
+   * En móvil no sale: no sobra sitio. Lo que ofrezca va en la hoja de «Paneles»
+   * (`toolbarActions`, con `narrowOnly` si en escritorio ya está aquí).
    */
   stageOverlay?: ReactNode;
   /**
@@ -379,7 +382,7 @@ export interface Canvas2EditorProps {
   /**
    * Botones del host junto a los paneles (p. ej.
    * «Recursos», que abre la mediateca en la columna de al lado). Salen junto a
-   * los paneles en Libre, Canva, Experta y en la hoja del móvil.
+   * los paneles en Libre, Canva, Experta y en la hoja del móvil (ahí, los primeros).
    */
   toolbarActions?: Canvas2ToolbarAction[];
 }
@@ -402,6 +405,8 @@ export interface Canvas2ToolbarAction {
   onSelect: () => void;
   /** Icono en la barra lateral de Canva. Sin él, una carpeta. */
   icon?: ReactNode;
+  /** Solo en la hoja del móvil: en escritorio el host ya lo ofrece por su cuenta. */
+  narrowOnly?: boolean;
 }
 
 /**
@@ -587,6 +592,7 @@ export function Canvas2Editor({
   // propias islas justo ahí. Ver narrow.ts.
   const rootRef = useRef<HTMLDivElement | null>(null);
   const narrow = useIsNarrow(rootRef);
+  const hostActions = (toolbarActions ?? []).filter((action) => narrow || !action.narrowOnly);
   /** Panel abierto, el mismo en todas las vistas; el host puede llevarlo.
    *  `undefined`: nadie ha abierto ni cerrado ninguno todavía. */
   const [localOpenPanel, setLocalOpenPanel] = useState<string | null | undefined>(undefined);
@@ -744,7 +750,7 @@ export function Canvas2Editor({
   ].filter(Boolean);
   const chrome = workspaceChrome({
     workspace: layoutWorkspace, narrow, lying, compact, wide, viewMode, height: narrow ? rootHeight : 0,
-    hasPanels: panelIds.length > 0 || (!viewMode && Boolean(toolbarActions?.length)),
+    hasPanels: panelIds.length > 0 || (!viewMode && Boolean(hostActions.length)),
     panelOpen: Boolean(openPanel && panelIds.includes(openPanel)),
   });
   const insets = pages && !slidesActive ? chrome.insets : null;
@@ -1381,7 +1387,7 @@ export function Canvas2Editor({
     : workspacePanels;
 
   const panelActions = viewMode ? undefined
-    : (toolbarActions ?? []).map(action => ({ ...action, icon: action.icon ?? <WorkspaceIcon name="library" /> }));
+    : hostActions.map(action => ({ ...action, icon: action.icon ?? <WorkspaceIcon name="library" /> }));
   const modeSwitch = modeControl ? <ModeSwitch {...modeControl} theme={theme} narrow={narrow} labels={L.mode} /> : null;
   // Presentación tiene su barra; en móvil, Excalidraw pinta duplicar y borrar abajo.
   const floating = api && !viewMode && !narrow;
@@ -1598,6 +1604,7 @@ export function Canvas2Editor({
             api={api}
             activePageId={activePageId}
             viewMode={viewMode}
+            narrow={narrow}
             hydrateFiles={hydrateFiles}
             // Las mismas familias (ya con su alias) que se declaran en
             // pantalla, embebidas también en el SVG exportado.
@@ -1687,10 +1694,14 @@ export function Canvas2Editor({
         <ToolbarSlot root={rootRef} selector=".App-bottom-bar .App-toolbar-content">
           <button type="button" className="canvas2-panels-button" title={L.workspace.panelsButton}
             aria-label={L.workspace.panelsButton} aria-expanded={Boolean(openPanel)}
-            onClick={() => setOpenPanel((current) => (current ? null
-              : (workspacePanels.find((panel) => panel.id === 'design') ?? workspacePanels[0]).id))}>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><path d="M14.5 4v16" /></svg>
-            <span aria-hidden="true">{L.workspace.panelsButton}</span>
+            onClick={() => {
+              // Con el menú ☰ abierto la hoja no se ve (workspaces.css): se cierra él y sale ella.
+              const menuOpen = Boolean(api?.getAppState().openMenu);
+              if (menuOpen) api?.updateScene({ appState: { openMenu: null } });
+              setOpenPanel((current) => (current && !menuOpen ? null
+                : (workspacePanels.find((panel) => panel.id === 'design') ?? workspacePanels[0]).id));
+            }}>
+            {L.workspace.panelsButton}
           </button>
         </ToolbarSlot>
       ) : null}
@@ -1744,7 +1755,7 @@ export function Canvas2Editor({
         />
       ) : null}
       {importSlides.node}
-      {stageOverlay ? <div className="canvas2-stage-overlay">{stageOverlay}</div> : null}
+      {stageOverlay && !narrow ? <div className="canvas2-stage-overlay">{stageOverlay}</div> : null}
       {slidesActive ? null : modeSwitch}
       {pages && api && !viewMode && !slidesActive && (
         <PageActions

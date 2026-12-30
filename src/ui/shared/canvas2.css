@@ -257,6 +257,10 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   z-index: 99999;
 }
 
+/* Ese z-index solo vale dentro de la capa de Excalidraw (4): con el menú abierto sube la
+   capa entera, por encima de la tira de páginas (100), el modo y lo que ponga el host. */
+[data-canvas2] .layer-ui__wrapper:has(.App-menu_top__left .dropdown-menu) { z-index: 110; }
+
 /* El del botón derecho, igual: la tira de páginas le tapaba «Borrar». */
 [data-canvas2] .popover:has(> .context-menu) {
   z-index: 99999;
@@ -434,7 +438,6 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .Island { padding: 0 4px; border-radius: 0; background: transparent; box-shadow: none; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]):has(.selected-shape-actions) .canvas2-adv-idle { visibility: hidden; }
 .canvas2-workspace:is([data-workspace="advanced"], [data-workspace="excalidraw"]) .canvas2-workspace-surface { container-type: size; }
-.canvas2-workspace[data-workspace="advanced"] [data-canvas2-narrow] .dropdown-menu--mobile { max-height: calc(100cqh - 88px); overflow-y: auto; }
 
 [data-canvas2] .canvas2-adv { position: absolute; inset: 0; z-index: 3; pointer-events: none; color: var(--c2-fg); font-size: 12px; }
 [data-canvas2] .canvas2-adv > * { position: absolute; box-sizing: border-box; pointer-events: auto; background: var(--c2-card); }
@@ -638,16 +641,15 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
    Una barra entera siempre: el menú, «Paneles» y deshacer. Las páginas van en
    una fila fija encima, para que no salten al elegir algo. */
 [data-canvas2] .canvas2-panels-button {
-  order: 1; height: 36px; display: inline-flex; align-items: center; gap: 7px; padding: 0 14px 0 11px;
+  order: 1; height: 36px; display: inline-flex; align-items: center; padding: 0 14px;
   border: 0; border-radius: 999px; background: var(--c2-hover); color: var(--c2-fg); cursor: pointer;
   font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap;
 }
 [data-canvas2] .canvas2-panels-button[aria-expanded="true"] { background: var(--c2-ink); color: var(--c2-ink-fg); }
 [data-canvas2] .canvas2-panels-button:focus-visible { outline: 2px solid var(--c2-ink); outline-offset: 1px; }
 [data-canvas2-narrow] .App-toolbar-content > :not(.canvas2-panels-button, :first-child) { order: 2; }
-/* Con algo elegido salen editar, duplicar y borrar: «Paneles» se queda en icono. */
-[data-canvas2-narrow] .App-toolbar-content:has(> .ToolIcon_type_button--show) .canvas2-panels-button { width: 36px; padding: 0; justify-content: center; }
-[data-canvas2-narrow] .App-toolbar-content:has(> .ToolIcon_type_button--show) .canvas2-panels-button span { display: none; }
+/* Con algo elegido salen editar, duplicar y borrar: «Paneles» se aprieta. */
+[data-canvas2-narrow] .App-toolbar-content:has(> .ToolIcon_type_button--show) .canvas2-panels-button { padding: 0 9px; font-size: 12px; }
 @media (pointer: coarse) { [data-canvas2] .canvas2-panels-button { height: 44px; } }
 [data-canvas2-narrow] .App-bottom-bar .main-menu-trigger { width: 40px !important; height: 40px; background: transparent !important; box-shadow: none !important; }
 [data-canvas2-narrow] .App-bottom-bar .Island { border-radius: 24px; }
@@ -712,10 +714,12 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
   .canvas2-workspace[data-workspace="design"] [data-canvas2]:not([data-canvas2-narrow]) :is(.canvas2-mode-tools span, .zoom-actions .excalidraw-tooltip-wrapper) { display: none; }
   .canvas2-workspace[data-workspace="design"] [data-canvas2]:not([data-canvas2-narrow]) .canvas2-mode-tools button { padding: 0 7px; }
 }
-/* Móvil: bajo las herramientas, a la izquierda; el candado y la mano de
-   Excalidraw quedan a la derecha. Sin barra (Ver y Comentar), arriba del todo. */
+/* Móvil: bajo las herramientas, a la izquierda. Sin barra (Ver y Comentar), arriba del todo. */
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2] > .canvas2-mode-tools[data-narrow] { left: 8px; right: auto; top: 64px; bottom: auto; margin: 0; }
 .canvas2-workspace:not([data-workspace="slides"]) [data-canvas2][data-canvas2-readonly] > .canvas2-mode-tools[data-narrow] { top: 8px; }
+/* El candado y la mano de Excalidraw caían en medio: en el móvil van en el menú ☰
+   (CanvasMenu.tsx). En esa columna queda solo el modo lápiz, si hay lápiz. */
+[data-canvas2-narrow] .mobile-misc-tools-container > :has([data-testid="toolbar-lock"], [data-testid="toolbar-hand"]) { display: none !important; }
 [data-canvas2-narrow] .mobile-misc-tools-container { flex-direction: row !important; }
 /* Si caben al lado de las herramientas, ahí y en columna: debajo caían sobre la cabecera de la página. */
 @container (min-width: 570px) { [data-canvas2-narrow] .mobile-misc-tools-container { top: -8px; flex-direction: column !important; } }
@@ -838,6 +842,15 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
 [data-canvas2] .excalidraw .dropdown-menu .dropdown-menu-item__shortcut { white-space: nowrap; }
 [data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-group { margin-bottom: 10px; }
 [data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-group > .dropdown-menu-group-title { margin: 4px 6px 6px; font-size: 13px; }
+/* En el móvil el menú sube desde la barra de abajo: si no cabe entero, se desplaza por
+   dentro. El tope de Excalidraw mira la ventana, y con cabecera encima se salía por arriba. */
+[data-canvas2][data-canvas2-narrow] .excalidraw .dropdown-menu--mobile .dropdown-menu-container { max-height: calc(100cqh - 104px - var(--canvas2-host-inset-bottom, 0px)); }
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-tools { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 4px 4px 8px; }
+[data-canvas2] .excalidraw .dropdown-menu .dropdown-menu-item.canvas2-menu-tool {
+  height: 36px; margin: 0; padding: 0 6px; justify-content: center; border-radius: 999px; background: var(--menu-fill);
+}
+[data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-tool .dropdown-menu-item__text { width: auto; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+[data-canvas2] .excalidraw .dropdown-menu .dropdown-menu-item.canvas2-menu-tool[aria-checked="true"] { background: var(--color-primary, #111111); color: var(--island-bg-color, #ffffff); }
 [data-canvas2] .excalidraw .dropdown-menu .canvas2-menu-exports { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 4px; }
 [data-canvas2] .excalidraw .dropdown-menu .dropdown-menu-item.canvas2-menu-export {
   width: auto; height: 34px; margin: 0; padding: 0 6px; display: flex; justify-content: center; align-items: center; border-radius: 999px;
