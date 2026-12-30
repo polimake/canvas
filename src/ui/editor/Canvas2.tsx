@@ -1694,8 +1694,13 @@ export function Canvas2Editor({
         <ToolbarSlot root={rootRef} selector=".App-bottom-bar .App-toolbar-content">
           <button type="button" className="canvas2-panels-button" title={L.workspace.panelsButton}
             aria-label={L.workspace.panelsButton} aria-expanded={Boolean(openPanel)}
-            onClick={() => setOpenPanel((current) => (current ? null
-              : (workspacePanels.find((panel) => panel.id === 'design') ?? workspacePanels[0]).id))}>
+            onClick={() => {
+              // Con el menú ☰ abierto la hoja no se ve (workspaces.css): se cierra él y sale ella.
+              const menuOpen = Boolean(api?.getAppState().openMenu);
+              if (menuOpen) api?.updateScene({ appState: { openMenu: null } });
+              setOpenPanel((current) => (current && !menuOpen ? null
+                : (workspacePanels.find((panel) => panel.id === 'design') ?? workspacePanels[0]).id));
+            }}>
             {L.workspace.panelsButton}
           </button>
         </ToolbarSlot>
