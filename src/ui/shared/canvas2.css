@@ -437,7 +437,7 @@ body:has([data-canvas2-theme="dark"]) > .excalidraw-modal-container {
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions { justify-content: flex-start; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]) .selected-shape-actions .Island { padding: 0 4px; border-radius: 0; background: transparent; box-shadow: none; }
 .canvas2-workspace[data-workspace="advanced"] [data-canvas2]:not([data-canvas2-narrow]):has(.selected-shape-actions) .canvas2-adv-idle { visibility: hidden; }
-.canvas2-workspace:is([data-workspace="advanced"], [data-workspace="excalidraw"]) .canvas2-workspace-surface { container-type: size; }
+.canvas2-workspace:not([data-workspace="slides"]) .canvas2-workspace-surface { container-type: size; }
 
 [data-canvas2] .canvas2-adv { position: absolute; inset: 0; z-index: 3; pointer-events: none; color: var(--c2-fg); font-size: 12px; }
 [data-canvas2] .canvas2-adv > * { position: absolute; box-sizing: border-box; pointer-events: auto; background: var(--c2-card); }
