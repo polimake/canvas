@@ -27,6 +27,8 @@ export interface CanvasMenuProps {
     activePageId?: string | null;
     /** En modo lectura solo queda exportar: nada que mute el documento. */
     viewMode?: boolean;
+    /** En móvil lleva también la mano y el candado, que no caben a la vista. */
+    narrow?: boolean;
     /**
      * Trae el mapa de ficheros hidratado justo antes de exportar.
      *
@@ -81,5 +83,5 @@ export interface CanvasThemeChoice {
     value: CanvasThemeChoiceValue;
     onChange: (value: CanvasThemeChoiceValue) => void;
 }
-export declare function CanvasMenu({ pages: pageMode, workspace, onWorkspaceChange, api, activePageId, viewMode, hydrateFiles, fontFaces, onSaveComponent, onImportSlides, slidesTight, themeChoice, title, onExporting, onExported, onExportError, saveFile, saveFolder, labels: labelsProp, lang, }: CanvasMenuProps): import("react").JSX.Element;
+export declare function CanvasMenu({ pages: pageMode, workspace, onWorkspaceChange, api, activePageId, viewMode, narrow, hydrateFiles, fontFaces, onSaveComponent, onImportSlides, slidesTight, themeChoice, title, onExporting, onExported, onExportError, saveFile, saveFolder, labels: labelsProp, lang, }: CanvasMenuProps): import("react").JSX.Element;
 //# sourceMappingURL=CanvasMenu.d.ts.map

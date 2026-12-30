@@ -1679,6 +1679,7 @@ const DEFAULT_LABELS = {
     more: "Más",
     done: "Listo",
     hand: "Mover el lienzo",
+    keepTool: "Fijar herramienta",
     insertGroup: "Insertar",
     designGroup: "Diseño",
     panelsButton: "Paneles",
@@ -1889,6 +1890,7 @@ const EN_LABELS = {
     more: "More",
     done: "Done",
     hand: "Move the canvas",
+    keepTool: "Keep tool selected",
     insertGroup: "Insert",
     designGroup: "Design",
     panelsButton: "Panels",
@@ -3836,6 +3838,7 @@ function CanvasMenu({
   api,
   activePageId,
   viewMode = false,
+  narrow = false,
   hydrateFiles,
   fontFaces,
   onSaveComponent,
@@ -3996,9 +3999,44 @@ function CanvasMenu({
     ),
     !viewMode && onSaveComponent && /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: onSaveComponent, children: L.components.save }),
     !viewMode && onImportSlides && /* @__PURE__ */ jsx(MainMenu.Item, { onSelect: onImportSlides, children: L.slides.importSlides }),
+    narrow && !viewMode && /* @__PURE__ */ jsx(ToolItems, { api, labels: L }),
     workspaceItems,
     themeItems,
     /* @__PURE__ */ jsx(MainMenu.DefaultItems.ToggleTheme, {})
+  ] });
+}
+function ToolItems({ api, labels }) {
+  const read = () => api.getAppState().activeTool;
+  const [tool, setTool] = useState(read);
+  useEffect(() => api.onChange(() => setTool(api.getAppState().activeTool)), [api]);
+  const hand = (tool == null ? void 0 : tool.type) === "hand";
+  const locked = Boolean(tool == null ? void 0 : tool.locked);
+  return /* @__PURE__ */ jsxs("div", { className: "canvas2-menu-tools", children: [
+    /* @__PURE__ */ jsx(
+      MainMenu.Item,
+      {
+        className: "canvas2-menu-tool",
+        role: "menuitemcheckbox",
+        "aria-checked": hand,
+        selected: hand,
+        onSelect: () => api.setActiveTool({ type: hand ? "selection" : "hand" }),
+        children: labels.workspace.hand
+      }
+    ),
+    /* @__PURE__ */ jsx(
+      MainMenu.Item,
+      {
+        className: "canvas2-menu-tool",
+        role: "menuitemcheckbox",
+        "aria-checked": locked,
+        selected: locked,
+        onSelect: () => {
+          const { type } = read();
+          api.setActiveTool({ type: type === "image" || type === "custom" ? "selection" : type, locked: !locked });
+        },
+        children: labels.workspace.keepTool
+      }
+    )
   ] });
 }
 const PAGE_SIZE_MIN = 100;
@@ -6549,30 +6587,42 @@ function MobilePanels({ panels, actions = [], openPanel, onOpenPanelChange, clos
   if (!active) return null;
   return /* @__PURE__ */ jsxs("section", { ref: sheet, className: "canvas2-mobile-sheet", role: "region", "aria-label": active.title, children: [
     /* @__PURE__ */ jsxs("header", { children: [
-      /* @__PURE__ */ jsxs("div", { className: "canvas2-mobile-tabs", children: [
-        panels.map((panel) => /* @__PURE__ */ jsx(
-          "button",
-          {
-            type: "button",
-            "aria-pressed": panel.id === active.id,
-            "aria-controls": id,
-            ref: (el) => {
-              var _a;
-              if (el && panel.id === active.id) (_a = el.scrollIntoView) == null ? void 0 : _a.call(el, { inline: "nearest", block: "nearest" });
-            },
-            onClick: () => onOpenPanelChange(panel.id),
-            children: panel.title
+      /* @__PURE__ */ jsx("div", { className: "canvas2-mobile-tabs", children: panels.map((panel) => /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": panel.id === active.id,
+          "aria-controls": id,
+          ref: (el) => {
+            var _a;
+            if (el && panel.id === active.id) (_a = el.scrollIntoView) == null ? void 0 : _a.call(el, { inline: "nearest", block: "nearest" });
           },
-          panel.id
-        )),
-        actions.map((action) => /* @__PURE__ */ jsx("button", { type: "button", onClick: () => {
-          onOpenPanelChange(null);
-          action.onSelect();
-        }, children: action.label }, action.id))
-      ] }),
+          onClick: () => onOpenPanelChange(panel.id),
+          children: panel.title
+        },
+        panel.id
+      )) }),
       /* @__PURE__ */ jsx(CloseButton, { label: closeLabel, onClick: () => onOpenPanelChange(null) })
     ] }),
-    /* @__PURE__ */ jsx("div", { id, className: "canvas2-workspace-panel", "data-bleed": active.bleed ? "" : void 0, children: active.content })
+    /* @__PURE__ */ jsxs("div", { id, className: "canvas2-workspace-panel", "data-bleed": active.bleed ? "" : void 0, children: [
+      active.bleed ? null : actions.map((action) => /* @__PURE__ */ jsxs(
+        "button",
+        {
+          type: "button",
+          className: "canvas2-mobile-action",
+          onClick: () => {
+            onOpenPanelChange(null);
+            action.onSelect();
+          },
+          children: [
+            action.icon,
+            action.label
+          ]
+        },
+        action.id
+      )),
+      active.content
+    ] })
   ] });
 }
 function WorkspaceLayout({
@@ -10161,6 +10211,7 @@ function Canvas2Editor({
   );
   const rootRef = useRef(null);
   const narrow = useIsNarrow(rootRef);
+  const hostActions = (toolbarActions ?? []).filter((action) => narrow || !action.narrowOnly);
   const [localOpenPanel, setLocalOpenPanel] = useState(void 0);
   const initialPanel = (workspaceProp ?? localWorkspace) === "design" && !narrow && !viewMode ? "elements" : null;
   const openPanel = openPanelProp !== void 0 ? openPanelProp : localOpenPanel === void 0 ? initialPanel : localOpenPanel;
@@ -10266,7 +10317,7 @@ ${css}` : css;
     wide,
     viewMode,
     height: narrow ? rootHeight : 0,
-    hasPanels: panelIds.length > 0 || !viewMode && Boolean(toolbarActions == null ? void 0 : toolbarActions.length),
+    hasPanels: panelIds.length > 0 || !viewMode && Boolean(hostActions.length),
     panelOpen: Boolean(openPanel && panelIds.includes(openPanel))
   });
   const insets = pages && !slidesActive ? chrome.insets : null;
@@ -10728,7 +10779,7 @@ ${css}` : css;
     ].filter((p) => Boolean(p)).map((p) => ({ ...p, content: null, locked: true, icon: /* @__PURE__ */ jsx(WorkspaceIcon, { name: p.id }) })),
     ...workspacePanels
   ] : workspacePanels;
-  const panelActions = viewMode ? void 0 : (toolbarActions ?? []).map((action) => ({ ...action, icon: action.icon ?? /* @__PURE__ */ jsx(WorkspaceIcon, { name: "library" }) }));
+  const panelActions = viewMode ? void 0 : hostActions.map((action) => ({ ...action, icon: action.icon ?? /* @__PURE__ */ jsx(WorkspaceIcon, { name: "library" }) }));
   const modeSwitch = modeControl ? /* @__PURE__ */ jsx(ModeSwitch, { ...modeControl, theme, narrow, labels: L.mode }) : null;
   const floating = api && !viewMode && !narrow;
   return /* @__PURE__ */ jsx(
@@ -10897,6 +10948,7 @@ ${css}` : css;
                       api,
                       activePageId,
                       viewMode,
+                      narrow,
                       hydrateFiles,
                       fontFaces: fuentes.faces,
                       onSaveComponent,
@@ -10985,7 +11037,7 @@ ${css}` : css;
               /* @__PURE__ */ jsx(DrawingDone, { api, labels: L }),
               /* @__PURE__ */ jsx(ToolbarSlot, { root: rootRef, selector: ".layer-ui__wrapper__footer-left section", children: /* @__PURE__ */ jsx(HandButton, { api, labels: L }) })
             ] }) : null,
-            narrow && workspacePanels.length > 0 ? /* @__PURE__ */ jsx(ToolbarSlot, { root: rootRef, selector: ".App-bottom-bar .App-toolbar-content", children: /* @__PURE__ */ jsxs(
+            narrow && workspacePanels.length > 0 ? /* @__PURE__ */ jsx(ToolbarSlot, { root: rootRef, selector: ".App-bottom-bar .App-toolbar-content", children: /* @__PURE__ */ jsx(
               "button",
               {
                 type: "button",
@@ -10993,14 +11045,12 @@ ${css}` : css;
                 title: L.workspace.panelsButton,
                 "aria-label": L.workspace.panelsButton,
                 "aria-expanded": Boolean(openPanel),
-                onClick: () => setOpenPanel((current) => current ? null : (workspacePanels.find((panel) => panel.id === "design") ?? workspacePanels[0]).id),
-                children: [
-                  /* @__PURE__ */ jsxs("svg", { viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
-                    /* @__PURE__ */ jsx("rect", { x: "3.5", y: "4", width: "17", height: "16", rx: "2.5" }),
-                    /* @__PURE__ */ jsx("path", { d: "M14.5 4v16" })
-                  ] }),
-                  /* @__PURE__ */ jsx("span", { "aria-hidden": "true", children: L.workspace.panelsButton })
-                ]
+                onClick: () => {
+                  const menuOpen = Boolean(api == null ? void 0 : api.getAppState().openMenu);
+                  if (menuOpen) api == null ? void 0 : api.updateScene({ appState: { openMenu: null } });
+                  setOpenPanel((current) => current && !menuOpen ? null : (workspacePanels.find((panel) => panel.id === "design") ?? workspacePanels[0]).id);
+                },
+                children: L.workspace.panelsButton
               }
             ) }) : null,
             rightEdge && !narrow ? /* @__PURE__ */ jsx(
@@ -11052,7 +11102,7 @@ ${css}` : css;
               }
             ) : null,
             importSlides.node,
-            stageOverlay ? /* @__PURE__ */ jsx("div", { className: "canvas2-stage-overlay", children: stageOverlay }) : null,
+            stageOverlay && !narrow ? /* @__PURE__ */ jsx("div", { className: "canvas2-stage-overlay", children: stageOverlay }) : null,
             slidesActive ? null : modeSwitch,
             pages && api && !viewMode && !slidesActive && /* @__PURE__ */ jsx(
               PageActions,
@@ -11302,4 +11352,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-CWef96pV.js.map
+//# sourceMappingURL=LibraryPanel-BuYyNp9c.js.map

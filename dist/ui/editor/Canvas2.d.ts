@@ -245,6 +245,9 @@ export interface Canvas2EditorProps {
      * Diseño o las tiras de Presentación, el host no. Para avisos sobre un diseño
      * vacío («Trae tu material»). No bloquea el lienzo: solo lo que el contenido
      * marque con `pointer-events: auto` recibe clics.
+     *
+     * En móvil no sale: no sobra sitio. Lo que ofrezca va en la hoja de «Paneles»
+     * (`toolbarActions`, con `narrowOnly` si en escritorio ya está aquí).
      */
     stageOverlay?: ReactNode;
     /**
@@ -339,7 +342,7 @@ export interface Canvas2EditorProps {
     /**
      * Botones del host junto a los paneles (p. ej.
      * «Recursos», que abre la mediateca en la columna de al lado). Salen junto a
-     * los paneles en Libre, Canva, Experta y en la hoja del móvil.
+     * los paneles en Libre, Canva, Experta y en la hoja del móvil (ahí, los primeros).
      */
     toolbarActions?: Canvas2ToolbarAction[];
 }
@@ -360,6 +363,8 @@ export interface Canvas2ToolbarAction {
     onSelect: () => void;
     /** Icono en la barra lateral de Canva. Sin él, una carpeta. */
     icon?: ReactNode;
+    /** Solo en la hoja del móvil: en escritorio el host ya lo ofrece por su cuenta. */
+    narrowOnly?: boolean;
 }
 /**
  * Valores por defecto del `appState` derivados de la marca: lo que se aplica a
