@@ -2751,6 +2751,7 @@ function createFileId() {
   return `file_${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
 }
 const handledByUpload = /* @__PURE__ */ new Set();
+const uploadedAs = /* @__PURE__ */ new Map();
 const uploadsInFlight = /* @__PURE__ */ new Set();
 function hasUploadsInFlight() {
   return uploadsInFlight.size > 0;
@@ -2972,14 +2973,15 @@ async function insertImageWithPreview(api, blob, uploader, opts) {
     throw e;
   }
   const fileId = createFileId();
+  const mimeType = blob.type || "image/png";
   api.addFiles([
-    { id: fileId, dataURL: url2, mimeType: blob.type || "image/png", created: Date.now() }
+    { id: fileId, dataURL: url2, mimeType, created: Date.now() }
   ]);
+  if (pendingFileId) uploadedAs.set(pendingFileId, { url: url2, mimeType, fileId });
+  const esDeEstaSubida = (el) => el.id === elementId || pendingFileId !== null && el.fileId === pendingFileId;
   commitElements(
     api,
-    api.getSceneElements().map(
-      (el) => el.id === elementId ? patchElement(el, { fileId }) : el
-    ),
+    api.getSceneElements().map((el) => esDeEstaSubida(el) ? patchElement(el, { fileId }) : el),
     "never"
   );
   if (pendingFileId) uploadsInFlight.delete(pendingFileId);
@@ -2994,9 +2996,20 @@ async function externalizeInlineImages(api, uploader) {
   const all = Object.values(files).filter((f) => f && isInlineDataUrl(f.dataURL));
   const skipped = all.filter((f) => uploadsInFlight.has(f.id)).map((f) => f.id);
   const inline = all.filter((f) => !handledByUpload.has(f.id));
-  if (inline.length === 0) return { externalized: 0, failed: [], skipped };
   const remap = /* @__PURE__ */ new Map();
   const failed = [];
+  const enUso = new Set(api.getSceneElements().map((el) => el.fileId));
+  for (const file of all) {
+    const subida = uploadedAs.get(file.id);
+    if (!subida || !enUso.has(file.id)) continue;
+    if (!files[subida.fileId]) {
+      api.addFiles([
+        { id: subida.fileId, dataURL: subida.url, mimeType: subida.mimeType, created: Date.now() }
+      ]);
+    }
+    remap.set(file.id, subida.fileId);
+  }
+  if (inline.length === 0 && remap.size === 0) return { externalized: 0, failed: [], skipped };
   for (const file of inline) {
     try {
       const blob = dataUrlToBlob(file.dataURL);
@@ -11352,4 +11365,4 @@ export {
   addPage as y,
   adoptLooseIntoPage as z
 };
-//# sourceMappingURL=LibraryPanel-BuYyNp9c.js.map
+//# sourceMappingURL=LibraryPanel-CluSobTD.js.map
