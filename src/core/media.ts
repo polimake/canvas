@@ -123,6 +123,14 @@ function createFileId(): string {
  */
 const handledByUpload = new Set<string>();
 
+/**
+ * Con qué fichero de MediaMonster acabó cada subida del insertador, por el id que tenía
+ * mientras subía. Duplicar la foto (o su página) antes de que acabe, copiarla, o deshacer su
+ * borrado deja OTRO elemento apuntando al id de antes, con los bytes dentro: como ese id está
+ * en `handledByUpload`, nadie lo subía ni lo cambiaba y el diseño no se podía guardar más.
+ */
+const uploadedAs = new Map<string, { url: string; mimeType: string; fileId: string }>();
+
 /** Subidas realmente en curso. Solo para tests y diagnóstico. */
 const uploadsInFlight = new Set<string>();
 
@@ -632,16 +640,19 @@ export async function insertImageWithPreview(
   }
 
   const fileId = createFileId();
+  const mimeType = blob.type || 'image/png';
   api.addFiles([
-    { id: fileId, dataURL: url, mimeType: blob.type || 'image/png', created: Date.now() },
+    { id: fileId, dataURL: url, mimeType, created: Date.now() },
   ] as Parameters<ExcalidrawImperativeAPI['addFiles']>[0]);
+  if (pendingFileId) uploadedAs.set(pendingFileId, { url, mimeType, fileId });
+  // El elemento y las copias que se hayan hecho mientras subía.
+  const esDeEstaSubida = (el: SceneElement) =>
+    el.id === elementId || (pendingFileId !== null && (el as { fileId?: string | null }).fileId === pendingFileId);
   commitElements(
     api,
     api
       .getSceneElements()
-      .map((el) =>
-        el.id === elementId ? patchElement(el, { fileId } as Partial<SceneElement>) : el,
-      ),
+      .map((el) => (esDeEstaSubida(el) ? patchElement(el, { fileId } as Partial<SceneElement>) : el)),
     'never',
   );
   // La subida terminó, pero el id se QUEDA en `handledByUpload`: el repunte de
@@ -700,14 +711,29 @@ export async function externalizeInlineImages(
   // otra vez es exactamente el duplicado que este registro viene a impedir.
   // `skipped` es solo lo que está subiéndose AHORA, porque es lo único que
   // obliga a esperar. Los huérfanos de subidas ya terminadas también se saltan
-  // —por eso el filtro de `inline` mira el registro entero— pero no bloquean
-  // nada: nadie los referencia y el filtro de salida los descarta.
+  // —por eso el filtro de `inline` mira el registro entero— y no bloquean nada:
+  // o nadie los referencia, o se cambian por lo que ya se subió (`uploadedAs`).
   const skipped = all.filter((f) => uploadsInFlight.has(f.id)).map((f) => f.id);
   const inline = all.filter((f) => !handledByUpload.has(f.id));
-  if (inline.length === 0) return { externalized: 0, failed: [], skipped };
 
   const remap = new Map<string, string>();
   const failed: string[] = [];
+
+  // Un elemento que ha vuelto a una foto ya subida (deshacer su borrado, pegar una copia
+  // hecha mientras subía): no se sube otra vez, se le da la de MediaMonster.
+  const enUso = new Set(api.getSceneElements().map((el) => (el as { fileId?: string | null }).fileId));
+  for (const file of all) {
+    const subida = uploadedAs.get(file.id);
+    if (!subida || !enUso.has(file.id)) continue;
+    // En otro editor (pegada en otro diseño), su fichero aún no está.
+    if (!files[subida.fileId]) {
+      api.addFiles([
+        { id: subida.fileId, dataURL: subida.url, mimeType: subida.mimeType, created: Date.now() },
+      ] as Parameters<ExcalidrawImperativeAPI['addFiles']>[0]);
+    }
+    remap.set(file.id, subida.fileId);
+  }
+  if (inline.length === 0 && remap.size === 0) return { externalized: 0, failed: [], skipped };
 
   for (const file of inline) {
     try {

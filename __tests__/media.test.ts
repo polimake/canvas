@@ -485,6 +485,63 @@ describe('soltar del escritorio (pintar ya, subir después)', () => {
     });
   });
 
+  // Con la foto a medio subir, la copia se quedaba con los bytes dentro y Guardar decía para
+  // siempre «La foto seleccionada no se ha podido subir», aunque la original sí había subido.
+  describe('copias hechas mientras sube', () => {
+    const subiendo = async (scene: ReturnType<typeof fakeApi>) => {
+      let resolver: (url: string) => void = () => {};
+      const pendiente = insertImageWithPreview(scene.api, PNG_BLOB(), vi.fn(() => new Promise<string>((r) => (resolver = r))));
+      for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+      const foto = scene.get().find((e: any) => e.type === 'image');
+      return { foto, acabar: async () => { resolver(CDN); await pendiente; } };
+    };
+    const guardable = async (scene: ReturnType<typeof fakeApi>) => {
+      const uploader = vi.fn().mockResolvedValue(CDN);
+      const r = await externalizeInlineImages(scene.api, uploader);
+      expect(uploader).not.toHaveBeenCalled();
+      expect(r).toMatchObject({ failed: [], skipped: [] });
+      const { files, inline } = buildPersistableFiles(scene.get() as never, scene.api.getFiles());
+      expect(inline).toEqual([]);
+      return files;
+    };
+
+    it('duplicada antes de acabar: las dos apuntan a MediaMonster', async () => {
+      await withEnv(async () => {
+        const scene = fakeApi([frame('p1', 0, 0, 400, 400)]);
+        const { foto, acabar } = await subiendo(scene);
+        scene.api.updateScene({ elements: [...scene.get(), { ...foto, id: 'copia' }] } as never);
+        await acabar();
+        const fotos = scene.get().filter((e: any) => e.type === 'image');
+        expect(new Set(fotos.map((e: any) => e.fileId)).size).toBe(1);
+        expect(fotos[0].fileId).not.toBe(foto.fileId);
+        await guardable(scene);
+      });
+    });
+
+    it('borrada y devuelta al acabar (deshacer): el guardado la cambia sin subirla otra vez', async () => {
+      await withEnv(async () => {
+        const scene = fakeApi([frame('p1', 0, 0, 400, 400)]);
+        const { foto, acabar } = await subiendo(scene);
+        scene.api.updateScene({ elements: scene.get().filter((e: any) => e.id !== foto.id) } as never);
+        await acabar();
+        scene.api.updateScene({ elements: [...scene.get(), foto] } as never);
+        expect(Object.values(await guardable(scene)).map((f: any) => f.dataURL)).toEqual([CDN]);
+      });
+    });
+
+    it('pegada en otro diseño: allí tampoco se sube otra vez', async () => {
+      await withEnv(async () => {
+        const scene = fakeApi([frame('p1', 0, 0, 400, 400)]);
+        const { foto, acabar } = await subiendo(scene);
+        const bytes = scene.api.getFiles()[foto.fileId];
+        await acabar();
+        const otro = fakeApi([frame('p1', 0, 0, 400, 400), foto]);
+        otro.api.addFiles([bytes] as never);
+        expect(Object.values(await guardable(otro)).map((f: any) => f.dataURL)).toEqual([CDN]);
+      });
+    });
+  });
+
   it('la imagen está en la escena ANTES de que la subida termine', async () => {
     await withEnv(async () => {
       const scene = fakeApi([frame('p1', 0, 0, 400, 400)]);
